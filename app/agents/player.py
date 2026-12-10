@@ -83,7 +83,10 @@ class PlayerAgents:
                 return []
             from app.agents.master.helpers import _batches, _in_fight
 
-            batches, groups = await _batches(s, c)
+            game = await chat.active_session(s, cid)
+            if game is None:
+                return []
+            batches, groups = await _batches(s, c, game.id)
             if not batches:
                 return []
             if place not in batches:

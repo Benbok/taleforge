@@ -216,15 +216,18 @@ async def run_universal_turn(service, cid, place=None):
             None,
         )
         if turn is None:
-            batches, groups = await _batches(s, c)
+            batches, groups = await _batches(s, c, game.id)
             if not batches:
                 return None
             if place not in batches:
                 place = min(batches, key=lambda p: batches[p][0].seq)
-            rows = [m for m in batches[place] if m.visible_to is None and m.session_id == game.id]
-            if not rows:
-                return None
+            rows = batches[place]
             audience = None if place is None else [h.seat_id for h in groups.get(place, []) if h.seat_id]
+            restricted = [set(m.visible_to) for m in rows if m.visible_to is not None]
+            if restricted:
+                heroes = groups.get(place, []) if place is not None else [h for hs in groups.values() for h in hs]
+                seats = {h.seat_id for h in heroes if h.seat_id}
+                audience = sorted(seats.intersection(*restricted))
             turn = MasterTurn(
                 campaign_id=cid,
                 session_id=game.id,

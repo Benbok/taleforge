@@ -300,7 +300,12 @@ async def pending_message(session: AsyncSession, campaign: Campaign, seat_id: st
         return None
     q = (
         select(Message)
-        .where(Message.campaign_id == campaign.id, Message.seat_id == seat_id, Message.kind.in_(PENDING_KINDS))
+        .where(
+            Message.campaign_id == campaign.id,
+            Message.session_id == game.id,
+            Message.seat_id == seat_id,
+            Message.kind.in_(PENDING_KINDS),
+        )
         .order_by(Message.seq.desc())
         .limit(20)
     )
@@ -308,7 +313,7 @@ async def pending_message(session: AsyncSession, campaign: Campaign, seat_id: st
     for m in (await session.scalars(q)).all():
         state = whisper_state(m)
         # шёпот прошлой сессии уже не ждёт: ответ даётся только в идущей
-        if state is None and m.turn_id is None or state in ("pending", "processing") and m.session_id == game.id:
+        if state is None and m.turn_id is None or state in ("pending", "processing"):
             waiting.append(m)
     return min(waiting, key=lambda m: m.seq) if waiting else None
 
@@ -335,7 +340,7 @@ async def message_states(session: AsyncSession, campaign: Campaign, msgs: list[M
                 out[m.id] = state
             continue
         if m.turn_id is None:
-            if live:
+            if live and m.session_id == game.id:
                 out[m.id] = "pending"
         else:
             out[m.id] = TURN_STATES.get(status.get(m.turn_id, "done"), "answered")

@@ -309,9 +309,12 @@ class MasterService(WhisperMixin, TurnMixin, FinishMixin, NarrationMixin, Recall
         новых реплик нет. Разделившийся отряд собирает реплики по группам: каждая ждёт только своих игроков."""
         async with self.maker() as s:
             c = await s.get(Campaign, cid)
-            if c is None or master_seat(c).occupant_type != "agent" or await active_session(s, cid) is None:
+            if c is None or master_seat(c).occupant_type != "agent":
                 return None, None
-            batches, groups = await _batches(s, c)
+            game = await active_session(s, cid)
+            if game is None:
+                return None, None
+            batches, groups = await _batches(s, c, game.id)
             if not batches:
                 return None, None
             sc = await s.get(Scene, cid)

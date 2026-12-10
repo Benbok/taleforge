@@ -273,3 +273,39 @@ def test_live_master_answers_one_group(client, admin, settings):
         assert m["whisper"] and m["data"]["place"] == ids["docks"]
     assert "Вода плещет о сваи." in {x["content"] for x in _seen(client, p2, cid)}
     assert "Вода плещет о сваи." not in {x["content"] for x in _seen(client, p1, cid)}
+
+
+def test_ai_master_takes_group_action_and_ignores_old_actions(game_client, admin_g, settings):
+    from app.core import chat
+    from app.db.models import MasterTurn, Message
+
+    cid, _, (h1, h2), ids = _split_party(game_client, admin_g, settings, master={"type": "agent"})
+    service = game_client.app.state.master
+
+    async def check():
+        async with service.maker() as session:
+            campaign = await session.get(Campaign, cid)
+            game = await chat.active_session(session, cid)
+            old = Message(campaign_id=cid, seq=await chat.next_seq(session, cid),
+                          seat_id=h1["seat_id"], kind="action", content="Old action")
+            session.add(old)
+            await session.flush()
+            current = Message(campaign_id=cid, session_id=game.id, seq=await chat.next_seq(session, cid),
+                              seat_id=h2["seat_id"], kind="action", content="Group action",
+                              visible_to=chat.audience(campaign, (await chat.party(session, campaign))[ids["docks"]]))
+            session.add(current)
+            await session.commit()
+            old_id, current_id = old.id, current.id
+        delay, place = await service._collect_delay(cid)
+        assert (delay, place) == (0, ids["docks"])
+        await service.run_turn(cid, place)
+        async with service.maker() as session:
+            campaign = await session.get(Campaign, cid)
+            current = await session.get(Message, current_id)
+            old = await session.get(Message, old_id)
+            assert current.turn_id is not None
+            assert (await session.get(MasterTurn, current.turn_id)).trace["audience"] == [h2["seat_id"]]
+            assert await chat.pending_message(session, campaign, h1["seat_id"]) is None
+            assert old.id not in await chat.message_states(session, campaign, [old])
+
+    game_client.portal.call(check)

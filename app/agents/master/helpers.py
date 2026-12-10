@@ -16,18 +16,23 @@ from app.tools.audio import AUDIO_TOOLS
 from app.tools.registry import ToolContext
 
 
-async def _new_player_messages(s, c: Campaign) -> list[Message]:
+async def _new_player_messages(s, c: Campaign, session_id: str) -> list[Message]:
     """Реплики игроков, которые ещё не взял ни один ход мастера (удачный, идущий или сорвавшийся: сорвавшийся ход
     просит игроков повторить действие, поэтому его реплики второй раз не берутся)."""
     players = {x.id for x in c.seats if x.role == "player"}
-    q = select(Message).where(Message.campaign_id == c.id, Message.turn_id.is_(None), Message.kind.in_(PLAYER_KINDS))
+    q = select(Message).where(
+        Message.campaign_id == c.id,
+        Message.session_id == session_id,
+        Message.turn_id.is_(None),
+        Message.kind.in_(PLAYER_KINDS),
+    )
     return [m for m in await s.scalars(q.order_by(Message.seq)) if m.seat_id in players]
 
 
-async def _batches(s, c: Campaign) -> tuple[dict[str | None, list[Message]], dict]:
+async def _batches(s, c: Campaign, session_id: str) -> tuple[dict[str | None, list[Message]], dict]:
     """Невзятые реплики по группам отряда. Отряд вместе — один пакет под ключом None; разделился — по месту героя
     автора (игрок без героя — в группе места сцены)."""
-    new = await _new_player_messages(s, c)
+    new = await _new_player_messages(s, c, session_id)
     groups = await chat.party(s, c)
     if not new:
         return {}, groups
