@@ -10,13 +10,13 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import String, cast, select
 
-from app.agents import voicing
-from app.agents.stt import MAX_AUDIO_BYTES, SpeechToText
+from app.agents.stt import MAX_AUDIO_BYTES, SpeechToText, STTError
 from app.agents.tts import TTSManager
 from app.api.deps import SessionDep, UserDep
 from app.core import voice
 from app.core.campaigns import AccessDenied, Conflict, NotFound, get_viewer, is_admin, stand_in_seats
 from app.core.chat import visible
+from app.core.scenario_game.slides import journal_audio_for, journal_slides
 from app.db.models import Message
 
 router = APIRouter(prefix="/api", tags=["voice"])
@@ -36,17 +36,40 @@ async def voice_status(request: Request, user: UserDep) -> dict:
 async def upload_voice(campaign_id: str, request: Request, user: UserDep, session: SessionDep) -> dict:
     """Запись телом запроса (audio/webm, audio/ogg, audio/mp4). В чат она попадёт с ``message.send``."""
     await get_viewer(session, user, campaign_id)
-    if not stt(request).enabled:
-        raise HTTPException(409, "голосовой ввод выключен: на сервере не задан адрес расшифровки STT_API_BASE")
-    if int(request.headers.get("content-length") or 0) > MAX_AUDIO_BYTES:
-        raise HTTPException(413, "запись слишком длинная: разбейте реплику на части")
-    body = await request.body()
-    if len(body) > MAX_AUDIO_BYTES:
-        raise HTTPException(413, "запись слишком длинная: разбейте реплику на части")
+    body = await _read_audio(request)
     saved = voice.save(
         request.app.state.settings.media_dir, campaign_id, user.id, body, request.headers.get("content-type")
     )
     return {"voice_id": saved["id"]}
+
+
+async def _read_audio(request: Request) -> bytes:
+    if not stt(request).enabled:
+        raise HTTPException(409, "голосовой ввод выключен: на сервере не задан адрес расшифровки STT_API_BASE")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "запись слишком длинная: разбейте реплику на части")
+        body.extend(chunk)
+    if not body:
+        raise Conflict("пустая запись: микрофон ничего не передал")
+    return bytes(body)
+
+
+@router.post("/campaigns/{campaign_id}/voice/transcribe")
+async def transcribe_voice(campaign_id: str, request: Request, user: UserDep, session: SessionDep) -> dict[str, str]:
+    """Расшифровка диктовки для черновика заявки без сохранения записи."""
+    await get_viewer(session, user, campaign_id)
+    body = await _read_audio(request)
+    mime = voice.mime_of(request.headers.get("content-type"))
+    try:
+        result = await stt(request).transcribe(body, mime)
+    except STTError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    text = result["text"]
+    if not text:
+        raise Conflict("Речь не распознана. Попробуйте записать ещё раз.")
+    return {"text": text}
 
 
 @router.get("/campaigns/{campaign_id}/voice/{voice_id}")
@@ -62,7 +85,7 @@ async def get_voice(campaign_id: str, voice_id: str, request: Request, user: Use
             (
                 m
                 for m in (await session.scalars(q)).all()
-                if any(isinstance(v, dict) and v.get("id") == voice_id for v in (m.data or {}).get("voices") or [])
+                if _has_voice(m.data or {}, voice_id)
             ),
             None,
         )
@@ -75,9 +98,16 @@ async def get_voice(campaign_id: str, voice_id: str, request: Request, user: Use
     return Response(audio, media_type=meta["mime"], headers={"Cache-Control": "private, max-age=86400"})
 
 
+def _has_voice(data: dict, voice_id: str) -> bool:
+    voices = list(data.get("voices") or [])
+    voices.extend(entry.get("voice") for entry in (data.get("journal_audio") or {}).values())
+    return any(isinstance(v, dict) and v.get("id") == voice_id for v in voices)
+
+
 @router.post("/campaigns/{campaign_id}/messages/{message_id}/voice", status_code=202)
 async def voice_message(
-    campaign_id: str, message_id: str, request: Request, response: Response, user: UserDep, session: SessionDep
+    campaign_id: str, message_id: str, request: Request, response: Response, user: UserDep, session: SessionDep,
+    slide: int | None = None,
 ) -> dict:
     """Озвучка текста мастера по просьбе игрока. Запись делается в фоне и прикрепляется к сообщению."""
     viewer = await get_viewer(session, user, campaign_id)
@@ -89,12 +119,25 @@ async def voice_message(
     if not any(visible(msg, s) for s in seats or [None]):
         raise NotFound("сообщение не найдено")
     master = request.app.state.master
-    if master._tts_for(viewer.campaign, voicing.TEXT) is None:
-        raise Conflict("озвучка текста мастера выключена в настройках кампании")
-    if (msg.data or {}).get("voice_parts"):
+    if master.narration_voice(viewer.campaign) is None:
+        raise Conflict("озвучка мастера выключена или источник голоса недоступен")
+    data = msg.data or {}
+    if slide is not None:
+        slides = journal_slides(data)
+        if not 0 <= slide < len(slides):
+            raise NotFound("фрагмент не найден")
+        recordings = journal_audio_for(data, slides)
+        recorded = recordings.get(str(slide), {}).get("voice")
+        if any(not recordings.get(str(index), {}).get("voice") for index in range(slide, len(slides))):
+            master.schedule_slide_audio(message_id, slide)
+        if recorded:
+            response.status_code = 200
+            return {"status": "voiced", "voice": recorded}
+    elif data.get("voice_parts"):
         response.status_code = 200
         return {"status": "voiced"}
-    master._spawn(master.voice_message(message_id))
+    else:
+        master._spawn(master.voice_message(message_id))
     return {"status": "started"}
 
 

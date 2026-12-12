@@ -1,0 +1,309 @@
+import json
+from pathlib import Path
+from uuid import uuid4
+
+from tests.test_authoring_api import second_admin
+
+
+def example():
+    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v1.example.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def example_v2():
+    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v2.example.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def technical_v2_graph():
+    return {
+        "schema_version": 2,
+        "world": {
+            "title": "Технический полигон",
+            "description": "Компактный граф для проверки правил v2.",
+            "rules": [],
+            "locations": [{"id": "loc_a", "title": "Узел А", "description": "Первая точка.", "features": []}],
+            "passages": [],
+            "factions": [],
+            "npcs": [{
+                "id": "npc_1", "title": "НПС-1", "description": "Свидетель",
+                "location_id": "loc_a", "role": "Связной", "motives": [], "attitude": 0, "known_fact_ids": [],
+            }],
+            "objects": [],
+            "items": [{"id": "item_1", "title": "Жетон", "description": "Пропуск", "location_id": "loc_a", "hidden": False}],
+        },
+        "adventure": {
+            "title": "Технический сценарий",
+            "premise": "Проверка переходов, повторов и веток.",
+            "hero_requirements": [],
+            "pregenerated_heroes": [],
+            "main_quest_id": "q_main",
+            "quests": [{"id": "q_main", "title": "Квест", "description": "Дойти до финала.", "task_ids": ["t_1"]}],
+            "tasks": [{
+                "id": "t_1", "title": "Задача", "description": "Открыть путь.", "stakes": "Время.",
+                "completion": {"mode": "all", "predicates": [{"kind": "party_has_item", "target_id": "item_1"}]},
+                "routes": [{"id": "r_1", "title": "Маршрут", "description": "Через сцену.", "steps": [{"node_id": "n1", "approach_id": "ap_check"}]}],
+            }],
+            "facts": [{"id": "f_1", "title": "Факт", "description": "Секрет", "visibility": "author"}],
+            "clues": [{"id": "c_1", "title": "Улика", "description": "Зацепка", "fact_id": "f_1", "sources": [{"node_id": "n1", "approach_id": "ap_check"}]}],
+            "initial_state": {"node_id": "n0", "location_id": "loc_a", "existing_fact_ids": ["f_1"], "revealed_clue_ids": [], "party_item_ids": []},
+            "branches": [
+                {"id": "br_a", "title": "Ветка А"},
+                {"id": "br_b", "title": "Ветка Б"},
+            ],
+            "turns": [
+                {"number": 0, "nodes": [{
+                    "id": "n0", "kind": "opening", "title": "Старт", "description": "Завязка",
+                    "hook": "Повод", "team_prompt": "Назовите отряд", "guide_npc_id": "npc_1",
+                    "shared": True, "location_ids": ["loc_a"], "npc_ids": ["npc_1"],
+                    "npc_lines": [{"npc_id": "npc_1", "text": "Начинайте."}],
+                }]},
+                {"number": 1, "nodes": [{
+                    "id": "n1", "kind": "scene", "title": "Сцена 1", "description": "Описание 1",
+                    "branch_id": "br_a", "location_ids": ["loc_a"], "npc_ids": ["npc_1"],
+                    "npc_lines": [{"npc_id": "npc_1", "text": "Реплика 1"}],
+                    "clue_ids": ["c_1"], "object_ids": [], "objective": "Проверить дверь",
+                    "approaches": [{
+                        "id": "ap_check", "title": "Проверка", "description": "Бросок",
+                        "location_ids": ["loc_a"], "requires": {"mode": "all", "predicates": []},
+                        "check": {"trait": "int", "difficulty": 11},
+                        "on_success": [{"kind": "reveal_clue", "target_id": "c_1"}, {"kind": "give_item", "target_id": "item_1"}],
+                        "on_failure": [{"kind": "change_npc_attitude", "target_id": "npc_1", "delta": -1}],
+                    }],
+                    "fallback": {
+                        "description": "Импровизация", "check": {"trait": "dex", "difficulty": 13},
+                        "on_success": [{"kind": "give_item", "target_id": "item_1"}], "on_failure": [],
+                    },
+                    "unmatched": {"description": "Не подходит", "on_failure": []},
+                }]},
+                {"number": 2, "nodes": [
+                    {"id": "n2_end", "kind": "ending", "title": "Быстрый финал", "description": "Конец 2", "branch_id": "br_a"},
+                    {
+                        "id": "n2_retry", "kind": "scene", "title": "Сцена 2 (ветка Б)", "description": "Повтор",
+                        "branch_id": "br_b", "location_ids": ["loc_a"], "npc_ids": ["npc_1"],
+                        "npc_lines": [], "clue_ids": [], "object_ids": [], "objective": "Повторить",
+                        "approaches": [{
+                            "id": "ap_retry", "title": "Повтор", "description": "Сложнее",
+                            "location_ids": ["loc_a"], "requires": {"mode": "all", "predicates": []},
+                            "check": {"trait": "int", "difficulty": 14},
+                            "retry_of": {"node_id": "n1", "approach_id": "ap_check"},
+                            "on_success": [{"kind": "give_item", "target_id": "item_1"}], "on_failure": [],
+                        }],
+                        "unmatched": {"description": "Провал", "on_failure": []},
+                    },
+                ]},
+                {"number": 3, "nodes": [{"id": "n3_end", "kind": "ending", "title": "Поздний финал", "description": "Конец 3", "branch_id": "br_b"}]},
+            ],
+            "transitions": [
+                {"id": "t0", "from_node_id": "n0", "to_node_id": "n1", "trigger": {"kind": "ready"}},
+                {"id": "t1_ok", "from_node_id": "n1", "to_node_id": "n2_end", "trigger": {"kind": "approach", "approach_id": "ap_check", "outcome": "success"}},
+                {"id": "t1_fail", "from_node_id": "n1", "to_node_id": "n2_retry", "trigger": {"kind": "approach", "approach_id": "ap_check", "outcome": "failure"}},
+                {"id": "t1_fb_ok", "from_node_id": "n1", "to_node_id": "n2_end", "trigger": {"kind": "approach", "approach_id": "$improvised", "outcome": "success"}},
+                {"id": "t1_fb_fail", "from_node_id": "n1", "to_node_id": "n2_retry", "trigger": {"kind": "approach", "approach_id": "$improvised", "outcome": "failure"}},
+                {"id": "t1_unm", "from_node_id": "n1", "to_node_id": "n2_retry", "trigger": {"kind": "approach", "approach_id": "$unmatched", "outcome": "failure"}},
+                {"id": "t2_ok", "from_node_id": "n2_retry", "to_node_id": "n3_end", "trigger": {"kind": "approach", "approach_id": "ap_retry", "outcome": "success"}},
+                {"id": "t2_fail", "from_node_id": "n2_retry", "to_node_id": "n3_end", "trigger": {"kind": "approach", "approach_id": "ap_retry", "outcome": "failure"}},
+                {"id": "t2_unm", "from_node_id": "n2_retry", "to_node_id": "n3_end", "trigger": {"kind": "approach", "approach_id": "$unmatched", "outcome": "failure"}},
+            ],
+        },
+    }
+
+
+def test_draft_revisions_access_and_retries(client, admin, root):
+    url = "/api/author/adventure-drafts"
+    draft_id = str(uuid4())
+    detail = f"{url}/{draft_id}"
+    document = example()
+    payload = {"expected_revision": 0, "document": document}
+    created = client.put(detail, json=payload, headers=admin)
+    assert created.status_code == 200, created.text
+    assert created.json()["revision"] == 1
+    assert client.put(detail, json=payload, headers=admin).json() == created.json()
+
+    document["adventure"]["title"] = "Исправленный склеп"
+    changed = client.put(detail, json={"expected_revision": 1, "document": document}, headers=admin)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["revision"] == 2
+    assert client.put(detail, json=payload, headers=admin).status_code == 409
+    assert client.get(detail, headers=admin).json() == changed.json()
+    assert client.get(url, headers=admin).json() == [
+        {"id": draft_id, "revision": 2, "title": "Исправленный склеп"},
+    ]
+
+    other = second_admin(client, root)
+    assert client.get(url, headers=other).json() == []
+    assert client.get(detail, headers=other).status_code == 404
+    assert client.put(detail, json={"expected_revision": 2, "document": document}, headers=other).status_code == 404
+
+
+def test_broken_references_fail_before_saving(client, admin):
+    draft_id = str(uuid4())
+    url = f"/api/author/adventure-drafts/{draft_id}"
+    document = example()
+    document["adventure"]["tasks"][0]["routes"][0]["steps"][0]["approach_id"] = "missing"
+    response = client.put(url, json={"expected_revision": 0, "document": document}, headers=admin)
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["issues"][0]["path"] == "adventure.tasks[0].routes[0].steps[0].approach_id"
+    assert client.get(url, headers=admin).status_code == 404
+
+
+def test_promote_current_revision_creates_one_private_project(client, admin, root):
+    document = example()
+    draft_url = f"/api/author/adventure-drafts/{uuid4()}"
+    put = client.put(draft_url, json={"expected_revision": 0, "document": document}, headers=admin)
+    assert put.status_code == 200
+    document["adventure"]["title"] = "Последняя версия склепа"
+    assert client.put(draft_url, json={"expected_revision": 1, "document": document}, headers=admin).status_code == 200
+
+    other = second_admin(client, root)
+    promote = f"{draft_url}/project"
+    assert client.post(promote, json={"expected_revision": 2}, headers=other).status_code == 404
+    assert client.post(promote, json={"expected_revision": 1}, headers=admin).status_code == 409
+    promoted = client.post(promote, json={"expected_revision": 2}, headers=admin)
+    assert promoted.status_code == 200, promoted.text
+    project_id = promoted.json()["project_id"]
+    assert client.post(promote, json={"expected_revision": 2}, headers=admin).json() == promoted.json()
+
+    assert client.get("/api/author/adventure-drafts", headers=admin).json() == []
+    projects = client.get("/api/author/projects", headers=admin).json()
+    assert [(project["id"], project["title"], project["listed"]) for project in projects] == [
+        (project_id, document["adventure"]["title"], True),
+    ]
+    project_url = f"/api/author/projects/{project_id}"
+    assert client.get(project_url, headers=admin).json()["project"]["imported_adventure"] is True
+    assert client.get(f"{project_url}/adventure-document", headers=admin).json()["document"] == document
+    assert client.get(f"{project_url}/adventure-document", headers=other).status_code == 404
+    assert client.post(f"{project_url}/publish", json={"expected_revision": 1, "request_key": "publish"},
+                       headers=admin).status_code == 409
+    assert client.put(draft_url, json={"expected_revision": 2, "document": document}, headers=admin).status_code == 409
+
+    # Promoted imported project appears in Worlds catalog ("Миры") with public summary only and can be toggled.
+    catalog_res = client.get("/api/adventures/catalog", headers=other)
+    assert catalog_res.status_code == 200
+    assert len(catalog_res.json()) == 1
+    entry = catalog_res.json()[0]
+    assert entry["project_id"] == project_id
+    assert entry["title"] == document["adventure"]["title"]
+    assert entry["imported_adventure"] is True
+    assert "seal_mechanism" not in catalog_res.text
+
+    assert client.put(f"{project_url}/catalog", json={"listed": False}, headers=admin).status_code == 200
+    assert client.get("/api/adventures/catalog", headers=other).json() == []
+    assert client.put(f"{project_url}/catalog", json={"listed": True}, headers=admin).status_code == 200
+    assert len(client.get("/api/adventures/catalog", headers=other).json()) == 1
+
+
+def test_v2_original_and_technical_graphs_validate_and_reject_graph_errors(client, admin):
+    import copy
+    from app.core.authoring.adventure_document import validate_adventure
+
+    assert validate_adventure(example_v2()) == []
+    assert validate_adventure(technical_v2_graph()) == []
+
+    # Save technical v2 graph via API
+    draft_id = str(uuid4())
+    url = f"/api/author/adventure-drafts/{draft_id}"
+    ok = client.put(url, json={"expected_revision": 0, "document": technical_v2_graph()}, headers=admin)
+    assert ok.status_code == 200, ok.text
+
+    # 1. Duplicate transition trigger
+    dup = copy.deepcopy(technical_v2_graph())
+    dup["adventure"]["transitions"].append({
+        "id": "t_dup", "from_node_id": "n1", "to_node_id": "n2_end",
+        "trigger": {"kind": "approach", "approach_id": "ap_check", "outcome": "success"},
+    })
+    assert any("Дублирующаяся" in i["message"] or "n1" in i["message"] for i in validate_adventure(dup))
+
+    # 2. Skipped turn number
+    skipped = copy.deepcopy(technical_v2_graph())
+    skipped["adventure"]["turns"][2]["number"] = 3
+    skipped["adventure"]["turns"][3]["number"] = 4
+    assert any("adventure.turns[2].number" == i["path"] for i in validate_adventure(skipped))
+
+    # 3. Dangling arrow (to missing node or across turns)
+    dangling = copy.deepcopy(technical_v2_graph())
+    dangling["adventure"]["transitions"][0]["to_node_id"] = "missing_node"
+    assert any("adventure.transitions[0].to_node_id" == i["path"] for i in validate_adventure(dangling))
+
+    across = copy.deepcopy(technical_v2_graph())
+    across["adventure"]["transitions"][0]["to_node_id"] = "n2_end"
+    assert any("adventure.transitions[0].to_node_id" == i["path"] for i in validate_adventure(across))
+
+    # 4. Missing outcome transition
+    missing_out = copy.deepcopy(technical_v2_graph())
+    missing_out["adventure"]["transitions"] = [
+        t for t in missing_out["adventure"]["transitions"] if t["id"] != "t1_fail"
+    ]
+    issues = validate_adventure(missing_out)
+    assert any("n1" in i["message"] and "failure" in i["message"] for i in issues)
+
+    # 5. Retry difficulty must strictly increase
+    bad_retry = copy.deepcopy(technical_v2_graph())
+    bad_retry["adventure"]["turns"][2]["nodes"][1]["approaches"][0]["check"]["difficulty"] = 11
+    issues = validate_adventure(bad_retry)
+    assert any("difficulty" in i["path"] and "n2_retry" in i["message"] for i in issues)
+
+    # 6. Ending cannot have outgoing transitions
+    from_ending = copy.deepcopy(technical_v2_graph())
+    from_ending["adventure"]["transitions"].append({
+        "id": "t_from_end", "from_node_id": "n2_end", "to_node_id": "n3_end",
+        "trigger": {"kind": "ready"},
+    })
+    assert any("n2_end" in i["message"] for i in validate_adventure(from_ending))
+
+
+def test_v2_project_revision_save_conflict_and_pinned_session(client, admin):
+    import copy
+
+    doc = technical_v2_graph()
+    draft_id = str(uuid4())
+    assert client.put(
+        f"/api/author/adventure-drafts/{draft_id}",
+        json={"expected_revision": 0, "document": doc},
+        headers=admin,
+    ).status_code == 200
+    proj = client.post(
+        f"/api/author/adventure-drafts/{draft_id}/project",
+        json={"expected_revision": 1},
+        headers=admin,
+    )
+    assert proj.status_code == 200, proj.text
+    project_id = proj.json()["project_id"]
+
+    # Launch a scenario game pinned to revision 1
+    launched = client.post(
+        f"/api/author/projects/{project_id}/scenario-games",
+        json={"request_key": f"pin-{uuid4()}", "players": 1},
+        headers=admin,
+    )
+    assert launched.status_code == 201, launched.text
+    assert launched.json()["draft_revision"] == 1
+
+    # Edit objective and transition target in project -> save revision 2
+    edited = copy.deepcopy(doc)
+    edited["adventure"]["turns"][1]["nodes"][0]["objective"] = "Обновлённая цель сцены 1"
+    edited["adventure"]["transitions"][1]["to_node_id"] = "n2_retry"
+    saved = client.put(
+        f"/api/author/projects/{project_id}/adventure-document",
+        json={"expected_revision": 1, "document": edited},
+        headers=admin,
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["revision"] == 2
+    assert client.get(f"/api/author/projects/{project_id}/adventure-document", headers=admin).json()["document"] == edited
+
+    # Second tab saving with stale expected_revision=1 gets 409 and sees current_revision=2
+    stale = copy.deepcopy(edited)
+    stale["adventure"]["turns"][1]["nodes"][0]["objective"] = "Правка из второй вкладки"
+    conflict = client.put(
+        f"/api/author/projects/{project_id}/adventure-document",
+        json={"expected_revision": 1, "document": stale},
+        headers=admin,
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["current_revision"] == 2
+
+    # Pinned session still reads revision 1
+    cid = launched.json()["campaign_id"]
+    camp = client.get(f"/api/campaigns/{cid}", headers=admin).json()
+    assert camp["scenario"]["draft_revision"] == 1

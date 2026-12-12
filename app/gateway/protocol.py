@@ -20,6 +20,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from app.core.scenario_game.quest import QuestProgress
 from app.core.scene_presentation import LocationPresentation
 from app.core.views import CompanionPublic, HeroPublic, TurnEconomy, absent
 from app.rules.universal.contracts import UniversalGameCard
@@ -230,6 +231,134 @@ class SnapshotMe(_Strict):
 # --- payload событий ---
 
 
+class ScenarioCard(_Strict):
+    card_id: str
+    user_id: str
+    seat_id: str
+    user_name: str | None = None
+    character_id: str | None = None
+    character_name: str | None = None
+    text: str
+    votes: int | None = None
+
+
+class ScenarioMyEntry(_Strict):
+    draft_text: str
+    submitted_text: str | None = None
+    submitted: bool
+    vote_card_id: str | None = None
+    voted: bool
+
+
+class ScenarioDecisionPublic(_Strict):
+    kind: str
+    action_summary: str | None = None
+    actor_character_id: str | None = None
+    actor_name: str | None = None
+    trait: str | None = None
+    difficulty: int | None = None
+    risk: str | None = None
+    narration: str | None = None
+
+
+class ScenarioRollResult(_Open):
+    natural: int
+    modifier: int
+    total: int
+    difficulty: int
+    success: bool
+    critical: bool = False
+    critical_failure: bool = False
+    trait: str
+    actor_character_id: str | None = None
+    actor_name: str | None = None
+    auto_rolled: bool = False
+
+
+class ScenarioNamedRef(_Strict):
+    id: str
+    title: str
+    description: str
+
+
+class ScenarioLocationView(_Strict):
+    id: str
+    title: str
+    description: str
+    features: list[str]
+
+
+class ScenarioPassageView(_Strict):
+    id: str
+    title: str
+    description: str
+    to_location_id: str
+    to_location_title: str
+    open: bool
+
+
+class ScenarioNpcView(_Strict):
+    id: str
+    title: str
+    description: str
+    role: str
+    attitude: int
+
+
+class ScenarioItemView(_Strict):
+    id: str
+    title: str
+    description: str
+
+
+class ScenarioStatePayload(_Strict):
+    session_id: str
+    status: str
+    schema_version: int = 1
+    turn_number: int | None = None
+    node_id: str | None = None
+    branch_id: str | None = None
+    branch_title: str | None = None
+    objective: str | None = None
+    round_number: int
+    round_kind: Literal["intro", "turn"] = "turn"
+    party_name: str | None = None
+    phase: str
+    scene_message_id: str | None = None
+    scene_ready_count: int = 0
+    scene_ready: bool = False
+    server_now: str
+    deadline_at: str | None
+    turns_played: int
+    turn_limit: int | None = None
+    collect_duration_sec: int
+    voting_duration_sec: int
+    roll_duration_sec: int
+    is_participant: bool
+    participants_count: int
+    submitted_count: int
+    voted_count: int
+    my_entry: ScenarioMyEntry | None
+    cards: list[ScenarioCard]
+    selected_card_id: str | None
+    selected_user_id: str | None
+    can_roll: bool
+    decision: ScenarioDecisionPublic | None
+    roll_result: ScenarioRollResult | None
+    ending_id: str | None
+    ending_title: str | None
+    ending_description: str | None
+    ending_kind: str | None
+    situation: ScenarioNamedRef | None
+    location: ScenarioLocationView | None
+    passages: list[ScenarioPassageView]
+    quest_progress: QuestProgress | None = None
+    revealed_clues: list[ScenarioNamedRef]
+    public_facts: list[ScenarioNamedRef]
+    npcs: list[ScenarioNpcView]
+    inventories: dict[str, list[ScenarioItemView]]
+
+
 class StateSnapshot(_Strict):
     protocol: int
     master_stage: str | None = None
@@ -250,6 +379,7 @@ class StateSnapshot(_Strict):
     messages: list[ChatMessage]
     replay: bool
     collect_window_sec: int
+    scenario: ScenarioStatePayload | None = None
 
 
 class StateActions(_Strict):
@@ -591,11 +721,6 @@ class MasterStatus(_Strict):
     stage: str
 
 
-class MasterToolResult(_Open):
-    request_id: str | None
-    ok: bool
-
-
 class MessageChunk(_Strict):
     id: str
     seq: int
@@ -634,33 +759,14 @@ class PresenceChanged(_Strict):
     status: Literal["online", "reconnecting", "offline"]
 
 
-class ReactionClosed(_Strict):
-    prompt_id: str
-    choice: str
-
-
 class SeatChanged(_Strict):
     seat_id: str
-
-
-class StandInChanged(_Strict):
-    seat_id: str
-    stand_in: StandIn | None
 
 
 class StatExplained(_Open):
     stat: str
     character_id: str
     error: str = absent()
-
-
-class TurnChanged(_Strict):
-    turn: Turn | None
-
-
-class VoteEnded(Vote):
-    outcome: str
-    label: str | None
 
 
 # Тип события → модель его payload. Порядок — по алфавиту, как события видит клиент.
@@ -685,7 +791,6 @@ SERVER_EVENTS: dict[str, type[BaseModel]] = {
     "map.step.result": MapStepResult,
     "map.traverse.result": MapTraverseResult,
     "master.status": MasterStatus,
-    "master.tool.result": MasterToolResult,
     "message.chunk": MessageChunk,
     "message.new": ChatMessage,
     "message.notice": MessageNotice,
@@ -694,22 +799,16 @@ SERVER_EVENTS: dict[str, type[BaseModel]] = {
     "message.withdrawn": MessageWithdrawn,
     "pong": Empty,
     "presence.changed": PresenceChanged,
-    "reaction.closed": ReactionClosed,
-    "reaction.prompt": ReactionPrompt,
+    "scenario.state": ScenarioStatePayload,
     "scene.updated": Scene,
     "seat.changed": SeatChanged,
     "session.ended": CampaignStatusChanged,
     "session.paused": CampaignStatusChanged,
     "session.started": CampaignStatusChanged,
     "session.summary": SessionSummary,
-    "stand_in.changed": StandInChanged,
     "stat.explained": StatExplained,
     "state.actions": StateActions,
     "state.snapshot": StateSnapshot,
-    "turn.changed": TurnChanged,
-    "vote.ended": VoteEnded,
-    "vote.started": Vote,
-    "vote.updated": Vote,
 }
 
 

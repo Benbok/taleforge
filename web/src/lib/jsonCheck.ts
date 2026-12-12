@@ -8,6 +8,8 @@ export interface SchemaIssue {
 }
 
 type Schema = {
+  $defs?: Record<string, Schema>;
+  $ref?: string;
   type?: string;
   properties?: Record<string, Schema>;
   required?: string[];
@@ -15,6 +17,9 @@ type Schema = {
   minItems?: number;
   maxItems?: number;
   maxLength?: number;
+  minLength?: number;
+  pattern?: string;
+  additionalProperties?: boolean | Schema;
   enum?: unknown[];
   anyOf?: Schema[];
 };
@@ -33,10 +38,22 @@ function fits(expected: string, v: unknown): boolean {
   return actual === expected || (expected === "number" && actual === "integer");
 }
 
-export function checkAgainstSchema(value: unknown, schema: Schema, path = ""): SchemaIssue[] {
+export function checkAgainstSchema(value: unknown, schema: Schema, path = "", definitions = schema.$defs): SchemaIssue[] {
   const at = path || "(корень)";
+  if (schema.$ref?.startsWith("#/$defs/")) {
+    const target = definitions?.[schema.$ref.slice("#/$defs/".length)];
+    if (target) return checkAgainstSchema(value, target, path, definitions);
+  }
   if (schema.anyOf) {
-    const variants = schema.anyOf.map((s) => checkAgainstSchema(value, s, path));
+    if (value && typeof value === "object" && !Array.isArray(value) && "kind" in value) {
+      const valKind = (value as Record<string, unknown>).kind;
+      const matched = schema.anyOf.find((s) => {
+        const resolved = s.$ref?.startsWith("#/$defs/") ? definitions?.[s.$ref.slice("#/$defs/".length)] : s;
+        return resolved?.properties?.kind?.enum?.includes(valKind);
+      });
+      if (matched) return checkAgainstSchema(value, matched, path, definitions);
+    }
+    const variants = schema.anyOf.map((s) => checkAgainstSchema(value, s, path, definitions));
     return variants.find((v) => v.length === 0) ?? variants[0] ?? [];
   }
   if (schema.type && !fits(schema.type, value)) {
@@ -47,10 +64,16 @@ export function checkAgainstSchema(value: unknown, schema: Schema, path = ""): S
   if (typeof value === "string" && schema.maxLength && value.length > schema.maxLength) {
     out.push({ path: at, message: `не длиннее ${schema.maxLength} символов (сейчас ${value.length})` });
   }
+  if (typeof value === "string" && schema.minLength && value.length < schema.minLength) {
+    out.push({ path: at, message: `нужно не меньше ${schema.minLength} символов` });
+  }
+  if (typeof value === "string" && schema.pattern && !new RegExp(schema.pattern).test(value)) {
+    out.push({ path: at, message: `формат: ${schema.pattern}` });
+  }
   if (Array.isArray(value)) {
     if (schema.minItems && value.length < schema.minItems) out.push({ path: at, message: `нужно не меньше ${schema.minItems} (сейчас ${value.length})` });
     if (schema.maxItems && value.length > schema.maxItems) out.push({ path: at, message: `не больше ${schema.maxItems} (сейчас ${value.length})` });
-    if (schema.items) value.forEach((item, i) => out.push(...checkAgainstSchema(item, schema.items!, `${path}[${i}]`)));
+    if (schema.items) value.forEach((item, i) => out.push(...checkAgainstSchema(item, schema.items!, `${path}[${i}]`, definitions)));
   }
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const obj = value as Record<string, unknown>;
@@ -58,7 +81,17 @@ export function checkAgainstSchema(value: unknown, schema: Schema, path = ""): S
       if (obj[key] === undefined || obj[key] === null || obj[key] === "") out.push({ path: path ? `${path}.${key}` : key, message: "не заполнено" });
     }
     for (const [key, sub] of Object.entries(schema.properties ?? {})) {
-      if (obj[key] !== undefined && obj[key] !== null) out.push(...checkAgainstSchema(obj[key], sub, path ? `${path}.${key}` : key));
+      if (obj[key] !== undefined && (obj[key] !== null || schema.additionalProperties === false)) {
+        out.push(...checkAgainstSchema(obj[key], sub, path ? `${path}.${key}` : key, definitions));
+      }
+    }
+    if (schema.additionalProperties !== undefined && schema.additionalProperties !== true) {
+      for (const [key, extra] of Object.entries(obj)) {
+        if (Object.hasOwn(schema.properties ?? {}, key)) continue;
+        const field = path ? `${path}.${key}` : key;
+        const extraSchema = schema.additionalProperties;
+        out.push(...(extraSchema ? checkAgainstSchema(extra, extraSchema, field, definitions) : [{ path: field, message: "неизвестное поле" }]));
+      }
     }
   }
   return out;

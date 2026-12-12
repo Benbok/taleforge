@@ -4,6 +4,7 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY docs /docs
+COPY app/core/authoring/adventure-v1.schema.json app/core/authoring/adventure-v2.schema.json /app/core/authoring/
 COPY web ./
 RUN npm run build -- --outDir /dist
 

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { parseMarkup } from "../lib/markup";
 import { label } from "../lib/theme";
-import type { EntityType, HeroPublic } from "../lib/types";
+import type { EntityType, HeroPublic, JournalBlock } from "../lib/types";
 import { Spinner } from "../components/ActionButton";
 import { useGame } from "../stores/game";
 import { useSession } from "../stores/session";
@@ -14,7 +14,11 @@ import { STAGES } from "./masterStatus";
 export { STAGES } from "./masterStatus";
 
 /** Лента: новые сообщения не сдвигают экран, если игрок читает старое, — вместо этого кнопка «Новые ↓». */
-export default function ChatFeed({ campaignId }: { campaignId: string }) {
+export default function ChatFeed({ campaignId, sceneJournal, activePrompt }: {
+  campaignId: string;
+  sceneJournal?: boolean;
+  activePrompt?: JournalBlock;
+}) {
   const { messages, pending, notes, seats, heroes, snapshot, masterStage, types, setTypes } = useGame();
   const [onlyStory, setOnlyStory] = useState(false);
   const [hideOoc, setHideOoc] = useState(false);
@@ -110,6 +114,9 @@ export default function ChatFeed({ campaignId }: { campaignId: string }) {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line/60 bg-surface/50 px-3 py-2 sm:px-4 text-xs">
+        {sceneJournal && <h2 className="mr-auto font-heading text-sm font-semibold text-ink">Журнал сцены</h2>}
+        {!sceneJournal && (
+          <>
         <button
           type="button"
           role="checkbox"
@@ -148,13 +155,15 @@ export default function ChatFeed({ campaignId }: { campaignId: string }) {
             Скрыть «вне игры»
           </button>
         )}
+          </>
+        )}
       </div>
       <div ref={box} onScroll={onScroll} className="tf-story-feed flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 sm:px-6" aria-live="polite">
         {shown.length === 0 && <p className="m-auto text-muted">Здесь появится история. Мастер начнёт, когда стартует сессия.</p>}
         {shown.map(({ message, divider }) => (
           <div key={message.id} className="flex flex-col gap-2">
             {divider && <ChronicleDivider message={message} />}
-            <MessageView m={message} who={who} />
+            <MessageView m={message} who={who} activePrompt={activePrompt} />
             {notesAfter(message.seq).map((n) => (
               <p key={n.id} className="tf-pop mx-auto rounded-full bg-raised px-3 py-1 text-xs" style={{ color: "var(--tf-accent)" }}>
                 ✦ {n.text}

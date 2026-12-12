@@ -5,10 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import WorldsCatalog from './WorldsCatalog';
 
 const calls: { path: string; body?: unknown }[] = [];
-const entries = [
+const baseEntries = [
   { version_id: 'av1', project_id: 'p1', title: 'Стеклянные острова', author_name: 'Arty', version: 2, published_at: '2026-10-27T10:00:00Z', public_summary: { title: 'Стеклянные острова', intro: 'Гавань ждёт.', difficulty: 'hard' }, cover_thumbnail_url: '/api/adventures/catalog/p1/cover/aw1/thumbnail' },
   { version_id: 'av2', project_id: 'p2', title: 'Туманный остров', author_name: 'root', version: 1, published_at: '2026-10-26T10:00:00Z', public_summary: { title: 'Туманный остров', intro: '', difficulty: 'normal' } },
 ];
+let entries = [...baseEntries];
 let release: (() => void) | null = null;
 let failFor: string | null = null;
 vi.mock('../lib/api', () => ({
@@ -29,6 +30,7 @@ vi.mock('../lib/api', () => ({
 let client: QueryClient;
 const fetched: string[] = [];
 beforeEach(() => {
+  entries = [...baseEntries];
   calls.length = 0; release = null; failFor = null; fetched.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => { fetched.push(url); return { ok: true, blob: async () => new Blob(['x']) } as Response; }));
   URL.createObjectURL = vi.fn(() => 'blob:cover');
@@ -96,6 +98,32 @@ it('показывает миниатюру обложки только у ми�
   expect(await screen.findAllByAltText('Обложка мира «Стеклянные острова»')).toHaveLength(1);
   expect(screen.queryByAltText('Обложка мира «Туманный остров»')).toBeNull();
   expect(fetched).toEqual(['/api/adventures/catalog/p1/cover/aw1/thumbnail']);
+});
+
+it('запускает импортированное приключение через сценарный вход каталога', async () => {
+  entries.splice(
+    0,
+    entries.length,
+    {
+      version_id: 'imported:p_imp:2',
+      project_id: 'p_imp',
+      title: 'Склеп Давоса',
+      author_name: 'Arty',
+      version: 2,
+      published_at: '2026-12-10T10:00:00Z',
+      public_summary: { title: 'Склеп Давоса', intro: 'Герои ищут книгу рода.', difficulty: 'normal' },
+      imported_adventure: true,
+    } as (typeof entries)[number] & { imported_adventure: boolean },
+  );
+  show(true);
+  await screen.findByText('Склеп Давоса');
+  fireEvent.click(screen.getByRole('button', { name: 'Запустить' }));
+  await waitFor(() => expect(release).not.toBeNull());
+  release!();
+  expect(await screen.findByRole('heading', { name: 'Кабинет' })).toBeDefined();
+  const launches = calls.filter((c) => c.path === '/api/adventures/catalog/p_imp/games');
+  expect(launches).toHaveLength(1);
+  expect(Object.keys(launches[0].body as object)).toEqual(['request_key']);
 });
 
 it('пустой каталог объясняет, что миров ещё нет', async () => {

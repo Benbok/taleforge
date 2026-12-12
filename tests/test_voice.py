@@ -13,6 +13,7 @@ from app.agents.stt import SpeechToText, STTError
 from app.main import create_app
 from tests.conftest import login
 from tests.game import QueueDice, import_base, ok, party
+from tests.test_scenario_session import _promote_example
 from tests.test_ws import connect
 
 AUDIO = b"OggS-fake-opus-audio"
@@ -61,6 +62,24 @@ def say_voice(ws, voice_id, kind="auto"):
         if e["type"] in ("message.new", "message.rejected"):
             return e
     raise AssertionError("нет ответа на реплику")
+
+
+def test_dictation_returns_text_only_to_campaign_viewer(client, admin, seen):
+    project_id, _, _ = _promote_example(client, admin)
+    scenario = ok(client.post(
+        f"/api/author/projects/{project_id}/scenario-games",
+        json={"request_key": "dictation", "players": 1, "owner_plays": True},
+        headers=admin,
+    ), 201)
+    path = f"/api/campaigns/{scenario['campaign_id']}/voice/transcribe"
+    stranger = ok(client.post("/api/auth/signup", json={"name": "Гость", "password": "pass123"}))
+    assert client.post(path, content=AUDIO, headers={"Authorization": f"Bearer {stranger['token']}"}).status_code == 404
+    assert not seen
+
+    response = client.post(path, content=AUDIO, headers={**admin, "Content-Type": "audio/ogg"})
+    assert ok(response) == {"text": "Я открываю дверь."}
+    assert AUDIO in seen[0].content
+    assert not (client.app.state.settings.media_dir / "voice").exists()
 
 
 def test_voice_message_carries_transcript_and_clip(client, admin, seen):

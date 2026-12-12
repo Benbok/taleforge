@@ -30,8 +30,8 @@ export default function VoiceSection() {
       <div>
         <h2 className="font-heading text-xl font-bold tracking-wide text-ink sm:text-2xl">Голосовой ввод</h2>
         <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
-          Игроки записывают голосовое прямо в чат. Запись хранится на сервере, текст из неё делает локальная модель
-          Whisper на этой же машине — звук в облако не уходит. Мастер работает с расшифровкой, игроки слышат голос.
+          Игроки могут надиктовать заявку в игровой сессии. Whisper преобразует речь в текст, который игрок может
+          отредактировать перед отправкой.
         </p>
       </div>
       {status.isError && <p className="text-sm text-bad">{String(status.error.message)}</p>}

@@ -28,11 +28,18 @@ export default function VoiceClip({
   clips,
   expected,
   autoPlay,
+  replayOnMount = false,
+  onPlaybackStart,
+  compactOnMobile = false,
   caption = "Озвучка мастера",
 }: {
   clips: VoiceData[];
   expected?: number;
   autoPlay?: boolean;
+  /** Переход к слайду — ручное действие, запись можно запустить повторно. */
+  replayOnMount?: boolean;
+  onPlaybackStart?: () => void;
+  compactOnMobile?: boolean;
   /** Подпись плеера: озвучка мастера или голосовое самого игрока. */
   caption?: string;
 }) {
@@ -105,7 +112,7 @@ export default function VoiceClip({
   }
 
   /** Играет часть i; конец части запускает следующую или ждёт, пока она озвучится. */
-  async function playPart(i: number) {
+  async function playPart(i: number, isCurrent = () => true) {
     const { clips: list, total: want } = latest.current;
     if (i >= list.length) {
       if (i < want) {
@@ -121,7 +128,7 @@ export default function VoiceClip({
     try {
       if (!audios.current.has(list[i].id)) setState("loading");
       const a = await audioFor(list[i]);
-      if (!alive.current) return; // пока грузилась запись, плеер убрали с экрана: играть некому
+      if (!alive.current || !isCurrent()) return; // за время загрузки могли перейти к другому слайду
       a.onended = () => {
         setPos(0);
         void playPart(i + 1);
@@ -132,6 +139,7 @@ export default function VoiceClip({
       a.onplay = () => {
         setState("playing");
         duck(true);
+        onPlaybackStart?.();
       };
       takeOver(me.current);
       await a.play();
@@ -154,7 +162,13 @@ export default function VoiceClip({
   // свежая реплика играет сама, один раз; если кто-то уже звучит — после него
   const first = clips[0]?.id;
   useEffect(() => {
-    if (!autoPlay || !campaignId || !first || !claimAutoplay(first)) return;
+    if (!autoPlay || !campaignId || !first) return;
+    if (replayOnMount) {
+      let current = true;
+      void playPart(0, () => current);
+      return () => { current = false; };
+    }
+    if (!claimAutoplay(first)) return;
     const start = () => {
       // очередь занимается сразу, а не после загрузки записи: иначе сообщения, пришедшие почти разом,
       // стартуют вместе, и позже загрузившееся перебивает начатое
@@ -164,7 +178,7 @@ export default function VoiceClip({
     };
     if (speaking) queue.push(start);
     else start();
-  }, [autoPlay, campaignId, first]);
+  }, [autoPlay, campaignId, first, replayOnMount]);
 
   async function toggle() {
     if (state === "loading") return; // запись уже грузится и сама начнёт звучать
@@ -199,7 +213,8 @@ export default function VoiceClip({
         ? "Следующая часть озвучки готовится"
         : "Прослушать голосовое";
   return (
-    <div className="my-2 flex max-w-sm flex-col gap-1 rounded-xl border border-line/80 bg-surface/90 p-2.5 shadow-xs backdrop-blur-xs transition-all sm:max-w-md">
+    <div className={`${compactOnMobile ? "flex flex-col sm:my-2 sm:max-w-md sm:rounded-xl sm:border sm:border-line/80 sm:bg-surface/90 sm:p-2.5"
+      : "my-2 flex max-w-sm flex-col gap-1 rounded-xl border border-line/80 bg-surface/90 p-2.5 shadow-xs backdrop-blur-xs transition-all sm:max-w-md"}`}>
       <div className="flex items-center gap-3">
         {/* Кнопка воспроизведения / паузы */}
         <button
@@ -228,7 +243,7 @@ export default function VoiceClip({
         </button>
 
         {/* Дорожка и таймкод */}
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className={`${compactOnMobile ? "hidden sm:flex" : "flex"} min-w-0 flex-1 flex-col gap-1`}>
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
               <span className="text-accent">🎙️</span>

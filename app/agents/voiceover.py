@@ -13,7 +13,6 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 
-from sqlalchemy import update
 from sqlalchemy.exc import OperationalError
 
 from app.db.models import Message
@@ -104,9 +103,8 @@ def data_of(voices: list[dict], parts: int) -> dict:
     return out
 
 
-async def _save(svc, msg: Message, data: dict) -> None:
-    """Данные пишутся одной записью без чтения и под замками хода и вступления той же кампании: в SQLite две
-    сессии «чтение, потом запись» блокируют друг друга, и проигравшей оказалась бы чужая запись."""
+async def _save(svc, msg: Message, data: dict, *, slide_key: str | None = None) -> None:
+    """Под замком объединяет результаты параллельной озвучки одного сообщения."""
     cid = msg.campaign_id
     turn = svc.turn_lock(cid)
     intro = svc.intro_lock(cid)
@@ -114,13 +112,27 @@ async def _save(svc, msg: Message, data: dict) -> None:
         for attempt in range(5):
             try:
                 async with svc.maker() as s:
-                    await s.execute(update(Message).where(Message.id == msg.id).values(data=data))
+                    row = await s.get(Message, msg.id, with_for_update=True)
+                    if row is None:
+                        return
+                    current = row.data or {}
+                    patch = data
+                    if slide_key is not None:
+                        patch = {"journal_audio": {**(current.get("journal_audio") or {}), slide_key: data}}
+                    updated = {**current, **patch}
+                    row.data = updated
                     await s.commit()
+                msg.data = updated
+                await publish_message(svc.bus, msg)
                 return
             except OperationalError:
                 if attempt == 4:
                     raise
                 await asyncio.sleep(0.2 * (attempt + 1))
+
+
+async def attach_slide(svc, msg: Message, slide_key: str, voice: dict | None) -> None:
+    await _save(svc, msg, {"voice": voice} if voice else {"failed": True}, slide_key=slide_key)
 
 
 async def attach(svc, msg: Message, tasks: list[asyncio.Task]) -> None:
@@ -138,10 +150,7 @@ async def attach(svc, msg: Message, tasks: list[asyncio.Task]) -> None:
                 voices.append(voice)
             else:
                 parts -= 1
-            data = {**data, **data_of(voices, parts)}
-            await _save(svc, msg, data)
-            msg.data = data
-            await publish_message(svc.bus, msg)
+            await _save(svc, msg, data_of(voices, parts))
     finally:
         for t in tasks:
             t.cancel()

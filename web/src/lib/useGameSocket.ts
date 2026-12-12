@@ -2,29 +2,14 @@ import { useEffect } from "react";
 import { getToken } from "./api";
 import { GameSocket, socketUrl } from "./socket";
 import type { AudioState, Envelope } from "./types";
-import { standInFor, useGame } from "../stores/game";
-import { voteQuestion } from "../game/VotePanel";
+import { useGame } from "../stores/game";
 import { toast } from "../stores/toasts";
-import { resolveToolResult } from "../master/tools";
 import { sound } from "../game/sound";
-import { mapEvent, useMapWindow } from "../game/map";
 
-// после этих событий доступные действия могли измениться: спрашиваем сервер, какие кнопки показать
-const REFRESH_ACTIONS = new Set<Envelope["type"]>(["campaign.plan", "turn.changed", "scene.updated", "character.updated", "state.snapshot", "message.state", "message.withdrawn", "master.status"]);
-
-let lastMode: string | null = null; // режим сцены до события: начало боя открывает схему
-
-export function sideEffects(e: Envelope, sock: Pick<GameSocket, "send">): void {
-  if (resolveToolResult(e)) return;
-  mapEvent(e);
+export function sideEffects(e: Envelope, _sock?: Pick<GameSocket, "send">): void {
   if (e.type === "state.snapshot" || e.type === "scene.updated") {
     const game = useGame.getState();
     sound.setScene(game.scene, game.snapshot?.me.role === "master");
-    const mode = useGame.getState().scene?.mode ?? null;
-    // бой начался: сразу показываем, кто где стоит (просьба Arty); закрыть схему можно как обычно
-    if (e.type === "scene.updated" && mode === "combat" && lastMode !== null && lastMode !== "combat")
-      useMapWindow.getState().show("around");
-    lastMode = mode;
   }
   if (e.type === "state.snapshot") {
     const a = e.payload.audio;
@@ -47,25 +32,6 @@ export function sideEffects(e: Envelope, sock: Pick<GameSocket, "send">): void {
       toast.error(`Сюжет не подготовлен${plan.error ? `: ${plan.error}` : ""}. Запустите генерацию заново на вкладке «Сюжет».`);
   }
   if (e.type === "knowledge.revealed") toast.info(`Вы узнали больше о: ${e.payload.name ?? "…"}`);
-  if (REFRESH_ACTIONS.has(e.type) && e.type !== "state.snapshot") sock.send("actions.get");
-  // героя ушедшего этот игрок ведёт сам: и для него спрашиваем, что можно сейчас
-  if (REFRESH_ACTIONS.has(e.type) || e.type === "stand_in.changed")
-    for (const seat of standInFor(useGame.getState())) sock.send("actions.get", { as_seat: seat });
-  if (e.type === "vote.ended") {
-    const v = e.payload;
-    if (v.outcome === "canceled") toast.info(`${v.who} вернулся: голосование отменено.`);
-    else if (v.outcome !== "stopped") toast.info(`${voteQuestion(v)} Решили: ${v.label ?? "пауза"}.`);
-  }
-  if (e.type === "stand_in.changed") {
-    const x = e.payload;
-    const me = useGame.getState().snapshot?.me.user_id;
-    if (x.stand_in?.user_id && x.stand_in.user_id === me)
-      toast.info("Вам передали героя ушедшего игрока: переключитесь на него над полем ввода.");
-  }
-  if (e.type === "message.new") {
-    const m = e.payload;
-    if (m.state === "pending" && m.seat_id && m.seat_id === useGame.getState().snapshot?.me.seat_id) sock.send("actions.get");
-  }
 }
 
 /** Одно соединение на вкладку и кампанию: открывается при входе на экран кампании, закрывается при уходе. */

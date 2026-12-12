@@ -7,7 +7,7 @@ import CustomSelect, { type SelectOption } from "../components/CustomSelect";
 import { Field } from "../components/Form";
 import MasterTemperPicker from "./MasterTemper";
 import PersonaPicker from "./PersonaPicker";
-import { differentVoices, VoiceChannel } from "./VoiceChannels";
+import MasterVoiceSettings from "./MasterVoiceSettings";
 import { api } from "../lib/api";
 import {
   personaBody,
@@ -265,26 +265,7 @@ export default function MasterTab({
         )}
       </section>
 
-      {/* Master Voice */}
-      <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-3" aria-label="Озвучка мастера">
-        <div className="border-b border-line pb-3">
-          <h2 className="font-heading text-xl font-bold text-ink">Озвучка мастера</h2>
-          <p className="text-xs text-muted">
-            Каждый вид озвучки включается отдельно: короткие реплики, весь текст ответа, вступление. Всё выключено —
-            мастер отвечает только текстом.
-          </p>
-        </div>
-        <div className="flex flex-col gap-3">
-          <VoiceChannel kind="line" campaignId={campaignId} room={room} onRoom={onRoom} profiles={vsProfiles} />
-          <VoiceChannel kind="text" campaignId={campaignId} room={room} onRoom={onRoom} profiles={vsProfiles} />
-          {differentVoices(room?.settings) && (
-            <p role="note" className="text-xs text-warn">
-              У реплик и текста разные голоса: в одном ответе мастер заговорит двумя голосами.
-            </p>
-          )}
-          <VoiceChannel kind="intro" campaignId={campaignId} room={room} onRoom={onRoom} profiles={vsProfiles} />
-        </div>
-      </section>
+      <MasterVoiceSettings campaignId={campaignId} room={room} onRoom={onRoom} profiles={vsProfiles} />
 
       {/* Persona and Tone */}
       <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-4">

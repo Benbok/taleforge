@@ -85,3 +85,12 @@ it("клик по play, пока запись грузится после авт
   expect(audios.filter((a) => a.src === "url:dup-1")).toHaveLength(1);
   expect(played.filter((p) => p === "url:dup-1")).toHaveLength(1);
 });
+
+it("повторное открытие слайда снова проигрывает уже готовую запись", async () => {
+  const { default: VoiceClip } = await import("./VoiceClip");
+  const { rerender } = render(<VoiceClip key="visit1" clips={[clip("revisit")]} autoPlay replayOnMount />);
+  await act(async () => pending.get("revisit")?.("url:revisit"));
+  rerender(<VoiceClip key="visit2" clips={[clip("revisit")]} autoPlay replayOnMount />);
+  await act(async () => pending.get("revisit")?.("url:revisit"));
+  expect(played.filter((source) => source === "url:revisit")).toHaveLength(2);
+});

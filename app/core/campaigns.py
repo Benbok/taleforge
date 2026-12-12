@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents import voicing
 from app.core import persona, personas
 from app.db.models import (
     AgentConfig,
@@ -33,8 +32,9 @@ DEFAULT_SETTINGS = {
     "turn_timeout_sec": 300,  # ход до 5 минут, игра вживую
     "collect_window_sec": 60,  # окно сбора реплик в свободном режиме
     "spend_limit_usd": None,  # лимит расходов задаёт Admin, по умолчанию нет
-    "tts_enabled": True,  # озвучка реплик мастера по умолчанию включена
-    "tts_voice": "Fenrir",  # голос озвучки мастера по умолчанию (Fenrir, Puck, Charon, Kore, Aoede)
+    "tts_enabled": False,
+    "tts_provider": "gemini",
+    "tts_voice": "Fenrir",
     "narrative_mode": "adaptive",  # режим адаптации сюжета: strict / adaptive
     # Кампании по умолчанию строятся моделью из сгенерированного пространственного плана.
     # Владелец может отключить эти флаги настройками кампании.
@@ -45,7 +45,6 @@ DEFAULT_SETTINGS = {
         "mode": "adaptive",
         "policy_version": "2026-10-12",
     },
-    **voicing.DEFAULTS,  # каналы озвучки выключены, владелец включает их вручную
 }
 
 

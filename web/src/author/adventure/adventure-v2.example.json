@@ -1,0 +1,1040 @@
+{
+  "schema_version": 2,
+  "world": {
+    "title": "Стеклянная бухта",
+    "description": "Над скалистой отмелью Стеклянной бухты высится старый каменный маяк с туманным колоколом. В бухту заходит грузовое судно «Ласточка», а береговой сигнал молчит.",
+    "rules": [
+      "В спорных переговорах слово ревизора береговой службы весит не меньше приказа смотрителя.",
+      "Сигнальный механизм маяка запускается вручную с колокольной галереи или из фонарной башни."
+    ],
+    "locations": [
+      {
+        "id": "pier",
+        "title": "Причал у подножия маяка",
+        "description": "Сырой гранитный двор у входа в башню, затянутый густым белым туманом. Над водой разносятся глухие гудки идущего вслепую судна.",
+        "features": [
+          "Кованая решётка лестницы в башню заперта на засов",
+          "У стены прикручен обитый железом вахтенный ящик"
+        ]
+      },
+      {
+        "id": "bell_loft",
+        "title": "Колокольная галерея",
+        "description": "Полуоткрытый ярус под самой крышей, где на дубовых балках висит тяжёлый бронзовый туманный колокол с рычажным храповиком.",
+        "features": [
+          "Бронзовый туманный колокол со сбитым храповиком",
+          "Узкая винтовая лестница ведёт наверх, к фонарной башне"
+        ]
+      },
+      {
+        "id": "lantern_room",
+        "title": "Фонарная башня",
+        "description": "Стеклянный купол маяка с медным затвором и большим зеркальным отражателем, покрытым копотью от некачественного масла.",
+        "features": [
+          "Заклинивший медный затвор главного отражателя",
+          "Заслонка масляного фитиля с откидной крышкой"
+        ]
+      }
+    ],
+    "passages": [
+      {
+        "id": "bell_stairs",
+        "title": "Лестница к колоколу",
+        "description": "Каменная винтовая лестница от причала в колокольную галерею.",
+        "from": "pier",
+        "to": "bell_loft",
+        "direction": "two_way",
+        "open": false,
+        "hidden": false
+      },
+      {
+        "id": "service_hatch",
+        "title": "Аварийный люк",
+        "description": "Служебный лаз от причала в колокольную галерею.",
+        "from": "pier",
+        "to": "bell_loft",
+        "direction": "two_way",
+        "open": false,
+        "hidden": true
+      },
+      {
+        "id": "lantern_stairs",
+        "title": "Ход к фонарю",
+        "description": "Короткий железный трап от колокола к стеклянному куполу.",
+        "from": "bell_loft",
+        "to": "lantern_room",
+        "direction": "two_way",
+        "open": false,
+        "hidden": false
+      }
+    ],
+    "factions": [
+      {
+        "id": "port_watch",
+        "title": "Береговая служба",
+        "description": "Служба маячных смотрителей и портовых ревизоров.",
+        "goals": [
+          "Обеспечить безопасный проход судов в бухту"
+        ]
+      }
+    ],
+    "npcs": [
+      {
+        "id": "harbor_master",
+        "title": "Смотритель Корнель",
+        "description": "Пожилой смотритель в просоленном кителе. Дрожит за своё место перед ревизией.",
+        "location_id": "pier",
+        "faction_id": "port_watch",
+        "role": "Смотритель маяка",
+        "motives": [
+          "Запустить сигнал без лишней огласки",
+          "Не допустить записи о халатности в портовый журнал"
+        ],
+        "attitude": 0,
+        "known_fact_ids": [
+          "storm_warning",
+          "oil_substitution"
+        ]
+      },
+      {
+        "id": "chronicler_mira",
+        "title": "Архивариус Мира",
+        "description": "Строгая ревизор береговой службы с медной сумкой отчётов.",
+        "location_id": "pier",
+        "faction_id": "port_watch",
+        "role": "Ревизор береговой службы",
+        "motives": [
+          "Зафиксировать истинную причину поломки маяка",
+          "Спасти судно, не покрывая подлог"
+        ],
+        "attitude": 0,
+        "known_fact_ids": [
+          "storm_warning"
+        ]
+      }
+    ],
+    "objects": [
+      {
+        "id": "dispatch_chest",
+        "title": "Вахтенный ящик",
+        "description": "Обитый железом ящик с накладными на масло и отчётами смены.",
+        "location_id": "pier"
+      },
+      {
+        "id": "fog_bell",
+        "title": "Туманный колокол",
+        "description": "Массивный бронзовый колокол с застрявшей собачкой храповика.",
+        "location_id": "bell_loft"
+      },
+      {
+        "id": "copper_shutter",
+        "title": "Медный затвор",
+        "description": "Створки затвора запеклись чёрной смолой на направляющих.",
+        "location_id": "lantern_room"
+      }
+    ],
+    "items": [
+      {
+        "id": "lantern_key",
+        "title": "Ключ фонарщика",
+        "description": "Трёхгранный латунный ключ от затвора и двери галереи.",
+        "location_id": "pier",
+        "hidden": true,
+        "consumable": false
+      },
+      {
+        "id": "oil_flask",
+        "title": "Фляга чистого масла",
+        "description": "Очищенное китовое масло, способное смыть копоть с затвора.",
+        "location_id": "bell_loft",
+        "hidden": false,
+        "consumable": true
+      }
+    ]
+  },
+  "adventure": {
+    "title": "Колокол Стеклянной бухты",
+    "premise": "Туман накрыл Стеклянную бухту, маяк погас, а торговое судно «Ласточка» идёт прямо на рифы. Отряду нужно пробиться через спор смотрителя и ревизора, запустить сигнал и спасти рейс.",
+    "hero_requirements": [
+      "Готовность к переговорам и бережному обращению со старыми механизмами"
+    ],
+    "pregenerated_heroes": [],
+    "main_quest_id": "light_the_beacon",
+    "quests": [
+      {
+        "id": "light_the_beacon",
+        "title": "Подать сигнал в туман",
+        "description": "Добейтесь доступа в башню маяка и заставьте колокол и фонарь заработать раньше, чем «Ласточка» налетит на отмель.",
+        "task_ids": [
+          "restore_signal"
+        ]
+      }
+    ],
+    "tasks": [
+      {
+        "id": "restore_signal",
+        "title": "Запустить сигнал маяка",
+        "description": "Пройти за решётку, освободить механизм и открыть путь к фонарю.",
+        "stakes": "Если сигнал задержится, «Ласточка» сядет на рифы.",
+        "completion": {
+          "mode": "all",
+          "predicates": [
+            {
+              "kind": "passage_open",
+              "target_id": "lantern_stairs"
+            }
+          ]
+        },
+        "routes": [
+          {
+            "id": "route_direct",
+            "title": "Прямое согласие",
+            "description": "Убедить Корнеля и быстро наладить колокол.",
+            "steps": [
+              {
+                "node_id": "n1_tower_foot",
+                "approach_id": "convince_kornel"
+              },
+              {
+                "node_id": "n2_bell_short",
+                "approach_id": "align_ratchet"
+              }
+            ]
+          },
+          {
+            "id": "route_archive",
+            "title": "Сделка через архив",
+            "description": "Вскрыть накладные и договориться с Мирой о ключе.",
+            "steps": [
+              {
+                "node_id": "n1_tower_foot",
+                "approach_id": "inspect_chest"
+              },
+              {
+                "node_id": "n2_archive_detour",
+                "approach_id": "negotiate_mira"
+              },
+              {
+                "node_id": "n3_detour_repair",
+                "approach_id": "use_mira_key"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "storm_warning",
+        "title": "«Ласточка» на подходе",
+        "description": "Капитан судна подаёт гудки каждые две минуты и ориентируется только по маяку.",
+        "visibility": "public"
+      },
+      {
+        "id": "oil_substitution",
+        "title": "Подмена масла",
+        "description": "По накладной в башню списали дорогое масло, а в бак залили дешёвую смолистую смесь.",
+        "visibility": "author"
+      }
+    ],
+    "clues": [
+      {
+        "id": "oil_ledger_clue",
+        "title": "Расхождение в накладной",
+        "description": "В вахтенном ящике лежит расписка на дешёвое смолистое масло, подписанная накануне смены.",
+        "fact_id": "oil_substitution",
+        "sources": [
+          {
+            "node_id": "n1_tower_foot",
+            "approach_id": "inspect_chest"
+          }
+        ]
+      }
+    ],
+    "initial_state": {
+      "node_id": "n0_arrival",
+      "location_id": "pier",
+      "existing_fact_ids": [
+        "storm_warning",
+        "oil_substitution"
+      ],
+      "revealed_clue_ids": [],
+      "party_item_ids": []
+    },
+    "branches": [
+      {
+        "id": "main_signal",
+        "title": "Прямой сигнал",
+        "description": "Короткий маршрут через доверие смотрителя и быстрый запуск колокола."
+      },
+      {
+        "id": "archive_detour",
+        "title": "Обход через архив",
+        "description": "Расследование подлога с маслом, переговоры с Мирой и запасной ремонт."
+      }
+    ],
+    "turns": [
+      {
+        "number": 0,
+        "nodes": [
+          {
+            "id": "n0_arrival",
+            "kind": "opening",
+            "title": "Туман у подножия маяка",
+            "hook": "Из молочного тумана над Стеклянной бухтой снова раздаётся тревожный гудок судна «Ласточка» — огонь башни погас десять минут назад.",
+            "description": "На сыром гранитном причале перед запертой решёткой маяка спорят смотритель Корнель и ревизор Мира. За ними высится молчащая каменная башня, а у стены стоит обитый железом вахтенный ящик.",
+            "team_prompt": "Смотритель оглядывает прибывших и глухо спрашивает: «Кто вы такие и под каким именем запишетесь в вахту, если сунетесь наверх?»",
+            "guide_npc_id": "harbor_master",
+            "shared": true,
+            "location_ids": [
+              "pier"
+            ],
+            "npc_ids": [
+              "harbor_master",
+              "chronicler_mira"
+            ],
+            "npc_lines": [
+              {
+                "npc_id": "harbor_master",
+                "text": "Решётку заклинило, а времени в обрез. Помогите тихо запустить сигнал — я сам отворю вам лестницу."
+              },
+              {
+                "npc_id": "chronicler_mira",
+                "text": "Сначала разберитесь, почему погасла лампа. У меня есть запасной ключ, но покрывать подлог я не стану."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "number": 1,
+        "nodes": [
+          {
+            "id": "n1_tower_foot",
+            "kind": "scene",
+            "title": "Спор у запертой решётки",
+            "description": "Корнель сжимает связку ключей от лестницы к колоколу, нервно поглядывая на море. Мира держит руку на вахтенном ящике, требуя честной проверки перед подъёмом.",
+            "shared": true,
+            "location_ids": [
+              "pier"
+            ],
+            "npc_ids": [
+              "harbor_master",
+              "chronicler_mira"
+            ],
+            "npc_lines": [
+              {
+                "npc_id": "harbor_master",
+                "text": "Гудок всё ближе! Если пойдёте со мной без бумажной волокиты, сэкономим драгоценные минуты."
+              },
+              {
+                "npc_id": "chronicler_mira",
+                "text": "Загляните в накладные, если не верите словам. Смола в затворе сама туда не попала."
+              }
+            ],
+            "clue_ids": [
+              "oil_ledger_clue"
+            ],
+            "object_ids": [
+              "dispatch_chest"
+            ],
+            "objective": "Добейтесь доступа за решётку на лестницу или проверьте вахтенный ящик у причала",
+            "approaches": [
+              {
+                "id": "convince_kornel",
+                "title": "Убедить Корнеля открыть решётку",
+                "description": "Пообещать смотрителю решить проблему наверху без лишней паники и попросить немедленно отпереть лестницу.",
+                "location_ids": [
+                  "pier"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "cha",
+                  "difficulty": 11
+                },
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "bell_stairs"
+                  },
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "harbor_master",
+                    "delta": 1
+                  }
+                ],
+                "on_failure": [
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "harbor_master",
+                    "delta": -1
+                  }
+                ]
+              },
+              {
+                "id": "inspect_chest",
+                "title": "Проверить вахтенный ящик",
+                "description": "Открыть ящик у стены и сверить последние накладные на масло для фонаря.",
+                "location_ids": [
+                  "pier"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": null,
+                "on_success": [
+                  {
+                    "kind": "reveal_clue",
+                    "target_id": "oil_ledger_clue"
+                  }
+                ],
+                "on_failure": []
+              }
+            ],
+            "fallback": {
+              "description": "Попробовать незаметно отжать засов решётки обходным приёмом.",
+              "check": {
+                "trait": "dex",
+                "difficulty": 13
+              },
+              "on_success": [
+                {
+                  "kind": "open_passage",
+                  "target_id": "bell_stairs"
+                }
+              ],
+              "on_failure": []
+            },
+            "unmatched": {
+              "description": "Спор затягивается без пользы: Корнель захлопывает створку замка и отходит к архиву Миры.",
+              "on_failure": [
+                {
+                  "kind": "change_npc_attitude",
+                  "target_id": "harbor_master",
+                  "delta": -1
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "number": 2,
+        "nodes": [
+          {
+            "id": "n2_bell_short",
+            "kind": "scene",
+            "title": "Колокольная галерея",
+            "description": "Решётка позади, и вы поднимаетесь на скрипучую галерею под самой крышей. Бронзовый туманный колокол замер на заклинившем храповике, а над ним закрыт железный трап к фонарю.",
+            "branch_id": "main_signal",
+            "location_ids": [
+              "bell_loft",
+              "pier"
+            ],
+            "npc_ids": [
+              "harbor_master"
+            ],
+            "npc_lines": [
+              {
+                "npc_id": "harbor_master",
+                "text": "Вот он, храповик! Освободите собачку аккуратно — если шестерню сорвёт, придётся лезть через верхний люк."
+              }
+            ],
+            "clue_ids": [],
+            "object_ids": [
+              "fog_bell"
+            ],
+            "objective": "Освободите храповик туманного колокола и откройте путь к фонарю",
+            "approaches": [
+              {
+                "id": "align_ratchet",
+                "title": "Выровнять храповик колокола",
+                "description": "Поддеть застрявшую собачку храповика, освободить ход колокола и откинуть защёлку трапа в фонарную.",
+                "location_ids": [
+                  "bell_loft"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "dex",
+                  "difficulty": 12
+                },
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "lantern_stairs"
+                  },
+                  {
+                    "kind": "give_item",
+                    "target_id": "oil_flask"
+                  }
+                ],
+                "on_failure": [
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "harbor_master",
+                    "delta": -1
+                  }
+                ]
+              }
+            ],
+            "fallback": {
+              "description": "Резким рывком провернуть заклинивший вал колокола.",
+              "check": {
+                "trait": "str",
+                "difficulty": 13
+              },
+              "on_success": [
+                {
+                  "kind": "open_passage",
+                  "target_id": "lantern_stairs"
+                }
+              ],
+              "on_failure": []
+            },
+            "unmatched": {
+              "description": "Попытка не затрагивает храповик, время уходит, и Корнель зовёт на помощь Миру с запасным ключом.",
+              "on_failure": []
+            }
+          },
+          {
+            "id": "n2_archive_detour",
+            "kind": "scene",
+            "title": "Переговоры у архива",
+            "description": "Вы остаётесь у подножия башни, где Мира сверяет бумаги, а упрямый Корнель держит руку на замке лестницы. Туман сгущается, но у ревизора есть запасной латунный ключ.",
+            "branch_id": "archive_detour",
+            "location_ids": [
+              "pier"
+            ],
+            "npc_ids": [
+              "chronicler_mira",
+              "harbor_master"
+            ],
+            "npc_lines": [
+              {
+                "npc_id": "chronicler_mira",
+                "text": "Пообещайте зафиксировать состояние затвора без утайки — и ключ ваш."
+              },
+              {
+                "npc_id": "harbor_master",
+                "text": "Не слушайте её бумажных придирок! Дайте мне слово, что не раздуете скандал, и я ещё могу пустить вас первым."
+              }
+            ],
+            "clue_ids": [
+              "oil_ledger_clue"
+            ],
+            "object_ids": [
+              "dispatch_chest"
+            ],
+            "objective": "Получите латунный ключ у Миры или дожмите Корнеля на прямой проход",
+            "approaches": [
+              {
+                "id": "negotiate_mira",
+                "title": "Заключить сделку с Мирой",
+                "description": "Согласиться честно отметить неисправность в отчёте в обмен на латунный ключ и открытие лестницы.",
+                "location_ids": [
+                  "pier"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "wis",
+                  "difficulty": 12
+                },
+                "on_success": [
+                  {
+                    "kind": "give_item",
+                    "target_id": "lantern_key"
+                  },
+                  {
+                    "kind": "open_passage",
+                    "target_id": "bell_stairs"
+                  },
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "chronicler_mira",
+                    "delta": 1
+                  }
+                ],
+                "on_failure": [
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "chronicler_mira",
+                    "delta": -1
+                  },
+                  {
+                    "kind": "open_passage",
+                    "target_id": "service_hatch"
+                  }
+                ]
+              },
+              {
+                "id": "press_kornel_again",
+                "title": "Повторно потребовать ключ у Корнеля",
+                "description": "После первой осечки жёстко напомнить смотрителю об ответственности за гибель «Ласточки» и заставить его открыть решётку.",
+                "location_ids": [
+                  "pier"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "cha",
+                  "difficulty": 14
+                },
+                "retry_of": {
+                  "node_id": "n1_tower_foot",
+                  "approach_id": "convince_kornel"
+                },
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "bell_stairs"
+                  }
+                ],
+                "on_failure": [
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "harbor_master",
+                    "delta": -1
+                  },
+                  {
+                    "kind": "open_passage",
+                    "target_id": "service_hatch"
+                  }
+                ]
+              }
+            ],
+            "fallback": {
+              "description": "Воспользоваться замешательством и открыть замок по памяти из чертежа.",
+              "check": {
+                "trait": "int",
+                "difficulty": 13
+              },
+              "on_success": [
+                {
+                  "kind": "open_passage",
+                  "target_id": "bell_stairs"
+                }
+              ],
+              "on_failure": [
+                {
+                  "kind": "open_passage",
+                  "target_id": "service_hatch"
+                }
+              ]
+            },
+            "unmatched": {
+              "description": "Время потеряно в препирательствах, и всем вместе приходится спешить в башню через аварийный люк.",
+              "on_failure": [
+                {
+                  "kind": "open_passage",
+                  "target_id": "service_hatch"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "nodes": [
+          {
+            "id": "n3_ending_beacon",
+            "kind": "ending",
+            "title": "Огонь и колокол над рифами",
+            "description": "Тяжёлый бронзовый звон раскатывается над Стеклянной бухтой, а через минуту вспыхивает очищенный отражатель маяка. «Ласточка» круто уходит от рифов и подаёт благодарный двойной гудок.",
+            "branch_id": "main_signal"
+          },
+          {
+            "id": "n3_detour_repair",
+            "kind": "scene",
+            "title": "Смола на медном затворе",
+            "description": "Вы добираетесь до верхнего яруса в последнюю минуту: храповик сбит, а створки медного затвора в фонарной намертво схвачены чёрной смолой. Мира и Корнель стоят рядом у самого трапа.",
+            "branch_id": "archive_detour",
+            "location_ids": [
+              "bell_loft",
+              "lantern_room"
+            ],
+            "npc_ids": [
+              "chronicler_mira",
+              "harbor_master"
+            ],
+            "npc_lines": [
+              {
+                "npc_id": "chronicler_mira",
+                "text": "Вот оно — пригоревшее масло. Если у вас есть мой ключ, паз затвора откроется сразу."
+              },
+              {
+                "npc_id": "harbor_master",
+                "text": "Или попробуйте выправить храповик колокола — шестерню перекосило!"
+              }
+            ],
+            "clue_ids": [],
+            "object_ids": [
+              "copper_shutter",
+              "fog_bell"
+            ],
+            "objective": "Откройте путь к фонарю ключом Миры или выправьте перекошенный храповик",
+            "approaches": [
+              {
+                "id": "use_mira_key",
+                "title": "Открыть затвор ключом фонарщика",
+                "description": "Вставить трёхгранный латунный ключ Миры в аварийный паз и откинуть затвор без риска сломать механизм.",
+                "location_ids": [
+                  "bell_loft",
+                  "lantern_room"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": [
+                    {
+                      "kind": "party_has_item",
+                      "target_id": "lantern_key"
+                    }
+                  ]
+                },
+                "check": null,
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "lantern_stairs"
+                  },
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "chronicler_mira",
+                    "delta": 1
+                  }
+                ],
+                "on_failure": []
+              },
+              {
+                "id": "align_ratchet_retry",
+                "title": "Снова выправить перекошенный храповик",
+                "description": "Попытаться вручную разжать перекошенную шестерню колокола и освободить трап.",
+                "location_ids": [
+                  "bell_loft"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "dex",
+                  "difficulty": 15
+                },
+                "retry_of": {
+                  "node_id": "n2_bell_short",
+                  "approach_id": "align_ratchet"
+                },
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "lantern_stairs"
+                  }
+                ],
+                "on_failure": []
+              }
+            ],
+            "fallback": {
+              "description": "Счистить пригоревшую смолу и вручную дотянуться до рычага затвора.",
+              "check": {
+                "trait": "int",
+                "difficulty": 14
+              },
+              "on_success": [
+                {
+                  "kind": "open_passage",
+                  "target_id": "lantern_stairs"
+                }
+              ],
+              "on_failure": []
+            },
+            "unmatched": {
+              "description": "Усилия проходят впустую: затвор скрежещет и остаётся закрытым в решающую минуту.",
+              "on_failure": []
+            }
+          }
+        ]
+      },
+      {
+        "number": 4,
+        "nodes": [
+          {
+            "id": "n4_ending_dawn",
+            "kind": "ending",
+            "title": "Правда и спасённый рейс",
+            "description": "Затвор со звоном отходит, луч маяка пробивает туман, а Мира заносит в журнал честный отчёт о подмене масла. «Ласточка» благополучно встаёт на якорь у причала.",
+            "branch_id": "archive_detour"
+          },
+          {
+            "id": "n4_ending_reef",
+            "kind": "ending",
+            "title": "Поздний гудок у отмели",
+            "description": "Фонарь так и не вспыхивает вовремя: со стороны рифов доносится протяжный треск борта и плеск спущенных шлюпок. Экипаж спасётся, но в бухте начинается долгое разбирательство.",
+            "shared": true
+          }
+        ]
+      }
+    ],
+    "transitions": [
+      {
+        "id": "tr_0_ready",
+        "from_node_id": "n0_arrival",
+        "to_node_id": "n1_tower_foot",
+        "trigger": {
+          "kind": "ready"
+        }
+      },
+      {
+        "id": "tr_1_kornel_ok",
+        "from_node_id": "n1_tower_foot",
+        "to_node_id": "n2_bell_short",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "convince_kornel",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_kornel_fail",
+        "from_node_id": "n1_tower_foot",
+        "to_node_id": "n2_archive_detour",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "convince_kornel",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_1_chest_ok",
+        "from_node_id": "n1_tower_foot",
+        "to_node_id": "n2_archive_detour",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "inspect_chest",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_improv_ok",
+        "from_node_id": "n1_tower_foot",
+        "to_node_id": "n2_bell_short",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_improv_fail",
+        "from_node_id": "n1_tower_foot",
+        "to_node_id": "n2_archive_detour",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_1_unmatched",
+        "from_node_id": "n1_tower_foot",
+        "to_node_id": "n2_archive_detour",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$unmatched",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_2s_ratchet_ok",
+        "from_node_id": "n2_bell_short",
+        "to_node_id": "n3_ending_beacon",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "align_ratchet",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_2s_ratchet_fail",
+        "from_node_id": "n2_bell_short",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "align_ratchet",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_2s_improv_ok",
+        "from_node_id": "n2_bell_short",
+        "to_node_id": "n3_ending_beacon",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_2s_improv_fail",
+        "from_node_id": "n2_bell_short",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_2s_unmatched",
+        "from_node_id": "n2_bell_short",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$unmatched",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_2d_mira_ok",
+        "from_node_id": "n2_archive_detour",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "negotiate_mira",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_2d_mira_fail",
+        "from_node_id": "n2_archive_detour",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "negotiate_mira",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_2d_press_ok",
+        "from_node_id": "n2_archive_detour",
+        "to_node_id": "n3_ending_beacon",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "press_kornel_again",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_2d_press_fail",
+        "from_node_id": "n2_archive_detour",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "press_kornel_again",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_2d_improv_ok",
+        "from_node_id": "n2_archive_detour",
+        "to_node_id": "n3_ending_beacon",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_2d_improv_fail",
+        "from_node_id": "n2_archive_detour",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_2d_unmatched",
+        "from_node_id": "n2_archive_detour",
+        "to_node_id": "n3_detour_repair",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$unmatched",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_3_key_ok",
+        "from_node_id": "n3_detour_repair",
+        "to_node_id": "n4_ending_dawn",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "use_mira_key",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_3_ratchet_retry_ok",
+        "from_node_id": "n3_detour_repair",
+        "to_node_id": "n4_ending_dawn",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "align_ratchet_retry",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_3_ratchet_retry_fail",
+        "from_node_id": "n3_detour_repair",
+        "to_node_id": "n4_ending_reef",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "align_ratchet_retry",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_3_improv_ok",
+        "from_node_id": "n3_detour_repair",
+        "to_node_id": "n4_ending_dawn",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_3_improv_fail",
+        "from_node_id": "n3_detour_repair",
+        "to_node_id": "n4_ending_reef",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_3_unmatched",
+        "from_node_id": "n3_detour_repair",
+        "to_node_id": "n4_ending_reef",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$unmatched",
+          "outcome": "failure"
+        }
+      }
+    ]
+  }
+}

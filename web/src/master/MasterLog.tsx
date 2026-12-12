@@ -2,7 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "../lib/api";
 import { useGame } from "../stores/game";
-import { TOOL_RU } from "./tools";
+
+const TOOL_RU: Record<string, string> = {
+  roll_check: "Проверка",
+  whisper: "Шёпот",
+  adjudicate_action: "Разбор действия",
+};
 
 interface Call {
   tool: string;

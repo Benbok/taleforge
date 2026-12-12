@@ -19,7 +19,7 @@ from app.core import library as lib
 from app.core.campaigns import AccessDenied, Conflict, Viewer, get_viewer
 from app.core.universal.state import game_card_of
 from app.core.views import CharacterView
-from app.db.models import Character, Message
+from app.db.models import Character
 from app.gateway.events import envelope
 from app.rules.universal.contracts import UniversalGameCard
 from app.rules.universal.items import GameItemAction
@@ -38,19 +38,7 @@ async def universal_item_action(
     request: Request,
     as_seat: str | None = None,
 ):
-    from app.core.universal.ui_actions import perform_item_action
-
-    viewer = await get_viewer(session, user, campaign_id, as_seat, ai_seat=True)
-    hero = await svc.get_character(session, viewer, character_id)
-    card, messages = await perform_item_action(session, viewer, hero, body, request.app.state.master.dice_factory())
-    from app.gateway.events import publish_message
-
-    for message in messages:
-        await publish_message(request.app.state.bus, message)
-    from app.core.universal.publication import publish_game_state
-
-    await publish_game_state(session, request.app.state.bus, viewer.campaign)
-    return card
+    raise Conflict("прежние игровые действия отключены в новом цикле")
 
 
 class InvestmentDecision(BaseModel):
@@ -71,18 +59,7 @@ async def answer_investment(
     request: Request,
     as_seat: str | None = None,
 ):
-    """The hero's player answers the open offer to invest energy in a failed check; the first answer wins."""
-    from app.core.universal.investment import submit_decision
-
-    viewer = await get_viewer(session, user, campaign_id, as_seat)
-    card = await session.get(Message, "invest_" + mid)
-    if card is None or card.campaign_id != campaign_id or card.kind != "investment":
-        return InvestmentAnswer(status="closed")
-    if viewer.seat is None or viewer.seat.id != card.data["seat_id"]:
-        raise AccessDenied("Решить может только игрок этого героя")
-    if card.data["status"] != "offered" or not submit_decision(request.app.state.master, campaign_id, mid, body.accept):
-        return InvestmentAnswer(status="closed")
-    return InvestmentAnswer(status="accepted" if body.accept else "declined")
+    raise Conflict("прежний игровой цикл отключён")
 
 
 @router.post("/characters/{character_id}/allocate-points", response_model=UniversalGameCard)

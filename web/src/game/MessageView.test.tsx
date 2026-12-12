@@ -77,6 +77,26 @@ it("renders master narration in a distinct chronicle card with master heading", 
   expect(screen.getByText("Лязг приближающейся нежити...")).toBeTruthy();
 });
 
+it("renders the journal in order with distinct names for NPC and master", () => {
+  const message = {
+    ...failed, kind: "narration", content: "Сводный текст", state: null,
+    data: { journal: [
+      { role: "narration", text: "Плита дрожит." },
+      { role: "npc", speaker: "Сторож Илар", text: "Стойте." },
+      { role: "master", text: "Что делает отряд?", action: "propose" },
+    ] },
+  } as ChatMessage;
+  render(<MessageView m={message} who={{ seats: {}, heroBySeat: {}, mySeat: "seat_me" }} />);
+  expect(screen.getByText("Плита дрожит.")).toBeTruthy();
+  expect(screen.getByText("Сторож Илар")).toBeTruthy();
+  expect(screen.getByText("Мастер · игрокам")).toBeTruthy();
+  expect(screen.getByText("Что делает отряд?")).toBeTruthy();
+  expect(screen.getByRole("article", { name: "Мастер · повествование" }).textContent).toContain("Плита дрожит.");
+  expect(screen.getByRole("article", { name: "Сторож Илар" }).textContent).toContain("Стойте.");
+  expect(screen.getByRole("article", { name: "Мастер · игрокам" }).textContent).toContain("Что делает отряд?");
+  expect(screen.queryByText("Сводный текст")).toBeNull();
+});
+
 it("captions a player's own recording as a voice message, not as the master's narration voice", () => {
   const voice = { id: "v1", mime: "audio/webm", duration: 3 };
   const mine = { ...failed, state: null, data: { voice } } as ChatMessage;
@@ -98,7 +118,7 @@ function stubServer(settings: Record<string, unknown>, calls: string[]) {
 
 it("offers to voice any finished master text when the text voice is on, old ones too", async () => {
   const calls: string[] = [];
-  stubServer({ tts_enabled: true, tts_text_enabled: true }, calls);
+  stubServer({ tts_enabled: true }, calls);
   useGame.setState({ snapshot: { campaign: { id: "c1" } } as never });
   render(<MessageView m={master} who={who} />);
   fireEvent.click(await screen.findByRole("button", { name: /Озвучить/ }));
@@ -110,12 +130,12 @@ it("offers to voice any finished master text when the text voice is on, old ones
 it("shows no voice button while the text voice is off, for a draft, or for an already voiced text", async () => {
   const calls: string[] = [];
   useGame.setState({ snapshot: { campaign: { id: "c1" } } as never });
-  stubServer({ tts_enabled: true, tts_text_enabled: false }, calls);
+  stubServer({ tts_enabled: false }, calls);
   const off = render(<MessageView m={master} who={who} />);
   await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
   expect(screen.queryByRole("button", { name: /Озвучить/ })).toBeNull();
   off.unmount();
-  stubServer({ tts_enabled: true, tts_text_enabled: true }, calls);
+  stubServer({ tts_enabled: true }, calls);
   render(<MessageView m={{ ...master, created_at: null }} who={who} />);
   await vi.waitFor(() => expect(calls.length).toBeGreaterThan(1));
   expect(screen.queryByRole("button", { name: /Озвучить/ })).toBeNull();

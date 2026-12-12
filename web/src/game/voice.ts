@@ -54,6 +54,17 @@ export async function uploadVoice(campaignId: string, blob: Blob): Promise<strin
   return (await res.json()).voice_id as string;
 }
 
+export async function transcribeVoice(campaignId: string, blob: Blob, signal: AbortSignal): Promise<string> {
+  const response = await authed(`/api/campaigns/${campaignId}/voice/transcribe`, {
+    method: "POST",
+    headers: { "Content-Type": blob.type || "audio/webm" },
+    body: blob,
+    signal,
+  });
+  const { text } = await response.json() as { text: string };
+  return text;
+}
+
 const urls = new Map<string, Promise<string>>();
 const autoplayed = new Set<string>();
 
@@ -86,6 +97,7 @@ export function useRecorder(onClip: (blob: Blob, seconds: number) => void) {
   const [error, setError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const recorder = useRef<MediaRecorder | null>(null);
+  const mounted = useRef(false);
   const cancelled = useRef(false);
   const startedAt = useRef(0);
   const onClipRef = useRef(onClip);
@@ -103,13 +115,14 @@ export function useRecorder(onClip: (blob: Blob, seconds: number) => void) {
   }, [state, seconds]);
 
   // уход со страницы выключает микрофон и ничего не отправляет
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       cancelled.current = true;
       if (recorder.current?.state === "recording") recorder.current.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   async function start() {
     const why = micUnsupported();
@@ -123,8 +136,14 @@ export function useRecorder(onClip: (blob: Blob, seconds: number) => void) {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (e) {
-      setError(micError(e));
-      setState("idle");
+      if (mounted.current) {
+        setError(micError(e));
+        setState("idle");
+      }
+      return;
+    }
+    if (!mounted.current) {
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
     const mimeType = pickMime((t) => MediaRecorder.isTypeSupported(t));
@@ -137,6 +156,7 @@ export function useRecorder(onClip: (blob: Blob, seconds: number) => void) {
     rec.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
       recorder.current = null;
+      if (!mounted.current) return;
       setState("idle");
       if (cancelled.current) return;
       const blob = new Blob(chunks, { type: (rec.mimeType || mimeType || "audio/webm").split(";")[0] });

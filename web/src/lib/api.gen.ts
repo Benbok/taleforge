@@ -517,7 +517,7 @@ export interface paths {
         };
         /**
          * Catalog
-         * @description The latest published version of every author's world, newest first. Public summary only.
+         * @description Latest published Studio worlds and imported JSON adventure projects, newest first.
          */
         get: operations["catalog_api_adventures_catalog_get"];
         put?: never;
@@ -542,6 +542,26 @@ export interface paths {
         get: operations["catalog_cover_api_adventures_catalog__project_id__cover__image_id__thumbnail_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/adventures/catalog/{project_id}/games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Launch Catalog Imported
+         * @description Launch an imported JSON adventure directly from the Worlds catalog.
+         */
+        post: operations["launch_catalog_imported_api_adventures_catalog__project_id__games_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -659,6 +679,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/author/adventure-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Drafts */
+        get: operations["list_drafts_api_author_adventure_drafts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/author/adventure-drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Draft */
+        get: operations["get_draft_api_author_adventure_drafts__draft_id__get"];
+        /** Put Draft */
+        put: operations["put_draft_api_author_adventure_drafts__draft_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/author/adventure-drafts/{draft_id}/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Promote Draft */
+        post: operations["promote_draft_api_author_adventure_drafts__draft_id__project_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/author/projects": {
         parameters: {
             query?: never;
@@ -696,6 +768,23 @@ export interface paths {
          * @description The title is project metadata: renaming keeps the draft revision and the publication status.
          */
         patch: operations["rename_api_author_projects__project_id__patch"];
+        trace?: never;
+    };
+    "/api/author/projects/{project_id}/adventure-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Adventure Document */
+        get: operations["project_adventure_document_api_author_projects__project_id__adventure_document_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/author/projects/{project_id}/archive": {
@@ -1002,6 +1091,23 @@ export interface paths {
         put?: never;
         /** Publish */
         post: operations["publish_api_author_projects__project_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/author/projects/{project_id}/scenario-games": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Project Scenario Game */
+        post: operations["create_project_scenario_game_api_author_projects__project_id__scenario_games_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1647,10 +1753,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Answer Investment
-         * @description The hero's player answers the open offer to invest energy in a failed check; the first answer wins.
-         */
+        /** Answer Investment */
         post: operations["answer_investment_api_campaigns__campaign_id__investments__mid__post"];
         delete?: never;
         options?: never;
@@ -1920,10 +2023,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Master Panel
-         * @description Формы инструментов для живого мастера: схемы, допустимые значения и подписи к id. Только место мастера.
-         */
+        /** Get Master Panel */
         get: operations["get_master_panel_api_campaigns__campaign_id__master_panel_get"];
         put?: never;
         post?: never;
@@ -1992,26 +2092,6 @@ export interface paths {
          * @description Озвучка текста мастера по просьбе игрока. Запись делается в фоне и прикрепляется к сообщению.
          */
         post: operations["voice_message_api_campaigns__campaign_id__messages__message_id__voice_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/campaigns/{campaign_id}/narrative/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Narrative Status
-         * @description Безопасный статус подготовки сюжета (только status/error, без спойлеров и закрытых причин).
-         */
-        get: operations["get_narrative_status_api_campaigns__campaign_id__narrative_status_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2138,47 +2218,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/campaigns/{campaign_id}/plan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Plan */
-        get: operations["get_plan_api_campaigns__campaign_id__plan_get"];
-        put?: never;
-        /**
-         * Request Plan
-         * @description Построить каркас или новый вариант: до первой сессии или пока каркаса нет. Потом он меняется по ходу игры.
-         */
-        post: operations["request_plan_api_campaigns__campaign_id__plan_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/campaigns/{campaign_id}/plan/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Plan Options
-         * @description Шаблоны сюжета (с тем, что подходит под анкету) и примерная стоимость генерации.
-         */
-        get: operations["plan_options_api_campaigns__campaign_id__plan_options_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/campaigns/{campaign_id}/save-master-preset": {
         parameters: {
             query?: never;
@@ -2197,6 +2236,57 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/scenario": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Campaign Scenario */
+        get: operations["get_campaign_scenario_api_campaigns__campaign_id__scenario_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/scenario-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Campaign Scenario Log */
+        get: operations["get_campaign_scenario_log_api_campaigns__campaign_id__scenario_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/scenario-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Campaign Scenario Settings */
+        patch: operations["patch_campaign_scenario_settings_api_campaigns__campaign_id__scenario_settings_patch"];
         trace?: never;
     };
     "/api/campaigns/{campaign_id}/seats": {
@@ -2245,10 +2335,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Seat Agent
-         * @description ИИ-игрок на пустое место (этап 9). Героя ему владелец собирает сам: конструктор с ``as_seat``.
-         */
+        /** Seat Agent */
         post: operations["seat_agent_api_campaigns__campaign_id__seats__seat_id__agent_post"];
         delete?: never;
         options?: never;
@@ -2412,7 +2499,7 @@ export interface paths {
         put?: never;
         /**
          * Retry Narration
-         * @description Повтор описания хода, действия которого сохранены, а описание не удалось: тот же id сообщения.
+         * @description Сообщить старому клиенту, что прежнее повествование больше не запускается.
          */
         post: operations["retry_narration_api_campaigns__campaign_id__turns__turn_id__narration_post"];
         delete?: never;
@@ -2435,6 +2522,26 @@ export interface paths {
          * @description Запись телом запроса (audio/webm, audio/ogg, audio/mp4). В чат она попадёт с ``message.send``.
          */
         post: operations["upload_voice_api_campaigns__campaign_id__voice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/campaigns/{campaign_id}/voice/transcribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transcribe Voice
+         * @description Расшифровка диктовки для черновика заявки без сохранения записи.
+         */
+        post: operations["transcribe_voice_api_campaigns__campaign_id__voice_transcribe_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3564,6 +3671,7 @@ export interface components {
             ruleset_id: string;
             /** Ruleset Version */
             ruleset_version: string;
+            scenario: components["schemas"]["ScenarioSummaryOut"] | null;
             /** Seats */
             seats: components["schemas"]["SeatOut"][];
             /** Settings */
@@ -3581,6 +3689,8 @@ export interface components {
             /** Audio Enabled */
             audio_enabled?: boolean | null;
             brief?: components["schemas"]["BriefIn"] | null;
+            /** Collect Duration Sec */
+            collect_duration_sec?: number | null;
             /** Collect Window Sec */
             collect_window_sec?: number | null;
             /** Difficulty */
@@ -3607,6 +3717,8 @@ export interface components {
             public_intro?: string | null;
             /** Random Events */
             random_events?: ("auto" | "manual") | null;
+            /** Roll Duration Sec */
+            roll_duration_sec?: number | null;
             /** Scene Generation */
             scene_generation?: boolean | null;
             /** Scene Generation Llm */
@@ -3637,8 +3749,12 @@ export interface components {
             tts_text_voice?: string | null;
             /** Tts Voice */
             tts_voice?: string | null;
+            /** Turn Limit */
+            turn_limit?: number | null;
             /** Turn Timeout Sec */
             turn_timeout_sec?: number | null;
+            /** Voting Duration Sec */
+            voting_duration_sec?: number | null;
         };
         /** CampaignPersonaOut */
         CampaignPersonaOut: {
@@ -3724,6 +3840,11 @@ export interface components {
             author_name: string;
             /** Cover Thumbnail Url */
             cover_thumbnail_url?: string | null;
+            /**
+             * Imported Adventure
+             * @default false
+             */
+            imported_adventure?: boolean;
             /** Project Id */
             project_id: string;
             /** Public Summary */
@@ -3975,10 +4096,41 @@ export interface components {
              */
             start_level?: number;
         };
+        /** DraftDetail */
+        DraftDetail: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+        };
         /** DraftPatch */
         DraftPatch: {
             /** Operations */
             operations?: (components["schemas"]["SetLore"] | components["schemas"]["SetPlotText"] | components["schemas"]["UpdatePlotObject"] | components["schemas"]["UpdateItem"] | components["schemas"]["SetPlacement"] | components["schemas"]["UpsertRoute"] | components["schemas"]["RemoveObject"] | components["schemas"]["EditMap"])[];
+        };
+        /** DraftSummary */
+        DraftSummary: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+        };
+        /** DraftWrite */
+        DraftWrite: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Expected Revision */
+            expected_revision: number;
         };
         /** EditIn */
         EditIn: {
@@ -4381,19 +4533,6 @@ export interface components {
              */
             type: "master.status";
         };
-        /** Event_master_tool_result */
-        Event_master_tool_result: {
-            /** Campaign Id */
-            campaign_id: string | null;
-            payload: components["schemas"]["MasterToolResult"];
-            /** Seq */
-            seq: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "master.tool.result";
-        };
         /** Event_message_chunk */
         Event_message_chunk: {
             /** Campaign Id */
@@ -4498,31 +4637,18 @@ export interface components {
              */
             type: "presence.changed";
         };
-        /** Event_reaction_closed */
-        Event_reaction_closed: {
+        /** Event_scenario_state */
+        Event_scenario_state: {
             /** Campaign Id */
             campaign_id: string | null;
-            payload: components["schemas"]["ReactionClosed"];
+            payload: components["schemas"]["ScenarioStatePayload"];
             /** Seq */
             seq: number | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "reaction.closed";
-        };
-        /** Event_reaction_prompt */
-        Event_reaction_prompt: {
-            /** Campaign Id */
-            campaign_id: string | null;
-            payload: components["schemas"]["ReactionPrompt"];
-            /** Seq */
-            seq: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "reaction.prompt";
+            type: "scenario.state";
         };
         /** Event_scene_updated */
         Event_scene_updated: {
@@ -4602,19 +4728,6 @@ export interface components {
              */
             type: "session.summary";
         };
-        /** Event_stand_in_changed */
-        Event_stand_in_changed: {
-            /** Campaign Id */
-            campaign_id: string | null;
-            payload: components["schemas"]["StandInChanged"];
-            /** Seq */
-            seq: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "stand_in.changed";
-        };
         /** Event_stat_explained */
         Event_stat_explained: {
             /** Campaign Id */
@@ -4653,58 +4766,6 @@ export interface components {
              * @enum {string}
              */
             type: "state.snapshot";
-        };
-        /** Event_turn_changed */
-        Event_turn_changed: {
-            /** Campaign Id */
-            campaign_id: string | null;
-            payload: components["schemas"]["TurnChanged"];
-            /** Seq */
-            seq: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "turn.changed";
-        };
-        /** Event_vote_ended */
-        Event_vote_ended: {
-            /** Campaign Id */
-            campaign_id: string | null;
-            payload: components["schemas"]["VoteEnded"];
-            /** Seq */
-            seq: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "vote.ended";
-        };
-        /** Event_vote_started */
-        Event_vote_started: {
-            /** Campaign Id */
-            campaign_id: string | null;
-            payload: components["schemas"]["Vote"];
-            /** Seq */
-            seq: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "vote.started";
-        };
-        /** Event_vote_updated */
-        Event_vote_updated: {
-            /** Campaign Id */
-            campaign_id: string | null;
-            payload: components["schemas"]["Vote"];
-            /** Seq */
-            seq: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "vote.updated";
         };
         /**
          * FieldSuggestion
@@ -6138,15 +6199,6 @@ export interface components {
             /** Value */
             value: string;
         };
-        /** MasterToolResult */
-        MasterToolResult: {
-            /** Ok */
-            ok: boolean;
-            /** Request Id */
-            request_id: string | null;
-        } & {
-            [key: string]: unknown;
-        };
         /** MePatchIn */
         MePatchIn: {
             /** Name */
@@ -6263,16 +6315,6 @@ export interface components {
         NarrationRetryOut: {
             /** Accepted */
             accepted: boolean;
-        };
-        /** NarrativePreparationStatusOut */
-        NarrativePreparationStatusOut: {
-            /** Error */
-            error: string | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "pending" | "preparing" | "ready" | "failed";
         };
         /** NarrativeSettingsIn */
         NarrativeSettingsIn: {
@@ -6644,17 +6686,6 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** PlanRequestIn */
-        PlanRequestIn: {
-            /**
-             * Note
-             * @description пожелание к варианту: «мрачнее», «короче»
-             * @default
-             */
-            note?: string;
-            /** Structure Id */
-            structure_id?: string | null;
-        };
         /** PointAllocation */
         PointAllocation: {
             /** Allocations */
@@ -6778,6 +6809,11 @@ export interface components {
             draft_revision: number;
             /** Id */
             id: string;
+            /**
+             * Imported Adventure
+             * @default false
+             */
+            imported_adventure?: boolean;
             /** Latest Version */
             latest_version?: number | null;
             /**
@@ -6807,6 +6843,11 @@ export interface components {
             draft_revision: number;
             /** Id */
             id: string;
+            /**
+             * Imported Adventure
+             * @default false
+             */
+            imported_adventure?: boolean;
             /** Latest Version */
             latest_version?: number | null;
             /**
@@ -6833,6 +6874,16 @@ export interface components {
             /** Published */
             published?: components["schemas"]["PublishedBrief"][];
             validation?: components["schemas"]["ValidationSummary"] | null;
+        };
+        /** PromoteAdventureDraft */
+        PromoteAdventureDraft: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /** PromotedAdventureProject */
+        PromotedAdventureProject: {
+            /** Project Id */
+            project_id: string;
         };
         /** ProviderActivePatch */
         ProviderActivePatch: {
@@ -6876,12 +6927,45 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** ReactionClosed */
-        ReactionClosed: {
-            /** Choice */
-            choice: string;
-            /** Prompt Id */
-            prompt_id: string;
+        /** QuestEvidence */
+        QuestEvidence: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "clue" | "item" | "passage" | "npc";
+            /** Title */
+            title: string;
+        };
+        /** QuestProgress */
+        QuestProgress: {
+            /** Active Task Id */
+            active_task_id: string | null;
+            /** Active Task Number */
+            active_task_number: number | null;
+            /** Id */
+            id: string;
+            /** Tasks */
+            tasks: components["schemas"]["QuestTaskProgress"][];
+            /** Title */
+            title: string;
+            /** Total Tasks */
+            total_tasks: number;
+        };
+        /** QuestTaskProgress */
+        QuestTaskProgress: {
+            /** Completed */
+            completed: boolean;
+            /** Evidence */
+            evidence: components["schemas"]["QuestEvidence"][];
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
         };
         /** ReactionPrompt */
         ReactionPrompt: {
@@ -6929,6 +7013,520 @@ export interface components {
         RevisionIn: {
             /** Expected Revision */
             expected_revision: number;
+        };
+        /** ScenarioCard */
+        ScenarioCard: {
+            /** Card Id */
+            card_id: string;
+            /**
+             * Character Id
+             * @default null
+             */
+            character_id?: string | null;
+            /**
+             * Character Name
+             * @default null
+             */
+            character_name?: string | null;
+            /** Seat Id */
+            seat_id: string;
+            /** Text */
+            text: string;
+            /** User Id */
+            user_id: string;
+            /**
+             * User Name
+             * @default null
+             */
+            user_name?: string | null;
+            /**
+             * Votes
+             * @default null
+             */
+            votes?: number | null;
+        };
+        /** ScenarioDecisionPublic */
+        ScenarioDecisionPublic: {
+            /**
+             * Action Summary
+             * @default null
+             */
+            action_summary?: string | null;
+            /**
+             * Actor Character Id
+             * @default null
+             */
+            actor_character_id?: string | null;
+            /**
+             * Actor Name
+             * @default null
+             */
+            actor_name?: string | null;
+            /**
+             * Difficulty
+             * @default null
+             */
+            difficulty?: number | null;
+            /** Kind */
+            kind: string;
+            /**
+             * Narration
+             * @default null
+             */
+            narration?: string | null;
+            /**
+             * Risk
+             * @default null
+             */
+            risk?: string | null;
+            /**
+             * Trait
+             * @default null
+             */
+            trait?: string | null;
+        };
+        /** ScenarioGameCreateRequest */
+        ScenarioGameCreateRequest: {
+            /**
+             * Collect Duration Sec
+             * @default 60
+             */
+            collect_duration_sec?: number;
+            master?: components["schemas"]["MasterIn"];
+            /** Name */
+            name?: string | null;
+            /**
+             * Owner Plays
+             * @default true
+             */
+            owner_plays?: boolean;
+            /**
+             * Players
+             * @default 4
+             */
+            players?: number;
+            /** Request Key */
+            request_key: string;
+            /**
+             * Roll Duration Sec
+             * @default 60
+             */
+            roll_duration_sec?: number;
+            /**
+             * Turn Limit
+             * @default 30
+             */
+            turn_limit?: number | null;
+            /**
+             * Voting Duration Sec
+             * @default 60
+             */
+            voting_duration_sec?: number;
+        };
+        /** ScenarioGameReceipt */
+        ScenarioGameReceipt: {
+            /** Campaign Id */
+            campaign_id: string;
+            /** Collect Duration Sec */
+            collect_duration_sec: number;
+            /** Draft Id */
+            draft_id: string;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Project Id */
+            project_id: string;
+            /** Roll Duration Sec */
+            roll_duration_sec: number;
+            /** Session Id */
+            session_id: string;
+            /** Settings Locked */
+            settings_locked: boolean;
+            /** Status */
+            status: string;
+            /** Schema Version */
+            schema_version?: number;
+            /** Turn Limit */
+            turn_limit?: number | null;
+            /** Turns Played */
+            turns_played: number;
+            /** Url */
+            url: string;
+            /** Voting Duration Sec */
+            voting_duration_sec: number;
+        };
+        /** ScenarioItemView */
+        ScenarioItemView: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** ScenarioLocationView */
+        ScenarioLocationView: {
+            /** Description */
+            description: string;
+            /** Features */
+            features: string[];
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** ScenarioLogEntry */
+        ScenarioLogEntry: {
+            /** Action */
+            action?: string | null;
+            /** Roll Success */
+            roll_success?: boolean | null;
+            /** Roll Total */
+            roll_total?: number | null;
+            /** Round Number */
+            round_number: number;
+            /** Summary */
+            summary: string;
+        };
+        /** ScenarioMyEntry */
+        ScenarioMyEntry: {
+            /** Draft Text */
+            draft_text: string;
+            /** Submitted */
+            submitted: boolean;
+            /**
+             * Submitted Text
+             * @default null
+             */
+            submitted_text?: string | null;
+            /**
+             * Vote Card Id
+             * @default null
+             */
+            vote_card_id?: string | null;
+            /** Voted */
+            voted: boolean;
+        };
+        /** ScenarioNamedRef */
+        ScenarioNamedRef: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** ScenarioNpcView */
+        ScenarioNpcView: {
+            /** Attitude */
+            attitude: number;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /** Title */
+            title: string;
+        };
+        /** ScenarioPassageView */
+        ScenarioPassageView: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Open */
+            open: boolean;
+            /** Title */
+            title: string;
+            /** To Location Id */
+            to_location_id: string;
+            /** To Location Title */
+            to_location_title: string;
+        };
+        /** ScenarioPublicView */
+        ScenarioPublicView: {
+            /** Campaign Id */
+            campaign_id: string;
+            /** Collect Duration Sec */
+            collect_duration_sec: number;
+            /** Draft Id */
+            draft_id: string;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Ending Id */
+            ending_id?: string | null;
+            /** Inventories */
+            inventories?: {
+                [key: string]: {
+                    [key: string]: unknown;
+                }[];
+            };
+            /** Location */
+            location?: {
+                [key: string]: unknown;
+            } | null;
+            /** Npcs */
+            npcs?: {
+                [key: string]: unknown;
+            }[];
+            /** Passages */
+            passages?: {
+                [key: string]: unknown;
+            }[];
+            /** Project Id */
+            project_id: string;
+            /** Public Facts */
+            public_facts?: {
+                [key: string]: unknown;
+            }[];
+            quest_progress?: components["schemas"]["QuestProgress"] | null;
+            /** Revealed Clues */
+            revealed_clues?: {
+                [key: string]: unknown;
+            }[];
+            /** Roll Duration Sec */
+            roll_duration_sec: number;
+            /** Session Id */
+            session_id: string;
+            /** Settings Locked */
+            settings_locked: boolean;
+            /** Situation */
+            situation?: {
+                [key: string]: unknown;
+            } | null;
+            /** Status */
+            status: string;
+            /** Schema Version */
+            schema_version?: number;
+            /** Branch Id */
+            branch_id?: string | null;
+            /** Branch Title */
+            branch_title?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+            /** Objective */
+            objective?: string | null;
+            /** Turn Limit */
+            turn_limit?: number | null;
+            /** Turn Number */
+            turn_number?: number | null;
+            /** Turns Played */
+            turns_played: number;
+            /** Voting Duration Sec */
+            voting_duration_sec: number;
+        };
+        /** ScenarioRollResult */
+        ScenarioRollResult: {
+            /**
+             * Actor Character Id
+             * @default null
+             */
+            actor_character_id?: string | null;
+            /**
+             * Actor Name
+             * @default null
+             */
+            actor_name?: string | null;
+            /**
+             * Auto Rolled
+             * @default false
+             */
+            auto_rolled?: boolean;
+            /**
+             * Critical
+             * @default false
+             */
+            critical?: boolean;
+            /**
+             * Critical Failure
+             * @default false
+             */
+            critical_failure?: boolean;
+            /** Difficulty */
+            difficulty: number;
+            /** Modifier */
+            modifier: number;
+            /** Natural */
+            natural: number;
+            /** Success */
+            success: boolean;
+            /** Total */
+            total: number;
+            /** Trait */
+            trait: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ScenarioSettingsPatch */
+        ScenarioSettingsPatch: {
+            /** Collect Duration Sec */
+            collect_duration_sec?: number | null;
+            /** Roll Duration Sec */
+            roll_duration_sec?: number | null;
+            /** Turn Limit */
+            turn_limit?: number | null;
+            /** Voting Duration Sec */
+            voting_duration_sec?: number | null;
+        };
+        /** ScenarioStatePayload */
+        ScenarioStatePayload: {
+            /** Can Roll */
+            can_roll: boolean;
+            /** Cards */
+            cards: components["schemas"]["ScenarioCard"][];
+            /** Collect Duration Sec */
+            collect_duration_sec: number;
+            /** Deadline At */
+            deadline_at: string | null;
+            decision: components["schemas"]["ScenarioDecisionPublic"] | null;
+            /** Ending Description */
+            ending_description: string | null;
+            /** Ending Id */
+            ending_id: string | null;
+            /** Ending Kind */
+            ending_kind: string | null;
+            /** Ending Title */
+            ending_title: string | null;
+            /** Inventories */
+            inventories: {
+                [key: string]: components["schemas"]["ScenarioItemView"][];
+            };
+            /** Is Participant */
+            is_participant: boolean;
+            location: components["schemas"]["ScenarioLocationView"] | null;
+            my_entry: components["schemas"]["ScenarioMyEntry"] | null;
+            /** Npcs */
+            npcs: components["schemas"]["ScenarioNpcView"][];
+            /** Participants Count */
+            participants_count: number;
+            /**
+             * Party Name
+             * @default null
+             */
+            party_name?: string | null;
+            /** Passages */
+            passages: components["schemas"]["ScenarioPassageView"][];
+            /** Phase */
+            phase: string;
+            /** Public Facts */
+            public_facts: components["schemas"]["ScenarioNamedRef"][];
+            /** @default null */
+            quest_progress?: components["schemas"]["QuestProgress"] | null;
+            /** Revealed Clues */
+            revealed_clues: components["schemas"]["ScenarioNamedRef"][];
+            /** Roll Duration Sec */
+            roll_duration_sec: number;
+            roll_result: components["schemas"]["ScenarioRollResult"] | null;
+            /**
+             * Round Kind
+             * @default turn
+             * @enum {string}
+             */
+            round_kind?: "intro" | "turn";
+            /** Round Number */
+            round_number: number;
+            /**
+             * Scene Message Id
+             * @default null
+             */
+            scene_message_id?: string | null;
+            /**
+             * Scene Ready
+             * @default false
+             */
+            scene_ready?: boolean;
+            /**
+             * Scene Ready Count
+             * @default 0
+             */
+            scene_ready_count?: number;
+            /** Selected Card Id */
+            selected_card_id: string | null;
+            /** Selected User Id */
+            selected_user_id: string | null;
+            /** Server Now */
+            server_now: string;
+            /** Session Id */
+            session_id: string;
+            situation: components["schemas"]["ScenarioNamedRef"] | null;
+            /** Branch Id */
+            branch_id?: string | null;
+            /** Branch Title */
+            branch_title?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+            /** Objective */
+            objective?: string | null;
+            /** Schema Version */
+            schema_version?: number;
+            /** Status */
+            status: string;
+            /** Submitted Count */
+            submitted_count: number;
+            /** Turn Limit */
+            turn_limit?: number | null;
+            /** Turn Number */
+            turn_number?: number | null;
+            /** Turns Played */
+            turns_played: number;
+            /** Voted Count */
+            voted_count: number;
+            /** Voting Duration Sec */
+            voting_duration_sec: number;
+        };
+        /** ScenarioSummary */
+        ScenarioSummary: {
+            /** Collect Duration Sec */
+            collect_duration_sec: number;
+            /** Draft Id */
+            draft_id: string;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Project Id */
+            project_id: string;
+            /** Roll Duration Sec */
+            roll_duration_sec: number;
+            /** Session Id */
+            session_id: string;
+            /** Settings Locked */
+            settings_locked: boolean;
+            /** Status */
+            status: string;
+            /** Schema Version */
+            schema_version?: number;
+            /** Turn Limit */
+            turn_limit?: number | null;
+            /** Turns Played */
+            turns_played: number;
+            /** Voting Duration Sec */
+            voting_duration_sec: number;
+        };
+        /** ScenarioSummaryOut */
+        ScenarioSummaryOut: {
+            /** Collect Duration Sec */
+            collect_duration_sec: number;
+            /** Draft Id */
+            draft_id: string;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Project Id */
+            project_id: string;
+            /** Roll Duration Sec */
+            roll_duration_sec: number;
+            /** Session Id */
+            session_id: string;
+            /** Settings Locked */
+            settings_locked: boolean;
+            /** Status */
+            status: string;
+            /** Schema Version */
+            schema_version?: number;
+            /** Turn Limit */
+            turn_limit?: number | null;
+            /** Turns Played */
+            turns_played: number;
+            /** Voting Duration Sec */
+            voting_duration_sec: number;
         };
         /** Scene */
         Scene: {
@@ -7059,7 +7657,7 @@ export interface components {
             /** Image Id */
             image_id: string;
         };
-        ServerEvent: components["schemas"]["Event_audio_sfx_ready"] | components["schemas"]["Event_audio_state"] | components["schemas"]["Event_auth_ok"] | components["schemas"]["Event_campaign_deleted"] | components["schemas"]["Event_campaign_epilogue"] | components["schemas"]["Event_campaign_plan"] | components["schemas"]["Event_character_bonds"] | components["schemas"]["Event_character_review_failed"] | components["schemas"]["Event_character_review_started"] | components["schemas"]["Event_character_reviewed"] | components["schemas"]["Event_character_sheet"] | components["schemas"]["Event_character_updated"] | components["schemas"]["Event_entity_card"] | components["schemas"]["Event_error"] | components["schemas"]["Event_knowledge_revealed"] | components["schemas"]["Event_map_changed"] | components["schemas"]["Event_map_state"] | components["schemas"]["Event_map_step_result"] | components["schemas"]["Event_map_traverse_result"] | components["schemas"]["Event_master_status"] | components["schemas"]["Event_master_tool_result"] | components["schemas"]["Event_message_chunk"] | components["schemas"]["Event_message_new"] | components["schemas"]["Event_message_notice"] | components["schemas"]["Event_message_rejected"] | components["schemas"]["Event_message_state"] | components["schemas"]["Event_message_withdrawn"] | components["schemas"]["Event_pong"] | components["schemas"]["Event_presence_changed"] | components["schemas"]["Event_reaction_closed"] | components["schemas"]["Event_reaction_prompt"] | components["schemas"]["Event_scene_updated"] | components["schemas"]["Event_seat_changed"] | components["schemas"]["Event_session_ended"] | components["schemas"]["Event_session_paused"] | components["schemas"]["Event_session_started"] | components["schemas"]["Event_session_summary"] | components["schemas"]["Event_stand_in_changed"] | components["schemas"]["Event_stat_explained"] | components["schemas"]["Event_state_actions"] | components["schemas"]["Event_state_snapshot"] | components["schemas"]["Event_turn_changed"] | components["schemas"]["Event_vote_ended"] | components["schemas"]["Event_vote_started"] | components["schemas"]["Event_vote_updated"];
+        ServerEvent: components["schemas"]["Event_audio_sfx_ready"] | components["schemas"]["Event_audio_state"] | components["schemas"]["Event_auth_ok"] | components["schemas"]["Event_campaign_deleted"] | components["schemas"]["Event_campaign_epilogue"] | components["schemas"]["Event_campaign_plan"] | components["schemas"]["Event_character_bonds"] | components["schemas"]["Event_character_review_failed"] | components["schemas"]["Event_character_review_started"] | components["schemas"]["Event_character_reviewed"] | components["schemas"]["Event_character_sheet"] | components["schemas"]["Event_character_updated"] | components["schemas"]["Event_entity_card"] | components["schemas"]["Event_error"] | components["schemas"]["Event_knowledge_revealed"] | components["schemas"]["Event_map_changed"] | components["schemas"]["Event_map_state"] | components["schemas"]["Event_map_step_result"] | components["schemas"]["Event_map_traverse_result"] | components["schemas"]["Event_master_status"] | components["schemas"]["Event_message_chunk"] | components["schemas"]["Event_message_new"] | components["schemas"]["Event_message_notice"] | components["schemas"]["Event_message_rejected"] | components["schemas"]["Event_message_state"] | components["schemas"]["Event_message_withdrawn"] | components["schemas"]["Event_pong"] | components["schemas"]["Event_presence_changed"] | components["schemas"]["Event_scenario_state"] | components["schemas"]["Event_scene_updated"] | components["schemas"]["Event_seat_changed"] | components["schemas"]["Event_session_ended"] | components["schemas"]["Event_session_paused"] | components["schemas"]["Event_session_started"] | components["schemas"]["Event_session_summary"] | components["schemas"]["Event_stat_explained"] | components["schemas"]["Event_state_actions"] | components["schemas"]["Event_state_snapshot"];
         /** SessionSummary */
         SessionSummary: {
             /** Events */
@@ -7246,12 +7844,6 @@ export interface components {
              */
             user_id?: string;
         };
-        /** StandInChanged */
-        StandInChanged: {
-            /** Seat Id */
-            seat_id: string;
-            stand_in: components["schemas"]["StandIn"] | null;
-        };
         /** StartingArmor */
         StartingArmor: {
             /**
@@ -7404,6 +7996,8 @@ export interface components {
             reaction: components["schemas"]["ReactionPrompt"] | null;
             /** Replay */
             replay: boolean;
+            /** @default null */
+            scenario?: components["schemas"]["ScenarioStatePayload"] | null;
             scene: components["schemas"]["Scene"];
             /** Seats */
             seats: components["schemas"]["SeatState"][];
@@ -7582,10 +8176,6 @@ export interface components {
             seat_id: string | null;
             /** Submitted */
             submitted: boolean;
-        };
-        /** TurnChanged */
-        TurnChanged: {
-            turn: components["schemas"]["Turn"] | null;
         };
         /** TurnEconomy */
         TurnEconomy: {
@@ -7910,38 +8500,6 @@ export interface components {
             /** Who */
             who: string;
         };
-        /** VoteEnded */
-        VoteEnded: {
-            /** Deadline */
-            deadline: number;
-            /** Hero */
-            hero: string | null;
-            /** Label */
-            label: string | null;
-            /** Options */
-            options: components["schemas"]["Option"][];
-            /** Outcome */
-            outcome: string;
-            /** Seat Id */
-            seat_id: string;
-            /**
-             * Subject
-             * @enum {string}
-             */
-            subject: "player" | "master";
-            /** Tally */
-            tally: {
-                [key: string]: number;
-            };
-            /** Vote Id */
-            vote_id: string;
-            /** Voted */
-            voted: string[];
-            /** Voters */
-            voters: string[];
-            /** Who */
-            who: string;
-        };
         /** WorldOverview */
         WorldOverview: {
             /** Locations */
@@ -8004,7 +8562,10 @@ export type CoverOut = components['schemas']['CoverOut'];
 export type CreationDialogue = components['schemas']['CreationDialogue'];
 export type CreationIn = components['schemas']['CreationIn'];
 export type CreationRulesIn = components['schemas']['CreationRulesIn'];
+export type DraftDetail = components['schemas']['DraftDetail'];
 export type DraftPatch = components['schemas']['DraftPatch'];
+export type DraftSummary = components['schemas']['DraftSummary'];
+export type DraftWrite = components['schemas']['DraftWrite'];
 export type EditIn = components['schemas']['EditIn'];
 export type EditMap = components['schemas']['EditMap'];
 export type EditProposal = components['schemas']['EditProposal'];
@@ -8038,7 +8599,6 @@ export type Event_map_state = components['schemas']['Event_map_state'];
 export type Event_map_step_result = components['schemas']['Event_map_step_result'];
 export type Event_map_traverse_result = components['schemas']['Event_map_traverse_result'];
 export type Event_master_status = components['schemas']['Event_master_status'];
-export type Event_master_tool_result = components['schemas']['Event_master_tool_result'];
 export type Event_message_chunk = components['schemas']['Event_message_chunk'];
 export type Event_message_new = components['schemas']['Event_message_new'];
 export type Event_message_notice = components['schemas']['Event_message_notice'];
@@ -8047,22 +8607,16 @@ export type Event_message_state = components['schemas']['Event_message_state'];
 export type Event_message_withdrawn = components['schemas']['Event_message_withdrawn'];
 export type Event_pong = components['schemas']['Event_pong'];
 export type Event_presence_changed = components['schemas']['Event_presence_changed'];
-export type Event_reaction_closed = components['schemas']['Event_reaction_closed'];
-export type Event_reaction_prompt = components['schemas']['Event_reaction_prompt'];
+export type Event_scenario_state = components['schemas']['Event_scenario_state'];
 export type Event_scene_updated = components['schemas']['Event_scene_updated'];
 export type Event_seat_changed = components['schemas']['Event_seat_changed'];
 export type Event_session_ended = components['schemas']['Event_session_ended'];
 export type Event_session_paused = components['schemas']['Event_session_paused'];
 export type Event_session_started = components['schemas']['Event_session_started'];
 export type Event_session_summary = components['schemas']['Event_session_summary'];
-export type Event_stand_in_changed = components['schemas']['Event_stand_in_changed'];
 export type Event_stat_explained = components['schemas']['Event_stat_explained'];
 export type Event_state_actions = components['schemas']['Event_state_actions'];
 export type Event_state_snapshot = components['schemas']['Event_state_snapshot'];
-export type Event_turn_changed = components['schemas']['Event_turn_changed'];
-export type Event_vote_ended = components['schemas']['Event_vote_ended'];
-export type Event_vote_started = components['schemas']['Event_vote_started'];
-export type Event_vote_updated = components['schemas']['Event_vote_updated'];
 export type FieldSuggestion = components['schemas']['FieldSuggestion'];
 export type GameItemAction = components['schemas']['GameItemAction'];
 export type GenerateIn = components['schemas']['GenerateIn'];
@@ -8141,7 +8695,6 @@ export type MasterPresetPatchIn = components['schemas']['MasterPresetPatchIn'];
 export type MasterPresetSaveFromCampaignIn = components['schemas']['MasterPresetSaveFromCampaignIn'];
 export type MasterStatus = components['schemas']['MasterStatus'];
 export type MasterTemperIn = components['schemas']['MasterTemperIn'];
-export type MasterToolResult = components['schemas']['MasterToolResult'];
 export type MePatchIn = components['schemas']['MePatchIn'];
 export type MenuMusicPreferences = components['schemas']['MenuMusicPreferences'];
 export type MenuMusicPreferencesPatch = components['schemas']['MenuMusicPreferencesPatch'];
@@ -8152,7 +8705,6 @@ export type MessageState = components['schemas']['MessageState'];
 export type MessageWithdrawn = components['schemas']['MessageWithdrawn'];
 export type ModelCheckIn = components['schemas']['ModelCheckIn'];
 export type NarrationRetryOut = components['schemas']['NarrationRetryOut'];
-export type NarrativePreparationStatusOut = components['schemas']['NarrativePreparationStatusOut'];
 export type NarrativeSettingsIn = components['schemas']['NarrativeSettingsIn'];
 export type NoteIn = components['schemas']['NoteIn'];
 export type ObjectIconIn = components['schemas']['ObjectIconIn'];
@@ -8177,7 +8729,6 @@ export type PersonaDraftIn = components['schemas']['PersonaDraftIn'];
 export type PersonaIn = components['schemas']['PersonaIn'];
 export type PersonaSettingsIn = components['schemas']['PersonaSettingsIn'];
 export type Place = components['schemas']['Place'];
-export type PlanRequestIn = components['schemas']['PlanRequestIn'];
 export type PointAllocation = components['schemas']['PointAllocation'];
 export type PortraitIn = components['schemas']['PortraitIn'];
 export type PortraitsOut = components['schemas']['PortraitsOut'];
@@ -8188,17 +8739,38 @@ export type ProfileOut = components['schemas']['ProfileOut'];
 export type ProjectDetail = components['schemas']['ProjectDetail'];
 export type ProjectSummary = components['schemas']['ProjectSummary'];
 export type ProjectView = components['schemas']['ProjectView'];
+export type PromoteAdventureDraft = components['schemas']['PromoteAdventureDraft'];
+export type PromotedAdventureProject = components['schemas']['PromotedAdventureProject'];
 export type ProviderActivePatch = components['schemas']['ProviderActivePatch'];
 export type ProviderOut = components['schemas']['ProviderOut'];
 export type PublishRequest = components['schemas']['PublishRequest'];
 export type PublishedBrief = components['schemas']['PublishedBrief'];
-export type ReactionClosed = components['schemas']['ReactionClosed'];
+export type QuestEvidence = components['schemas']['QuestEvidence'];
+export type QuestProgress = components['schemas']['QuestProgress'];
+export type QuestTaskProgress = components['schemas']['QuestTaskProgress'];
 export type ReactionPrompt = components['schemas']['ReactionPrompt'];
 export type RegisterByInviteIn = components['schemas']['RegisterByInviteIn'];
 export type RemoveObject = components['schemas']['RemoveObject'];
 export type RequestKey = components['schemas']['RequestKey'];
 export type ResultRef = components['schemas']['ResultRef'];
 export type RevisionIn = components['schemas']['RevisionIn'];
+export type ScenarioCard = components['schemas']['ScenarioCard'];
+export type ScenarioDecisionPublic = components['schemas']['ScenarioDecisionPublic'];
+export type ScenarioGameCreateRequest = components['schemas']['ScenarioGameCreateRequest'];
+export type ScenarioGameReceipt = components['schemas']['ScenarioGameReceipt'];
+export type ScenarioItemView = components['schemas']['ScenarioItemView'];
+export type ScenarioLocationView = components['schemas']['ScenarioLocationView'];
+export type ScenarioLogEntry = components['schemas']['ScenarioLogEntry'];
+export type ScenarioMyEntry = components['schemas']['ScenarioMyEntry'];
+export type ScenarioNamedRef = components['schemas']['ScenarioNamedRef'];
+export type ScenarioNpcView = components['schemas']['ScenarioNpcView'];
+export type ScenarioPassageView = components['schemas']['ScenarioPassageView'];
+export type ScenarioPublicView = components['schemas']['ScenarioPublicView'];
+export type ScenarioRollResult = components['schemas']['ScenarioRollResult'];
+export type ScenarioSettingsPatch = components['schemas']['ScenarioSettingsPatch'];
+export type ScenarioStatePayload = components['schemas']['ScenarioStatePayload'];
+export type ScenarioSummary = components['schemas']['ScenarioSummary'];
+export type ScenarioSummaryOut = components['schemas']['ScenarioSummaryOut'];
 export type Scene = components['schemas']['Scene'];
 export type SceneContext = components['schemas']['SceneContext'];
 export type SceneEntity = components['schemas']['SceneEntity'];
@@ -8223,7 +8795,6 @@ export type StageReceipt = components['schemas']['StageReceipt'];
 export type StageStatus = components['schemas']['StageStatus'];
 export type StageTask = components['schemas']['StageTask'];
 export type StandIn = components['schemas']['StandIn'];
-export type StandInChanged = components['schemas']['StandInChanged'];
 export type StartingArmor = components['schemas']['StartingArmor'];
 export type StartingEquipment = components['schemas']['StartingEquipment'];
 export type StartingWeapon = components['schemas']['StartingWeapon'];
@@ -8238,7 +8809,6 @@ export type StudioSaveRequest = components['schemas']['StudioSaveRequest'];
 export type StudioView = components['schemas']['StudioView'];
 export type TokenOut = components['schemas']['TokenOut'];
 export type Turn = components['schemas']['Turn'];
-export type TurnChanged = components['schemas']['TurnChanged'];
 export type TurnEconomy = components['schemas']['TurnEconomy'];
 export type UniversalGameCard = components['schemas']['UniversalGameCard'];
 export type UniversalSheet = components['schemas']['UniversalSheet'];
@@ -8255,7 +8825,6 @@ export type ValidationSummary = components['schemas']['ValidationSummary'];
 export type Variant = components['schemas']['Variant'];
 export type VersionOut = components['schemas']['VersionOut'];
 export type Vote = components['schemas']['Vote'];
-export type VoteEnded = components['schemas']['VoteEnded'];
 export type WorldOverview = components['schemas']['WorldOverview'];
 export type $defs = Record<string, never>;
 export interface operations {
@@ -9348,6 +9917,41 @@ export interface operations {
             };
         };
     };
+    launch_catalog_imported_api_adventures_catalog__project_id__games_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioGameCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioGameReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     launch_api_adventures__version_id__games_post: {
         parameters: {
             query?: never;
@@ -9535,6 +10139,127 @@ export interface operations {
             };
         };
     };
+    list_drafts_api_author_adventure_drafts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftSummary"][];
+                };
+            };
+        };
+    };
+    get_draft_api_author_adventure_drafts__draft_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_draft_api_author_adventure_drafts__draft_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    promote_draft_api_author_adventure_drafts__draft_id__project_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoteAdventureDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotedAdventureProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_projects_api_author_projects_get: {
         parameters: {
             query?: never;
@@ -9643,6 +10368,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_adventure_document_api_author_projects__project_id__adventure_document_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftDetail"];
                 };
             };
             /** @description Validation Error */
@@ -10274,6 +11030,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_project_scenario_game_api_author_projects__project_id__scenario_games_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioGameCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioGameReceipt"];
                 };
             };
             /** @description Validation Error */
@@ -12569,7 +13360,9 @@ export interface operations {
     };
     voice_message_api_campaigns__campaign_id__messages__message_id__voice_post: {
         parameters: {
-            query?: never;
+            query?: {
+                slide?: number | null;
+            };
             header?: never;
             path: {
                 campaign_id: string;
@@ -12588,37 +13381,6 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_narrative_status_api_campaigns__campaign_id__narrative_status_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NarrativePreparationStatusOut"];
                 };
             };
             /** @description Validation Error */
@@ -12908,111 +13670,6 @@ export interface operations {
             };
         };
     };
-    get_plan_api_campaigns__campaign_id__plan_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    request_plan_api_campaigns__campaign_id__plan_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlanRequestIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    plan_options_api_campaigns__campaign_id__plan_options_get: {
-        parameters: {
-            query?: {
-                structure_id?: string | null;
-            };
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     save_campaign_master_preset_api_campaigns__campaign_id__save_master_preset_post: {
         parameters: {
             query?: never;
@@ -13035,6 +13692,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MasterPresetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_campaign_scenario_api_campaigns__campaign_id__scenario_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioPublicView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_campaign_scenario_log_api_campaigns__campaign_id__scenario_log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioLogEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_campaign_scenario_settings_api_campaigns__campaign_id__scenario_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioSummary"];
                 };
             };
             /** @description Validation Error */
@@ -13568,6 +14322,39 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transcribe_voice_api_campaigns__campaign_id__voice_transcribe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
                     };
                 };
             };

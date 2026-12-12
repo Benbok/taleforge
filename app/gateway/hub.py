@@ -59,8 +59,14 @@ class Hub:
 
     async def deliver(self, campaign_id: str, envelope: dict[str, Any], visible_to: list[str] | None) -> None:
         for conn in list(self._by_campaign.get(campaign_id, ())):
-            if visible_to is not None and conn.seat_id not in visible_to and not conn.stand_in.intersection(visible_to):
-                continue
+            if visible_to is not None:
+                user_key = f"user:{conn.user_id}"
+                if (
+                    user_key not in visible_to
+                    and conn.seat_id not in visible_to
+                    and not conn.stand_in.intersection(visible_to)
+                ):
+                    continue
             try:
                 await conn.send(envelope)
             except Exception:  # noqa: BLE001 — оборванный сокет уберёт его собственный обработчик

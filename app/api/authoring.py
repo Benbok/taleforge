@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from app.agents import author_editor
+from app.api import adventure_drafts
 from app.api.deps import SessionDep, UserDep
 from app.core.authoring import jobs
 from app.core.authoring.contracts import (
@@ -29,6 +30,7 @@ from app.core.authoring.contracts import (
     IntroRequest,
     IntroTextRequest,
     JobOut,
+    PreparationView,
     PrepareRequest,
     ProjectDetail,
     ProjectSummary,
@@ -50,10 +52,16 @@ from app.core.authoring.edits import accept_stale, apply_edits
 from app.core.authoring.projects import create_project, is_listed, require_project
 from app.core.authoring.publication import PublishBlocked, publish_project
 from app.core.authoring.validation import store_report, validate_project
-from app.core.campaigns import AccessDenied, is_admin
-from app.db.models import AuthorJob, AuthorProject, Campaign, Entity, now
+from app.core.campaigns import AccessDenied, NotFound, is_admin
+from app.core.scenario_game.session import (
+    ScenarioGameCreateRequest,
+    ScenarioGameReceipt,
+    create_scenario_game,
+)
+from app.db.models import AuthorJob, AuthorProject, Campaign, Entity, ImportedAdventureDraftRevision, now
 
 router = APIRouter(prefix="/api/author", tags=["author"])
+router.include_router(adventure_drafts.router)
 View = Literal["summary", "full"]
 
 
@@ -66,6 +74,7 @@ def _detail(project: AuthorProject, world: Campaign) -> ProjectDetail:
         brief=world.brief or {},
         ruleset_id=world.ruleset_id,
         listed=is_listed(project),
+        imported_adventure=project.imported_draft_id is not None,
     )
 
 
@@ -108,6 +117,7 @@ async def list_projects(session: SessionDep, user: UserDep) -> list[ProjectSumma
                 status=status,
                 latest_version=v.version if v else None,
                 listed=is_listed(p),
+                imported_adventure=p.imported_draft_id is not None,
             )
         )
     return out
@@ -125,7 +135,7 @@ async def set_catalog_visibility(
     project_id: str, body: CatalogVisibility, session: SessionDep, user: UserDep
 ) -> ProjectDetail:
     """Take the world out of the catalog or put it back. Versions and running games are not touched."""
-    project = await require_project(session, user, project_id)
+    project = await require_project(session, user, project_id, allow_imported=True)
     rest = {k: v for k, v in (project.dependencies or {}).items() if k != "catalog_hidden"}
     project.dependencies = rest if body.listed else {**rest, "catalog_hidden": True}
     await session.commit()
@@ -135,7 +145,7 @@ async def set_catalog_visibility(
 @router.post("/projects/{project_id}/archive", status_code=204)
 async def archive_project(project_id: str, session: SessionDep, user: UserDep) -> Response:
     """Hide the project everywhere. Nothing is deleted: published versions and games stay as they are."""
-    project = await require_project(session, user, project_id)
+    project = await require_project(session, user, project_id, allow_imported=True)
     project.archived_at = now()
     await session.commit()
     return Response(status_code=204)
@@ -144,7 +154,7 @@ async def archive_project(project_id: str, session: SessionDep, user: UserDep) -
 @router.patch("/projects/{project_id}", response_model=ProjectDetail)
 async def rename(project_id: str, body: AuthorProjectRename, session: SessionDep, user: UserDep) -> ProjectDetail:
     """The title is project metadata: renaming keeps the draft revision and the publication status."""
-    project = await require_project(session, user, project_id)
+    project = await require_project(session, user, project_id, allow_imported=True)
     world = await session.get(Campaign, project.workspace_campaign_id)
     project.title = world.name = body.title
     await session.commit()
@@ -158,8 +168,13 @@ async def project_view(
     from app.core.authoring.contracts import PublishedBrief, ValidationSummary
     from app.db.models import AdventureVersion
 
-    project = await require_project(session, user, project_id)
+    project = await require_project(session, user, project_id, allow_imported=True)
     world = await session.get(Campaign, project.workspace_campaign_id)
+    if project.imported_draft_id is not None:
+        return ProjectView(
+            project=_detail(project, world),
+            preparation=PreparationView(project_id=project.id, draft_revision=project.draft_revision),
+        )
     report = project.validation_report or None
     versions = await session.scalars(
         select(AdventureVersion)
@@ -184,6 +199,101 @@ async def project_view(
             for v in versions
         ],
     )
+
+
+@router.get("/projects/{project_id}/adventure-document", response_model=adventure_drafts.DraftDetail)
+async def project_adventure_document(
+    project_id: str, session: SessionDep, user: UserDep
+) -> adventure_drafts.DraftDetail:
+    project = await require_project(session, user, project_id, allow_imported=True)
+    if project.imported_draft_id is None or project.imported_draft_revision is None:
+        raise NotFound("у проекта нет импортированного приключения")
+    revision = await session.get(
+        ImportedAdventureDraftRevision, (project.imported_draft_id, project.imported_draft_revision)
+    )
+    if revision is None or revision.owner_id != user.id:
+        raise NotFound("приключение не найдено")
+    return adventure_drafts.detail(revision)
+
+
+@router.put("/projects/{project_id}/adventure-document", response_model=adventure_drafts.DraftDetail)
+async def update_project_adventure_document(
+    project_id: str,
+    body: adventure_drafts.DraftWrite,
+    session: SessionDep,
+    user: UserDep,
+) -> adventure_drafts.DraftDetail:
+    from sqlalchemy.exc import IntegrityError
+    from app.core.authoring.adventure_document import validate_adventure
+
+    project = await require_project(session, user, project_id, allow_imported=True)
+    if project.imported_draft_id is None or project.imported_draft_revision is None:
+        raise NotFound("у проекта нет импортированного приключения")
+    if issues := validate_adventure(body.document):
+        raise HTTPException(422, detail={"message": "Ошибка проверки приключения", "issues": issues})
+
+    key = project.imported_draft_id
+    await adventure_drafts.lock_draft(session, user.id, key)
+    project = await session.get(AuthorProject, project_id, populate_existing=True)
+    assert project is not None and project.imported_draft_revision is not None
+    current = await adventure_drafts.latest(session, user.id, key)
+    current_rev = max(project.imported_draft_revision, current.revision if current else 0)
+    number = body.expected_revision + 1
+
+    async def conflict_or_idempotent() -> adventure_drafts.DraftDetail:
+        existing = await session.get(ImportedAdventureDraftRevision, (key, number))
+        if (
+            existing is not None
+            and existing.owner_id == user.id
+            and existing.document == body.document
+            and project.imported_draft_revision == number
+        ):
+            return adventure_drafts.detail(existing)
+        raise HTTPException(
+            409,
+            detail={
+                "message": (
+                    f"Проект уже обновлён (сохранена ревизия {current_rev}). "
+                    "Локальные правки сохранены в редакторе."
+                ),
+                "current_revision": current_rev,
+            },
+        )
+
+    if project.imported_draft_revision != body.expected_revision or (
+        current is not None and current.revision != body.expected_revision
+    ):
+        return await conflict_or_idempotent()
+
+    row = ImportedAdventureDraftRevision(
+        draft_id=key,
+        revision=number,
+        owner_id=user.id,
+        title=body.document["adventure"]["title"],
+        document=body.document,
+    )
+    session.add(row)
+    try:
+        await session.flush()
+        project.imported_draft_revision = number
+        project.title = body.document["adventure"]["title"][:128]
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        project = await session.get(AuthorProject, project_id, populate_existing=True)
+        current_rev = project.imported_draft_revision if project and project.imported_draft_revision else current_rev
+        return await conflict_or_idempotent()
+    return adventure_drafts.detail(row)
+
+
+@router.post("/projects/{project_id}/scenario-games", response_model=ScenarioGameReceipt, status_code=201)
+async def create_project_scenario_game(
+    project_id: str,
+    body: ScenarioGameCreateRequest,
+    session: SessionDep,
+    user: UserDep,
+) -> ScenarioGameReceipt:
+    return await create_scenario_game(session, user, project_id, body)
 
 
 @router.post("/projects/{project_id}/prepare", response_model=StageReceipt, status_code=202)

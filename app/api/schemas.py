@@ -401,6 +401,10 @@ class CampaignPatchIn(BaseModel):
     location_layouts_llm: bool | None = None  # устройство места предлагает техническая модель
     location_layout_templates: bool | None = None  # проверенные заготовки перед модельной генерацией
     brief: BriefIn | None = None
+    turn_limit: int | None = Field(default=None, ge=1, le=500, strict=True)
+    collect_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
+    voting_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
+    roll_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
 
 
 class SeatOut(Out):
@@ -411,6 +415,21 @@ class SeatOut(Out):
     user_id: str | None
     user_name: str | None
     agent_provider: str | None = None
+
+
+class ScenarioSummaryOut(Out):
+    session_id: str
+    project_id: str
+    draft_id: str
+    draft_revision: int
+    status: str
+    settings_locked: bool
+    turn_limit: int | None = None
+    collect_duration_sec: int
+    voting_duration_sec: int
+    roll_duration_sec: int
+    turns_played: int
+    schema_version: int = 1
 
 
 class CampaignOut(Out):
@@ -434,6 +453,7 @@ class CampaignOut(Out):
     created_at: datetime
     cover_url: str | None = None  # последняя готовая обложка мира; файл отдаётся только участникам
     cover_thumbnail_url: str | None = None
+    scenario: ScenarioSummaryOut | None = None
 
 
 class InviteCreateIn(BaseModel):

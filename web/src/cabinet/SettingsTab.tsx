@@ -24,21 +24,21 @@ const RANDOM_HINT = {
   manual: "Случайности бывают, только когда мастер сам решает бросить.",
 };
 
-/** Настройки кампании (только владелец): название, вводная, темп игры, анкета, удаление. */
+/** Настройки кампании для владельца стола. */
 export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: Room) => void }) {
   const navigate = useNavigate();
   const opts = useQuery({ queryKey: ["campaign-options"], queryFn: () => api<CampaignOptions>("/api/campaign-options") });
   const st = room.settings;
-  // Универсальная игра пока не читает эти настройки: бой, опыт и случайные встречи — следующие этапы.
-  const universal = room.ruleset_id === "universal";
+  const scenario = room.scenario;
+  const legacyRules = !scenario && room.ruleset_id !== "universal";
+  const timerLocked = room.status === "ended" || scenario?.status === "finished";
+  const [collectDraft, setCollectDraft] = useState<string | null>(null);
+  const collectText = collectDraft ?? String(scenario?.collect_duration_sec ?? "");
   const [f, setF] = useState({
-    name: room.name,
-    public_intro: room.public_intro,
     difficulty: room.difficulty,
     leveling: st.leveling ?? "xp",
     random_events: st.random_events ?? "auto",
     turn_timeout_sec: st.turn_timeout_sec ?? 300,
-    collect_window_sec: st.collect_window_sec ?? 60,
     spend_limit_usd: st.spend_limit_usd == null ? "" : String(st.spend_limit_usd),
     excluded: (st.excluded_themes ?? []).join(", "),
   });
@@ -46,7 +46,11 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
 
   async function save() {
-    if (!f.name.trim()) throw new Error("Название не может быть пустым");
+    const collectDuration = Number(collectText);
+    const saveTimer = scenario && !timerLocked && (collectDraft !== null && collectDuration !== scenario.collect_duration_sec);
+    if (saveTimer && (!Number.isInteger(collectDuration) || collectDuration < 1 || collectDuration > 3600)) {
+      throw new Error("Укажите целое число секунд от 1 до 3600");
+    }
     const limit = f.spend_limit_usd.trim() === "" ? null : Number(f.spend_limit_usd.replace(",", "."));
     if (limit != null && (!Number.isFinite(limit) || limit < 0)) {
       throw new Error("Лимит расходов — число в долларах, например 5");
@@ -55,19 +59,20 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
       await api<Room>(`/api/campaigns/${room.id}`, {
         method: "PATCH",
         body: {
-          name: f.name.trim(),
-          public_intro: f.public_intro,
-          difficulty: f.difficulty,
-          leveling: f.leveling,
-          random_events: f.random_events,
-          turn_timeout_sec: f.turn_timeout_sec,
-          collect_window_sec: f.collect_window_sec,
+          ...(saveTimer ? { collect_duration_sec: collectDuration } : {}),
+          ...(legacyRules ? {
+            difficulty: f.difficulty,
+            leveling: f.leveling,
+            random_events: f.random_events,
+            turn_timeout_sec: f.turn_timeout_sec,
+            excluded_themes: splitThemes(f.excluded),
+          } : {}),
           spend_limit_usd: limit,
-          excluded_themes: splitThemes(f.excluded),
           brief: cleanBrief(brief),
         },
       }),
     );
+    setCollectDraft(null);
   }
 
   return (
@@ -76,28 +81,9 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
       <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-5">
         <div className="border-b border-line pb-3">
           <h2 className="font-heading text-xl font-bold text-ink">Основные параметры стола</h2>
-          <p className="text-xs text-muted">Видимые параметры, темп боевых раундов и лимиты расходов</p>
         </div>
 
-        <Field label="Название кампании">
-          <input
-            className="field font-heading text-lg"
-            maxLength={128}
-            value={f.name}
-            onChange={(e) => set({ name: e.target.value })}
-          />
-        </Field>
-
-        <Field label="Публичная вводная (афиша)" hint="Её видят игроки при входе по ссылке-приглашению и в лобби стола.">
-          <textarea
-            className="field min-h-24 text-sm"
-            maxLength={10000}
-            value={f.public_intro}
-            onChange={(e) => set({ public_intro: e.target.value })}
-          />
-        </Field>
-
-        {!universal && (
+        {legacyRules && (
         <Field label="Сложность вызовов">
           <Segmented
             label="Сложность"
@@ -108,7 +94,7 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
         </Field>
         )}
 
-        {!universal && (
+        {legacyRules && (
         <Field label="Рост уровней" hint={LEVELING_HINT[f.leveling]}>
           <Segmented
             label="Рост уровней"
@@ -119,7 +105,7 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
         </Field>
         )}
 
-        {!universal && (
+        {legacyRules && (
         <Field label="Случайности в пути" hint={RANDOM_HINT[f.random_events]}>
           <Segmented
             label="Случайности в пути"
@@ -130,8 +116,8 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
         </Field>
         )}
 
-        <div className={`grid gap-4 ${universal ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
-          {!universal && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {legacyRules && (
           <Field label="Время на ход в бою (сек)" hint="От 30 до 300 секунд.">
             <input
               className="field font-mono text-sm"
@@ -144,16 +130,22 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
           </Field>
           )}
 
-          <Field label="Окно сбора реплик (сек)" hint="Пауза перед ответом мастера, 0 — мгновенно.">
-            <input
-              className="field font-mono text-sm"
-              type="number"
-              min={0}
-              max={300}
-              value={f.collect_window_sec}
-              onChange={(e) => set({ collect_window_sec: Number(e.target.value) })}
-            />
-          </Field>
+          {scenario && (
+            <Field label="Окно сбора реплик (сек)" hint={timerLocked
+              ? "Партия завершена."
+              : "Таймер подачи заявок. При изменении текущее окно пересчитывается с момента его открытия."}>
+              <input
+                className="field font-mono text-sm"
+                type="number"
+                min={1}
+                max={3600}
+                step={1}
+                disabled={timerLocked}
+                value={timerLocked ? scenario.collect_duration_sec : collectText}
+                onChange={(e) => setCollectDraft(e.target.value)}
+              />
+            </Field>
+          )}
 
           <Field label="Лимит расходов ($ USD)" hint="Пусто — без ограничения.">
             <input
@@ -166,7 +158,7 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
           </Field>
         </div>
 
-        {!universal && (
+        {legacyRules && (
         <Field label="Запретные темы" hint="Укажите через запятую: мастер гарантированно не коснётся этих тем.">
           <input
             className="field text-sm"
@@ -333,7 +325,7 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
       <CampaignCoverStudio
         endpoint={`/api/campaigns/${room.id}/cover`}
         name={room.name}
-        unsaved={f.name.trim() !== room.name || f.public_intro !== room.public_intro}
+        unsaved={false}
       />
 
       {/* Save Button */}

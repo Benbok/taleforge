@@ -1,16 +1,32 @@
-"""Каналы озвучки мастера: реплика и текст настраиваются отдельно, подготовка к игре всегда в облаке."""
+"""Единая озвучка мастера и совместимость с прежними каналами."""
 
 from app.agents import voicing
 from app.agents.voicing import Channel
 from app.core.campaigns import DEFAULT_SETTINGS
 
 
-def test_new_campaign_starts_silent_and_line_voices_locally_once_enabled():
-    assert voicing.channel(DEFAULT_SETTINGS, voicing.LINE) is None
-    assert voicing.channel(DEFAULT_SETTINGS, voicing.TEXT) is None
-    assert voicing.intro(DEFAULT_SETTINGS) is None
-    on = {**DEFAULT_SETTINGS, "tts_line_enabled": True}
-    assert voicing.channel(on, voicing.LINE) == Channel("voicestudio", None)
+def test_new_campaign_starts_silent_with_one_default_voice():
+    assert voicing.master_settings(DEFAULT_SETTINGS) == {
+        "tts_enabled": False, "tts_provider": "gemini", "tts_voice": "Fenrir",
+    }
+
+
+def test_master_settings_keep_the_legacy_narration_voice_and_respect_the_global_switch():
+    st = {
+        "tts_enabled": False,
+        "tts_line_enabled": True,
+        "tts_line_provider": "gemini",
+        "tts_line_voice": "Kore",
+        "tts_text_enabled": True,
+        "tts_text_provider": "voicestudio",
+        "tts_text_voice": "clone01",
+    }
+    expected = {"tts_enabled": False, "tts_provider": "voicestudio", "tts_voice": "clone01"}
+    assert voicing.master_settings(st) == expected
+    assert voicing.master_settings({**st, "tts_enabled": True}) == {**expected, "tts_enabled": True}
+    assert voicing.master_settings({
+        "tts_enabled": True, "tts_line_enabled": False, "tts_text_enabled": False, "tts_intro_enabled": False,
+    })["tts_enabled"] is False
 
 
 def test_channels_have_own_provider_and_voice():

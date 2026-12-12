@@ -13,7 +13,6 @@ from sqlalchemy import select
 
 from app.agents.llm import LLM, LiteLLMClient
 from app.agents.master import MasterService
-from app.agents.player import PlayerAgents
 from app.agents.stt import SpeechToText
 from app.api import (
     admin,
@@ -24,7 +23,6 @@ from app.api import (
     library,
     models,
     personas,
-    plan,
     profile,
     voice,
 )
@@ -225,24 +223,31 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
             coordination=app.state.coordination,
             narrative_preparer=app.state.narrative_preparer,
         )
-        await app.state.master.resume_timers()
-        app.state.master.start_recovery()  # ходы с сохранёнными действиями дописываются (поставка 2)
         from app.core.authoring.runner import AuthorRunner
+        from app.core.scenario_game.recovery import ScenarioRunner
+        from app.gateway.scenario_events import drive_and_publish_scenario, publish_scenario_state
 
         app.state.author_runner = AuthorRunner(app.state.master)
         app.state.author_runner.start()  # незавершённые этапы автора подхватываются после перезапуска
+        app.state.scenario_runner = ScenarioRunner(
+            app.state.sessionmaker,
+            dice_factory=dice_factory,
+            master_driver=lambda cid: drive_and_publish_scenario(app, cid),
+            on_state_changed=lambda cid: publish_scenario_state(app.state.sessionmaker, app.state.bus, app.state.hub, cid),
+        )
+        await app.state.scenario_runner.recover_once()
+        app.state.scenario_runner.start()
         app.state.presence = Presence(app.state.sessionmaker, app.state.bus, hub, app.state.master)
         app.state.master.presence = app.state.presence
-        app.state.master.players = PlayerAgents(app.state.master)
         app.state.stt = SpeechToText(
             settings.stt_api_base, settings.stt_model, settings.stt_language, settings.stt_concurrency
         )
         try:
             yield
         finally:
+            await app.state.scenario_runner.stop()
             await app.state.author_runner.stop()
             await app.state.presence.stop()
-            await app.state.master.players.stop()
             await app.state.master.stop()
             await app.state.sfx_worker.stop()
             await app.state.sfx_delivery.stop()
@@ -283,7 +288,6 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
     app.include_router(modules_api.router)
     app.include_router(generation_api.router)
     app.include_router(personas.router)
-    app.include_router(plan.router)
     app.include_router(profile.router)
     app.include_router(voice.router)
     app.include_router(audio_api.router)

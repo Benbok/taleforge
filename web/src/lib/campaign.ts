@@ -1,6 +1,6 @@
 // Кампания вне игры: создание по шагам, кабинет владельца, настройки мастера. Подписи вариантов приходят
 // с сервера (/api/campaign-options), здесь только типы и то, что собирает запросы.
-import type { InstanceOptions, VersionOut } from "./api.gen";
+import type { InstanceOptions, ScenarioSummaryOut, VersionOut } from "./api.gen";
 
 export interface Seat {
   id: string;
@@ -28,6 +28,7 @@ export interface Room {
   owner_id: string;
   is_owner: boolean;
   ruleset_id?: string;
+  scenario?: ScenarioSummaryOut | null;
   my_seat_id: string | null;
   my_role: "master" | "player" | null;
   pack_id: string | null;

@@ -120,6 +120,7 @@ class ProjectSummary(Contract):
     status: Literal["draft", "published", "changed"] = "draft"
     latest_version: int | None = None
     listed: bool = True  # shown in the worlds catalog (when published); the author can hide it again
+    imported_adventure: bool = False
 
 
 class ProjectDetail(ProjectSummary):
@@ -462,6 +463,7 @@ class CatalogEntryOut(Contract):
     public_summary: dict
     published_at: str
     cover_thumbnail_url: str | None = None  # small picture of the world cover, if one was drawn in the studio
+    imported_adventure: bool = False
 
 
 class AuthorMapArea(Contract):

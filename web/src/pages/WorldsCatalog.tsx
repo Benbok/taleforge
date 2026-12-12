@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import CampaignCoverImage from "../components/CampaignCoverImage";
 import { newRequestKey } from "../lib/authoring";
-import type { CatalogEntryOut, LaunchReceipt } from "../lib/api.gen";
+import type { CatalogEntryOut, LaunchReceipt, ScenarioGameReceipt } from "../lib/api.gen";
 
 interface DifficultyBadge {
   label: string;
@@ -57,9 +57,12 @@ export default function WorldsCatalog({ isAdmin }: { isAdmin: boolean }) {
   });
 
   const launch = useMutation({
-    mutationFn: (versionId: string) => {
-      if (key.current?.version !== versionId) key.current = { version: versionId, key: newRequestKey() };
-      return api<LaunchReceipt>(`/api/adventures/${versionId}/games`, { body: { request_key: key.current.key } });
+    mutationFn: (entry: CatalogEntryOut) => {
+      if (key.current?.version !== entry.version_id) key.current = { version: entry.version_id, key: newRequestKey() };
+      const url = entry.imported_adventure
+        ? `/api/adventures/catalog/${entry.project_id}/games`
+        : `/api/adventures/${entry.version_id}/games`;
+      return api<LaunchReceipt | ScenarioGameReceipt>(url, { body: { request_key: key.current.key } });
     },
     onSettled: () => {
       busy.current = false;
@@ -94,7 +97,7 @@ export default function WorldsCatalog({ isAdmin }: { isAdmin: boolean }) {
         <div className="card p-8 text-center text-muted font-mono text-sm">Загрузка каталога миров…</div>
       ) : !catalog.data || catalog.data.length === 0 ? (
         <div className="card p-8 text-center text-muted text-sm">
-          Пока нет опубликованных миров. Мир появится здесь, когда автор опубликует его в студии.
+          Пока нет опубликованных миров. Мир появится здесь после импорта приключения или публикации в студии.
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
@@ -135,7 +138,7 @@ export default function WorldsCatalog({ isAdmin }: { isAdmin: boolean }) {
                       onClick={() => {
                         if (busy.current) return;
                         busy.current = true;
-                        launch.mutate(w.version_id);
+                        launch.mutate(w);
                       }}
                     >
                       Запустить

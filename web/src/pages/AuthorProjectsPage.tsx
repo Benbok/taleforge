@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import ImportedAdventures from "../author/ImportedAdventures";
+import AdventureImport from "../author/adventure/AdventureImport";
 import BackButton from "../components/BackButton";
 import Header from "../components/Header";
 import { ApiError } from "../lib/api";
@@ -10,7 +11,8 @@ import { authoring, authorKeys, emptyStudio, mergeDraft } from "../lib/authoring
 export default function AuthorProjectsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "import" ? "import" : "projects";
+  const requestedTab = params.get("tab");
+  const tab = requestedTab === "import" || requestedTab === "adventure" ? requestedTab : "projects";
   const client = useQueryClient();
   const [title, setTitle] = useState("");
   const [premise, setPremise] = useState("");
@@ -58,7 +60,7 @@ export default function AuthorProjectsPage() {
         </header>
 
         <nav role="tablist" aria-label="Разделы пространства автора" className="flex flex-wrap gap-2 border-b border-line pb-3">
-          {([["projects", "Мои проекты"], ["import", "Импорт кампаний"]] as const).map(([id, label]) => (
+          {([["projects", "Мои проекты"], ["import", "Импорт кампаний"], ["adventure", "Импорт JSON"]] as const).map(([id, label]) => (
             <button key={id} id={`author-tab-${id}`} type="button" role="tab"
               aria-selected={tab === id} aria-controls={`author-panel-${id}`}
               className={`btn min-h-11 px-4 ${tab === id ? "btn-primary" : "bg-surface text-ink-2"}`}
@@ -70,6 +72,8 @@ export default function AuthorProjectsPage() {
         <div role="tabpanel" id={`author-panel-${tab}`} aria-labelledby={`author-tab-${tab}`} className="flex flex-col gap-8">
           {tab === "import" ? (
             <ImportedAdventures />
+          ) : tab === "adventure" ? (
+            <AdventureImport />
           ) : (
             <>
               <section aria-labelledby="projects-heading" className="flex flex-col gap-3">
@@ -96,7 +100,7 @@ export default function AuthorProjectsPage() {
                               p.status === "published" ? "bg-patina text-on-accent" : p.status === "changed" ? "border border-warn/50 text-warn" : "bg-line-soft text-muted"
                             }`}
                           >
-                            {p.status === "published" ? `Опубликовано · v${p.latest_version}` : p.status === "changed" ? `Изменено после v${p.latest_version}` : "Черновик"}
+                            {p.imported_adventure ? "Приключение из JSON" : p.status === "published" ? `Опубликовано · v${p.latest_version}` : p.status === "changed" ? `Изменено после v${p.latest_version}` : "Черновик"}
                           </span>
                           {p.latest_version != null && p.listed === false && (
                             <span className="rounded border border-line px-2 py-0.5 text-xs text-muted">Скрыт из каталога</span>

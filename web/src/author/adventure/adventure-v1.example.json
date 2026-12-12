@@ -1,0 +1,374 @@
+{
+  "schema_version": 1,
+  "world": {
+    "title": "Земли Давоса",
+    "description": "На холме над селением стоит старый семейный склеп.",
+    "rules": [ "Духи покойных признают знаки своего рода." ],
+    "locations": [
+      {
+        "id": "hall",
+        "title": "Зал Мёртвых",
+        "description": "На стене над запечатанным проходом виден потемневший герб.",
+        "features": [ "Печать с тремя подвижными пластинами" ]
+      },
+      {
+        "id": "crypt",
+        "title": "Восточная крипта",
+        "description": "В каменной нише стоит саркофаг.",
+        "features": [ "На крышке саркофага выбито имя Давоса." ]
+      },
+      {
+        "id": "tomb",
+        "title": "Семейная усыпальница",
+        "description": "Внутри хранится книга рода.",
+        "features": [ "Книга рода на каменной подставке" ]
+      }
+    ],
+    "passages": [
+      {
+        "id": "east_corridor",
+        "title": "Восточный коридор",
+        "description": "Узкий проход в крипту.",
+        "from": "hall",
+        "to": "crypt",
+        "direction": "two_way",
+        "open": true,
+        "hidden": false
+      },
+      {
+        "id": "family_tomb_gate",
+        "title": "Печать усыпальницы",
+        "description": "Проход закрывает семейная печать.",
+        "from": "hall",
+        "to": "tomb",
+        "direction": "two_way",
+        "open": false,
+        "hidden": false
+      }
+    ],
+    "factions": [],
+    "npcs": [
+      {
+        "id": "keeper",
+        "title": "Сторож Илар",
+        "description": "Знает обычаи семьи и следит за склепом.",
+        "location_id": "hall",
+        "role": "Смотритель склепа",
+        "motives": [ "Сохранить покой семьи" ],
+        "attitude": 0,
+        "known_fact_ids": [ "seal_mechanism" ]
+      }
+    ],
+    "objects": [
+      {
+        "id": "emblem",
+        "title": "Семейный герб",
+        "description": "Три фигуры расположены в особом порядке.",
+        "location_id": "hall"
+      },
+      {
+        "id": "sarcophagus",
+        "title": "Саркофаг Давоса",
+        "description": "Внутри спрятан знак рода.",
+        "location_id": "crypt"
+      }
+    ],
+    "items": [
+      {
+        "id": "family_signet",
+        "title": "Семейный знак",
+        "description": "Бронзовый знак подходит к углублению в печати.",
+        "location_id": "crypt",
+        "container_id": "sarcophagus",
+        "hidden": true
+      }
+    ]
+  },
+  "adventure": {
+    "title": "Склеп Давоса",
+    "premise": "До рассвета героям нужно открыть семейную усыпальницу Давоса на холме и добыть книгу рода, чтобы подтвердить право законного наследника.",
+    "opening": {
+      "hook": "Над холмом у селения сгустился холодный предрассветный туман. На рассвете совет старейшин решит спор о наследстве дома Давоса — без подлинной книги рода право законного наследника сгорит, а потому наниматель срочно послал за вашим отрядом и наказал добраться до усыпальницы этой ночью.",
+      "arrival": "Тяжёлые створки Зала Мёртвых с глухим скрипом расступаются, впуская вас с холода в полумрак древнего камня. Под низкими сводами пахнет сыростью, прогорклым воском и старой пылью. У дальней стены на кованой цепи покачивается масляный фонарь: в его жёлтом круге проступает запечатанный проход в семейную усыпальницу — массивную каменную плиту сковывает замок из трёх подвижных пластин, а выше темнеет высеченный на стене семейный герб; справа же во мрак уходит узкий Восточный коридор.\n\nОт каменной ниши навстречу вам, опираясь на посох, торопливо шагает сухопарый старик в плаще смотрителя. Заметив ваши силуэты в проёме, Сторож Илар облегчённо выдыхает:\n«Путники, наконец-то! Я уж боялся, не успеете до зари. Мне как раз доложили о вашем прибытии — сказали, лишь таким, как вы, под силу отпереть усыпальницу Давоса и добыть книгу рода, не разбудив гнев предков. По закону рода сломать печать силой нельзя: вход поддастся только тем, кто уважит старый знак Давоса или прочтёт волю семьи в этих стенах...»",
+      "guide_npc_id": "keeper",
+      "team_prompt": "Илар поправляет очки, раскрывает потёртую книгу привратника и поднимает фонарь ближе к вашим лицам: «До рассвета времени в обрез, но без записи в книгу склепа я за порог никого не пускаю. Под каким именем вписать ваш отряд?» Предложите название команды."
+    },
+    "hero_requirements": [],
+    "pregenerated_heroes": [],
+    "main_quest_id": "davos_quest",
+    "quests": [
+      {
+        "id": "davos_quest",
+        "title": "Книга рода",
+        "description": "Получить доступ к книге рода Давоса.",
+        "task_ids": [ "open_tomb" ]
+      }
+    ],
+    "tasks": [
+      {
+        "id": "open_tomb",
+        "title": "Открыть семейную усыпальницу",
+        "description": "Найти способ снять семейную печать.",
+        "stakes": "Без доступа к книге нельзя подтвердить право наследника.",
+        "completion": {
+          "mode": "all",
+          "predicates": [
+            {
+              "kind": "passage_open",
+              "target_id": "family_tomb_gate"
+            }
+          ]
+        },
+        "routes": [
+          {
+            "id": "emblem_route",
+            "title": "Расшифровать герб",
+            "description": "Подсказка в Зале Мёртвых.",
+            "steps": [
+              {
+                "situation_id": "sealed_tomb",
+                "approach_id": "read_emblem"
+              },
+              {
+                "situation_id": "sealed_tomb",
+                "approach_id": "use_emblem"
+              }
+            ]
+          },
+          {
+            "id": "signet_route",
+            "title": "Найти семейный знак",
+            "description": "Поиск в Восточной крипте.",
+            "steps": [
+              {
+                "situation_id": "sealed_tomb",
+                "approach_id": "take_signet"
+              },
+              {
+                "situation_id": "sealed_tomb",
+                "approach_id": "use_signet"
+              }
+            ]
+          },
+          {
+            "id": "keeper_route",
+            "title": "Договориться со сторожем",
+            "description": "Заручиться поддержкой Илара.",
+            "steps": [
+              {
+                "situation_id": "sealed_tomb",
+                "approach_id": "earn_trust"
+              },
+              {
+                "situation_id": "sealed_tomb",
+                "approach_id": "ask_keeper"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "seal_mechanism",
+        "title": "Порядок печатей",
+        "description": "Фигуры на гербе показывают порядок нажатий.",
+        "visibility": "author"
+      }
+    ],
+    "clues": [
+      {
+        "id": "seal_order",
+        "title": "Подсказка герба",
+        "description": "Порядок фигур на гербе повторяет порядок печатей.",
+        "fact_id": "seal_mechanism",
+        "sources": [
+          {
+            "situation_id": "sealed_tomb",
+            "approach_id": "read_emblem"
+          }
+        ]
+      }
+    ],
+    "initial_state": {
+      "situation_id": "sealed_tomb",
+      "location_id": "hall",
+      "existing_fact_ids": [ "seal_mechanism" ],
+      "revealed_clue_ids": [],
+      "party_item_ids": []
+    },
+    "situations": [
+      {
+        "id": "sealed_tomb",
+        "title": "Как открыть печать",
+        "description": "Герои исследуют склеп и ищут способ открыть усыпальницу.",
+        "location_ids": [ "hall", "crypt" ],
+        "npc_ids": [ "keeper" ],
+        "clue_ids": [ "seal_order" ],
+        "object_ids": [ "emblem", "sarcophagus" ],
+        "approaches": [
+          {
+            "id": "read_emblem",
+            "title": "Прочесть герб",
+            "description": "Найти порядок нажатия печатей.",
+            "location_ids": ["hall"],
+            "requires": {
+              "mode": "all",
+              "predicates": []
+            },
+            "check": {
+              "trait": "wis",
+              "min_difficulty": 10,
+              "max_difficulty": 14
+            },
+            "on_success": [
+              {
+                "kind": "reveal_clue",
+                "target_id": "seal_order"
+              }
+            ],
+            "on_failure": []
+          },
+          {
+            "id": "use_emblem",
+            "title": "Применить подсказку",
+            "description": "Нажать на печати в нужном порядке.",
+            "location_ids": ["hall"],
+            "requires": {
+              "mode": "all",
+              "predicates": [
+                {
+                  "kind": "clue_revealed",
+                  "target_id": "seal_order"
+                }
+              ]
+            },
+            "on_success": [
+              {
+                "kind": "open_passage",
+                "target_id": "family_tomb_gate"
+              }
+            ],
+            "on_failure": []
+          },
+          {
+            "id": "take_signet",
+            "title": "Забрать знак",
+            "description": "Обыскать саркофаг и найти семейный знак.",
+            "location_ids": ["crypt"],
+            "requires": {
+              "mode": "all",
+              "predicates": []
+            },
+            "on_success": [
+              {
+                "kind": "give_item",
+                "target_id": "family_signet"
+              }
+            ],
+            "on_failure": []
+          },
+          {
+            "id": "use_signet",
+            "title": "Вставить знак",
+            "description": "Приложить знак к углублению в печати.",
+            "location_ids": ["hall"],
+            "requires": {
+              "mode": "all",
+              "predicates": [
+                {
+                  "kind": "party_has_item",
+                  "target_id": "family_signet"
+                }
+              ]
+            },
+            "on_success": [
+              {
+                "kind": "open_passage",
+                "target_id": "family_tomb_gate"
+              }
+            ],
+            "on_failure": []
+          },
+          {
+            "id": "earn_trust",
+            "title": "Завоевать доверие",
+            "description": "Убедить сторожа, что семья может доверять героям.",
+            "location_ids": ["hall"],
+            "requires": {
+              "mode": "all",
+              "predicates": []
+            },
+            "check": {
+              "trait": "cha",
+              "min_difficulty": 10,
+              "max_difficulty": 14
+            },
+            "on_success": [
+              {
+                "kind": "change_npc_attitude",
+                "target_id": "keeper",
+                "min_delta": 1,
+                "max_delta": 1
+              }
+            ],
+            "on_failure": []
+          },
+          {
+            "id": "ask_keeper",
+            "title": "Попросить помощи",
+            "description": "Попросить сторожа открыть семейную усыпальницу.",
+            "location_ids": ["hall"],
+            "requires": {
+              "mode": "all",
+              "predicates": [
+                {
+                  "kind": "npc_attitude_at_least",
+                  "target_id": "keeper",
+                  "at_least": 1
+                }
+              ]
+            },
+            "on_success": [
+              {
+                "kind": "open_passage",
+                "target_id": "family_tomb_gate"
+              }
+            ],
+            "on_failure": []
+          }
+        ]
+      }
+    ],
+    "transitions": [
+      {
+        "id": "open_to_end",
+        "from": "sealed_tomb",
+        "to": "tomb_opened",
+        "when": {
+          "mode": "all",
+          "predicates": [
+            {
+              "kind": "passage_open",
+              "target_id": "family_tomb_gate"
+            }
+          ]
+        }
+      }
+    ],
+    "endings": [
+      {
+        "id": "tomb_opened",
+        "title": "Усыпальница открыта",
+        "description": "Герои получают доступ к книге рода.",
+        "kind": "normal"
+      },
+      {
+        "id": "tomb_sealed",
+        "title": "Время истекло",
+        "description": "Герои уходят, оставив печать закрытой.",
+        "kind": "limit"
+      }
+    ]
+  }
+}

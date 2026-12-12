@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import ActionButton from "../components/ActionButton";
 import { api } from "../lib/api";
 import { toast } from "../stores/toasts";
@@ -58,9 +57,6 @@ export default function SessionControls({
       {notReady && (
         <p className="flex flex-wrap items-center gap-2 text-xs text-warn" role="status">
           {notReady}
-          <Link to={`/c/${campaignId}/manage?tab=plot`} className="btn text-xs">
-            Открыть «Сюжет»
-          </Link>
         </p>
       )}
       {has("session.start") && (

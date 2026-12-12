@@ -1,4 +1,4 @@
-import type { ChatMessage, HeroPublic, SeatState } from "../lib/types";
+import type { ChatMessage, HeroPublic, JournalBlock, SeatState } from "../lib/types";
 import Avatar from "../components/Avatar";
 import RichText from "./RichText";
 import RollCardView from "./RollCardView";
@@ -9,7 +9,6 @@ import { useGame } from "../stores/game";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { Room } from "../lib/campaign";
-import { channelOf } from "../cabinet/VoiceChannels";
 
 export interface Who {
   seats: Record<string, SeatState>;
@@ -67,7 +66,7 @@ function NarrationVoice({ m }: { m: ChatMessage }) {
     enabled: !!campaignId,
     staleTime: 30_000,
   });
-  const textVoice = room.data ? channelOf(room.data.settings, "text").enabled : false;
+  const voiceEnabled = room.data?.settings.tts_enabled === true;
   const data = m.data;
   if (data?.voice || data?.voice_parts) {
     return (
@@ -79,7 +78,7 @@ function NarrationVoice({ m }: { m: ChatMessage }) {
     );
   }
   // Кнопка у любого готового ответа мастера без записи, пока включён канал «Текст мастера»: озвучить можно и старое.
-  if (!textVoice || !m.created_at) return null;
+  if (!voiceEnabled || !m.created_at) return null;
   const ask = async () => {
     setAsked(true);
     setFailed(false);
@@ -103,13 +102,49 @@ function NarrationVoice({ m }: { m: ChatMessage }) {
 }
 
 /** Каждый тип сообщения выглядит по-своему: повествование, действие, речь, шёпот, вне игры, бросок, система. */
-export default function MessageView({ m, who }: { m: ChatMessage; who: Who }) {
+export default function MessageView({ m, who, activePrompt }: {
+  m: ChatMessage;
+  who: Who;
+  activePrompt?: JournalBlock;
+}) {
   if (m.kind === "roll" && m.data) return <RollCardView card={m.data} />;
   if (m.kind === "investment" && m.data) {
     const seatId = String((m.data as unknown as { seat_id?: string }).seat_id ?? "");
     return <InvestmentOffer m={m} mySeat={who.mySeat} heroName={who.heroBySeat[seatId]?.name ?? "Герой"} />;
   }
   if (m.kind === "narration" && (!m.whisper || m.scope === 'party')) {
+    const journal = m.data?.journal;
+    if (journal?.length) {
+      const blocks = journal.length > 1 ? journal.filter((block) => block !== activePrompt) : journal;
+      return (
+        <article aria-label="Запись сцены" className="tf-pop flex min-w-0 flex-col gap-4">
+          {m.data?.roll && (
+            <p className="font-mono text-xs text-patina">
+              Бросок d20: {m.data.roll.total} против {m.data.roll.difficulty} · {m.data.roll.success ? "Успех" : "Провал"}
+            </p>
+          )}
+          {blocks.map((block, index) => {
+            const speaker = block.role === "master" ? "Мастер · игрокам"
+              : "speaker" in block ? block.speaker : "Мастер · повествование";
+            const frame = block.role === "narration" ? "border-line bg-surface-2/60"
+              : block.role === "master" ? "border-accent/50 bg-accent/10"
+              : block.role === "hero" ? "ml-auto w-fit max-w-[90%] border-patina/40 bg-raised"
+              : "mr-auto w-fit max-w-[90%] border-l-2 border-accent/60 bg-raised";
+            return (
+              <article key={index} aria-label={speaker} className={`min-w-0 space-y-1.5 rounded-xl border px-4 py-3 ${frame}`}>
+                <p className="text-xs font-semibold text-accent">{speaker}</p>
+                <div className={block.role === "narration"
+                  ? "whitespace-pre-line break-words font-narration text-[19px] leading-relaxed text-ink"
+                  : "whitespace-pre-line break-words text-sm leading-relaxed text-ink-2"}>
+                  <RichText text={block.text} />
+                </div>
+              </article>
+            );
+          })}
+          <NarrationVoice m={m} />
+        </article>
+      );
+    }
     return (
       <div
         className={`tf-pop tf-narration-card w-full min-w-0 rounded-xl border border-line-soft/80 border-l-[3px] border-l-accent/90 bg-surface-2/45 p-3.5 sm:p-4.5 shadow-2xs transition-colors ${

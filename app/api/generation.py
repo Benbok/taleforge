@@ -1,5 +1,4 @@
-"""Подготовка мира и граница хода (спецификация генерации сцен, §6.1, §6.4; docs/world-objects-delivery2.md):
-статус подготовки по квитанции и повтор описания хода, у которого оно не удалось."""
+"""Статус подготовки мира и ответы на прежние игровые команды."""
 
 from __future__ import annotations
 
@@ -55,18 +54,8 @@ async def orientation_map(
     request: Request,
     as_seat: str | None = None,
 ) -> dict:
-    from app.core.universal.orientation_generation import generate_for_viewer
-    from app.gateway.events import envelope
-
-    viewer = await svc.get_viewer(session, user, campaign_id, as_seat, ai_seat=True)
-    try:
-        result = await generate_for_viewer(session, viewer, body.location_id)
-    except ValueError as exc:
-        raise Conflict(str(exc)) from exc
-    await session.commit()
-    if result["created"]:
-        await request.app.state.bus.publish(campaign_id, envelope("map.changed", campaign_id, {}), None)
-    return result
+    await svc.get_viewer(session, user, campaign_id, as_seat, ai_seat=True)
+    raise Conflict("карты отключены в игровом чате")
 
 
 @router.get("/campaigns/{campaign_id}/generation/{operation_ref}", response_model=GenerationStatusOut)
@@ -83,11 +72,8 @@ async def generation_status(campaign_id: str, operation_ref: str, user: UserDep,
 
 @router.post("/campaigns/{campaign_id}/turns/{turn_id}/narration", response_model=NarrationRetryOut)
 async def retry_narration(campaign_id: str, turn_id: str, user: UserDep, session: SessionDep, request: Request) -> dict:
-    """Повтор описания хода, действия которого сохранены, а описание не удалось: тот же id сообщения."""
+    """Сообщить старому клиенту, что прежнее повествование больше не запускается."""
     viewer = await svc.get_viewer(session, user, campaign_id)
     if not (viewer.is_owner or viewer.is_master):
         raise AccessDenied("повторить описание может владелец или мастер")
-    await session.rollback()
-    if not await request.app.state.master.reopen_narration(campaign_id, turn_id):
-        raise Conflict("описание этого хода повторить нельзя")
-    return {"accepted": True}
+    raise Conflict("повтор описания прежнего хода отключён")

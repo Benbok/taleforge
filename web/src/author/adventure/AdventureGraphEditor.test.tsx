@@ -1,0 +1,270 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import AdventurePreviewPage from "../../pages/AdventurePreviewPage";
+import { useAdventurePreview } from "../../stores/adventurePreview";
+import AdventureImport from "./AdventureImport";
+import ImportedAdventureProject from "./ImportedAdventureProject";
+import type { AdventureDocumentV2 } from "./adventureDocument";
+import { useSession } from "../../stores/session";
+
+function sampleV2(): AdventureDocumentV2 {
+  return {
+    schema_version: 2,
+    world: {
+      title: "Полигон",
+      description: "Тестовый мир",
+      rules: [],
+      locations: [{ id: "loc_a", title: "Узел А", description: "Первая точка", features: [] }],
+      passages: [],
+      factions: [],
+      npcs: [{ id: "npc_1", title: "Страж", description: "У ворот", location_id: "loc_a", role: "Страж", motives: [], attitude: 0, known_fact_ids: [] }],
+      objects: [],
+      items: [{ id: "item_1", title: "Ключ", description: "Пропуск", location_id: "loc_a", hidden: false }],
+    },
+    adventure: {
+      title: "Тестовый граф",
+      premise: "Проверка редактора.",
+      hero_requirements: [],
+      pregenerated_heroes: [],
+      main_quest_id: "q_main",
+      quests: [{ id: "q_main", title: "Квест", description: "Дойти до финала.", task_ids: ["t_1"] }],
+      tasks: [{
+        id: "t_1", title: "Задача", description: "Открыть путь.", stakes: "Время.",
+        completion: { mode: "all", predicates: [{ kind: "party_has_item", target_id: "item_1" }] },
+        routes: [{ id: "r_1", title: "Маршрут", description: "Через сцену.", steps: [{ node_id: "n1", approach_id: "ap_check" }] }],
+      }],
+      facts: [],
+      clues: [],
+      initial_state: { node_id: "n0", location_id: "loc_a", existing_fact_ids: [], revealed_clue_ids: [], party_item_ids: [] },
+      branches: [{ id: "br_a", title: "Ветка А" }, { id: "br_b", title: "Ветка Б" }],
+      turns: [
+        {
+          number: 0,
+          nodes: [{
+            id: "n0", kind: "opening", title: "Старт", description: "Завязка",
+            hook: "Повод", team_prompt: "Назовите отряд", guide_npc_id: "npc_1",
+            shared: true, location_ids: ["loc_a"], npc_ids: ["npc_1"],
+            npc_lines: [{ npc_id: "npc_1", text: "Приветствую." }],
+          }],
+        },
+        {
+          number: 1,
+          nodes: [{
+            id: "n1", kind: "scene", title: "Сцена 1", description: "Описание 1",
+            branch_id: "br_a", location_ids: ["loc_a"], npc_ids: ["npc_1"],
+            npc_lines: [{ npc_id: "npc_1", text: "Реплика 1" }],
+            clue_ids: [], object_ids: [], objective: "Исходная задача",
+            approaches: [{
+              id: "ap_check", title: "Проверка", description: "Бросок",
+              location_ids: ["loc_a"], requires: { mode: "all", predicates: [] },
+              check: { trait: "int", difficulty: 11 },
+              on_success: [{ kind: "give_item", target_id: "item_1" }],
+              on_failure: [],
+            }],
+            unmatched: { description: "Не подходит", on_failure: [] },
+          }],
+        },
+        {
+          number: 2,
+          nodes: [
+            { id: "n2_end_a", kind: "ending", title: "Финал А", description: "Конец А", branch_id: "br_a" },
+            { id: "n2_end_b", kind: "ending", title: "Финал Б", description: "Конец Б", branch_id: "br_b" },
+          ],
+        },
+      ],
+      transitions: [
+        { id: "t0", from_node_id: "n0", to_node_id: "n1", trigger: { kind: "ready" } },
+        { id: "t1_ok", from_node_id: "n1", to_node_id: "n2_end_a", trigger: { kind: "approach", approach_id: "ap_check", outcome: "success" } },
+        { id: "t1_fail", from_node_id: "n1", to_node_id: "n2_end_b", trigger: { kind: "approach", approach_id: "ap_check", outcome: "failure" } },
+        { id: "t1_unm", from_node_id: "n1", to_node_id: "n2_end_b", trigger: { kind: "approach", approach_id: "$unmatched", outcome: "failure" } },
+      ],
+    },
+  };
+}
+
+describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    useSession.setState({ user: null });
+    useAdventurePreview.getState().clear();
+  });
+
+  it("keeps edits made while a project revision is saving", async () => {
+    const document = sampleV2();
+    const initial = { id: "d1", revision: 1, title: document.adventure.title, document };
+    let finishSave: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        const submitted = JSON.parse(String(init.body)).document;
+        return new Promise<Response>((resolve) => {
+          finishSave = () => resolve(new Response(JSON.stringify({ ...initial, revision: 2, document: submitted })));
+        });
+      }
+      return new Response(JSON.stringify(initial));
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter><ImportedAdventureProject projectId="project" /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /\[Сцена\] Сцена 1/i }));
+    const goal = screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement;
+    fireEvent.change(goal, { target: { value: "Первая правка" } });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить ревизию" }));
+    await waitFor(() => expect(finishSave).toBeTypeOf("function"));
+    fireEvent.change(goal, { target: { value: "Вторая правка" } });
+    expect(screen.getByRole("button", { name: "Сохраняем…" })).toHaveProperty("disabled", true);
+    await act(async () => finishSave?.());
+    await screen.findByText(/Исходная ревизия 2/);
+    expect(goal.value).toBe("Вторая правка");
+    expect(screen.getByRole("button", { name: "Сохранить ревизию" })).toHaveProperty("disabled", false);
+  });
+
+  it("imports, edits objective and arrow, saves, reopens, exports, handles 409 conflict, and flags deleted transitions", async () => {
+    useSession.setState({ user: { id: "u1", name: "Author", platform_role: "admin" } as never });
+    let storedDoc = sampleV2();
+    let storedRevision = 1;
+    let triggerConflict = false;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url === "/api/author/adventure-drafts" && method === "GET") {
+        return new Response(JSON.stringify([{ id: "d1", revision: storedRevision, title: storedDoc.adventure.title }]), { status: 200 });
+      }
+      if (url.startsWith("/api/author/adventure-drafts/") && method === "GET") {
+        return new Response(JSON.stringify({ id: "d1", revision: storedRevision, title: storedDoc.adventure.title, document: storedDoc }), { status: 200 });
+      }
+      if (url.startsWith("/api/author/adventure-drafts/") && method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (triggerConflict) {
+          return new Response(
+            JSON.stringify({ detail: { message: "Черновик уже изменился", current_revision: 5 } }),
+            { status: 409 },
+          );
+        }
+        storedDoc = body.document;
+        storedRevision = body.expected_revision + 1;
+        return new Response(
+          JSON.stringify({ id: url.split("/").pop(), revision: storedRevision, title: storedDoc.adventure.title, document: storedDoc }),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/author"]}>
+          <Routes>
+            <Route path="/author" element={<AdventureImport />} />
+            <Route path="/author/adventure/preview" element={<AdventurePreviewPage />} />
+            <Route path="/author/adventure/:draftId" element={<AdventurePreviewPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // 1. Import JSON v2
+    const textarea = screen.getByLabelText(/JSON приключения/i);
+    fireEvent.change(textarea, { target: { value: JSON.stringify(sampleV2()) } });
+    fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
+
+    expect(await screen.findByRole("heading", { name: "Тестовый граф" })).toBeTruthy();
+
+    // 2. Select scene node n1 and edit objective
+    fireEvent.click(screen.getByRole("button", { name: /\[Сцена\] Сцена 1/i }));
+    const objectiveInput = screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement;
+    fireEvent.change(objectiveInput, { target: { value: "Новая цель после правки" } });
+
+    // 3. Select transition t1_ok and redirect it to n2_end_b
+    fireEvent.click(screen.getByRole("button", { name: /Проверка · успех → Финал А/i }));
+    const targetSelect = screen.getByLabelText("Целевой узел стрелки") as HTMLSelectElement;
+    fireEvent.change(targetSelect, { target: { value: "n2_end_b" } });
+
+    // Note: now n2_end_a has no incoming transitions -> validation error shown before save;
+    // Also test deleting node with incoming arrows is blocked!
+    fireEvent.click(screen.getByRole("button", { name: /\[Финал\] Финал Б/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Удалить узел" }));
+    expect(screen.getByText(/Нельзя удалить узел «Финал Б»/i)).toBeTruthy();
+
+    // Restore t1_ok back to n2_end_a so graph is valid again, save, reopen, and verify export
+    fireEvent.click(screen.getByRole("button", { name: /Проверка · успех → Финал Б/i }));
+    fireEvent.change(screen.getByLabelText("Целевой узел стрелки"), { target: { value: "n2_end_a" } });
+
+    // Save draft
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить черновик" }));
+    await waitFor(() => expect(screen.getByText("Черновик сохранён.")).toBeTruthy());
+
+    // Check exported JSON href reflects edited objective
+    const downloadLink = screen.getByRole("link", { name: "Скачать JSON" }) as HTMLAnchorElement;
+    const exported = JSON.parse(decodeURIComponent(downloadLink.getAttribute("href")!.split(",")[1]));
+    expect(exported.adventure.turns[1].nodes[0].objective).toBe("Новая цель после правки");
+
+    // 4. Simulate second tab 409 conflict: local edits stay intact and saved revision is shown
+    fireEvent.click(screen.getByRole("button", { name: /\[Сцена\] Сцена 1/i }));
+    fireEvent.change(screen.getByLabelText("Ближайшая задача узла"), { target: { value: "Локальная правка в конфликте" } });
+    triggerConflict = true;
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
+    expect(await screen.findByText(/Уже сохранена ревизия 5/i)).toBeTruthy();
+    expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Локальная правка в конфликте");
+
+    // 5. Delete a transition and verify error appears in the graph before saving
+    fireEvent.click(screen.getByRole("button", { name: /Проверка · успех → Финал А/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Удалить стрелку" }));
+    expect(screen.getByText(/Ошибки графа/i)).toBeTruthy();
+    expect(screen.getAllByText(/отсутствует переход для \(ap_check, success\)/i).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("creates an empty valid v2 scenario, supports undo/redo, outcome slots, and quick-fix wiring", async () => {
+    useSession.setState({ user: { id: "u1", name: "Author", platform_role: "admin" } as never });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { status: 200 })));
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/author"]}>
+          <Routes>
+            <Route path="/author" element={<AdventureImport />} />
+            <Route path="/author/adventure/preview" element={<AdventurePreviewPage />} />
+            <Route path="/author/adventure/:draftId" element={<AdventurePreviewPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Создать пустой сценарий" }));
+    expect(await screen.findByRole("heading", { name: "Новое приключение" })).toBeTruthy();
+    expect(screen.queryByText(/Ошибки графа/i)).toBeNull();
+
+    // Edit title & premise inline, then undo and redo
+    fireEvent.click(screen.getByRole("button", { name: "Название и завязка" }));
+    const titleInput = screen.getByLabelText("Название приключения") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Обновлённый сюжет" } });
+    expect(screen.getByRole("heading", { name: "Обновлённый сюжет" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Отменить" }));
+    expect(screen.getByRole("heading", { name: "Новое приключение" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(screen.getByRole("heading", { name: "Обновлённый сюжет" })).toBeTruthy();
+
+    // Add an approach to Первая сцена -> triggers missing output errors, then quick-wire from error banner
+    fireEvent.click(screen.getByRole("button", { name: /\[Сцена\] Первая сцена/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Подходы и выходы/i }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Подход" }));
+
+    expect(screen.getByText(/Ошибки графа/i)).toBeTruthy();
+    const quickButtons = screen.getAllByRole("button", { name: "+ Финал и связать" });
+    expect(quickButtons.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(quickButtons[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "+ Финал и связать" })[0]);
+    expect(screen.queryByText(/Ошибки графа/i)).toBeNull();
+  });
+});

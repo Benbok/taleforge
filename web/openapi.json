@@ -1255,6 +1255,16 @@
       "title": "Ruleset Version",
       "type": "string"
      },
+     "scenario": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScenarioSummaryOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "seats": {
       "items": {
        "$ref": "#/components/schemas/SeatOut"
@@ -1298,7 +1308,8 @@
      "seats",
      "created_at",
      "cover_url",
-     "cover_thumbnail_url"
+     "cover_thumbnail_url",
+     "scenario"
     ],
     "title": "CampaignOut",
     "type": "object"
@@ -1325,6 +1336,19 @@
         "type": "null"
        }
       ]
+     },
+     "collect_duration_sec": {
+      "anyOf": [
+       {
+        "maximum": 3600.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Collect Duration Sec"
      },
      "collect_window_sec": {
       "anyOf": [
@@ -1484,6 +1508,19 @@
        }
       ],
       "title": "Random Events"
+     },
+     "roll_duration_sec": {
+      "anyOf": [
+       {
+        "maximum": 3600.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Roll Duration Sec"
      },
      "scene_generation": {
       "anyOf": [
@@ -1664,6 +1701,19 @@
       ],
       "title": "Tts Voice"
      },
+     "turn_limit": {
+      "anyOf": [
+       {
+        "maximum": 500.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Limit"
+     },
      "turn_timeout_sec": {
       "anyOf": [
        {
@@ -1676,6 +1726,19 @@
        }
       ],
       "title": "Turn Timeout Sec"
+     },
+     "voting_duration_sec": {
+      "anyOf": [
+       {
+        "maximum": 3600.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voting Duration Sec"
      }
     },
     "title": "CampaignPatchIn",
@@ -1941,6 +2004,11 @@
        }
       ],
       "title": "Cover Thumbnail Url"
+     },
+     "imported_adventure": {
+      "default": false,
+      "title": "Imported Adventure",
+      "type": "boolean"
      },
      "project_id": {
       "title": "Project Id",
@@ -2667,6 +2735,35 @@
     "title": "CreationRulesIn",
     "type": "object"
    },
+   "DraftDetail": {
+    "properties": {
+     "document": {
+      "additionalProperties": true,
+      "title": "Document",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "revision",
+     "title",
+     "document"
+    ],
+    "title": "DraftDetail",
+    "type": "object"
+   },
    "DraftPatch": {
     "additionalProperties": false,
     "properties": {
@@ -2718,6 +2815,50 @@
      }
     },
     "title": "DraftPatch",
+    "type": "object"
+   },
+   "DraftSummary": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "revision",
+     "title"
+    ],
+    "title": "DraftSummary",
+    "type": "object"
+   },
+   "DraftWrite": {
+    "properties": {
+     "document": {
+      "additionalProperties": true,
+      "title": "Document",
+      "type": "object"
+     },
+     "expected_revision": {
+      "exclusiveMaximum": 2147483647.0,
+      "minimum": 0.0,
+      "title": "Expected Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "expected_revision",
+     "document"
+    ],
+    "title": "DraftWrite",
     "type": "object"
    },
    "EditIn": {
@@ -3919,49 +4060,6 @@
     "title": "Event_master_status",
     "type": "object"
    },
-   "Event_master_tool_result": {
-    "additionalProperties": false,
-    "properties": {
-     "campaign_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Campaign Id"
-     },
-     "payload": {
-      "$ref": "#/components/schemas/MasterToolResult"
-     },
-     "seq": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Seq"
-     },
-     "type": {
-      "const": "master.tool.result",
-      "title": "Type",
-      "type": "string"
-     }
-    },
-    "required": [
-     "type",
-     "campaign_id",
-     "seq",
-     "payload"
-    ],
-    "title": "Event_master_tool_result",
-    "type": "object"
-   },
    "Event_message_chunk": {
     "additionalProperties": false,
     "properties": {
@@ -4306,7 +4404,7 @@
     "title": "Event_presence_changed",
     "type": "object"
    },
-   "Event_reaction_closed": {
+   "Event_scenario_state": {
     "additionalProperties": false,
     "properties": {
      "campaign_id": {
@@ -4321,7 +4419,7 @@
       "title": "Campaign Id"
      },
      "payload": {
-      "$ref": "#/components/schemas/ReactionClosed"
+      "$ref": "#/components/schemas/ScenarioStatePayload"
      },
      "seq": {
       "anyOf": [
@@ -4335,7 +4433,7 @@
       "title": "Seq"
      },
      "type": {
-      "const": "reaction.closed",
+      "const": "scenario.state",
       "title": "Type",
       "type": "string"
      }
@@ -4346,50 +4444,7 @@
      "seq",
      "payload"
     ],
-    "title": "Event_reaction_closed",
-    "type": "object"
-   },
-   "Event_reaction_prompt": {
-    "additionalProperties": false,
-    "properties": {
-     "campaign_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Campaign Id"
-     },
-     "payload": {
-      "$ref": "#/components/schemas/ReactionPrompt"
-     },
-     "seq": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Seq"
-     },
-     "type": {
-      "const": "reaction.prompt",
-      "title": "Type",
-      "type": "string"
-     }
-    },
-    "required": [
-     "type",
-     "campaign_id",
-     "seq",
-     "payload"
-    ],
-    "title": "Event_reaction_prompt",
+    "title": "Event_scenario_state",
     "type": "object"
    },
    "Event_scene_updated": {
@@ -4650,49 +4705,6 @@
     "title": "Event_session_summary",
     "type": "object"
    },
-   "Event_stand_in_changed": {
-    "additionalProperties": false,
-    "properties": {
-     "campaign_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Campaign Id"
-     },
-     "payload": {
-      "$ref": "#/components/schemas/StandInChanged"
-     },
-     "seq": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Seq"
-     },
-     "type": {
-      "const": "stand_in.changed",
-      "title": "Type",
-      "type": "string"
-     }
-    },
-    "required": [
-     "type",
-     "campaign_id",
-     "seq",
-     "payload"
-    ],
-    "title": "Event_stand_in_changed",
-    "type": "object"
-   },
    "Event_stat_explained": {
     "additionalProperties": false,
     "properties": {
@@ -4820,178 +4832,6 @@
      "payload"
     ],
     "title": "Event_state_snapshot",
-    "type": "object"
-   },
-   "Event_turn_changed": {
-    "additionalProperties": false,
-    "properties": {
-     "campaign_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Campaign Id"
-     },
-     "payload": {
-      "$ref": "#/components/schemas/TurnChanged"
-     },
-     "seq": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Seq"
-     },
-     "type": {
-      "const": "turn.changed",
-      "title": "Type",
-      "type": "string"
-     }
-    },
-    "required": [
-     "type",
-     "campaign_id",
-     "seq",
-     "payload"
-    ],
-    "title": "Event_turn_changed",
-    "type": "object"
-   },
-   "Event_vote_ended": {
-    "additionalProperties": false,
-    "properties": {
-     "campaign_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Campaign Id"
-     },
-     "payload": {
-      "$ref": "#/components/schemas/VoteEnded"
-     },
-     "seq": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Seq"
-     },
-     "type": {
-      "const": "vote.ended",
-      "title": "Type",
-      "type": "string"
-     }
-    },
-    "required": [
-     "type",
-     "campaign_id",
-     "seq",
-     "payload"
-    ],
-    "title": "Event_vote_ended",
-    "type": "object"
-   },
-   "Event_vote_started": {
-    "additionalProperties": false,
-    "properties": {
-     "campaign_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Campaign Id"
-     },
-     "payload": {
-      "$ref": "#/components/schemas/Vote"
-     },
-     "seq": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Seq"
-     },
-     "type": {
-      "const": "vote.started",
-      "title": "Type",
-      "type": "string"
-     }
-    },
-    "required": [
-     "type",
-     "campaign_id",
-     "seq",
-     "payload"
-    ],
-    "title": "Event_vote_started",
-    "type": "object"
-   },
-   "Event_vote_updated": {
-    "additionalProperties": false,
-    "properties": {
-     "campaign_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Campaign Id"
-     },
-     "payload": {
-      "$ref": "#/components/schemas/Vote"
-     },
-     "seq": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Seq"
-     },
-     "type": {
-      "const": "vote.updated",
-      "title": "Type",
-      "type": "string"
-     }
-    },
-    "required": [
-     "type",
-     "campaign_id",
-     "seq",
-     "payload"
-    ],
-    "title": "Event_vote_updated",
     "type": "object"
    },
    "FieldSuggestion": {
@@ -9242,32 +9082,6 @@
     "title": "MasterTemperIn",
     "type": "object"
    },
-   "MasterToolResult": {
-    "additionalProperties": true,
-    "properties": {
-     "ok": {
-      "title": "Ok",
-      "type": "boolean"
-     },
-     "request_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Request Id"
-     }
-    },
-    "required": [
-     "request_id",
-     "ok"
-    ],
-    "title": "MasterToolResult",
-    "type": "object"
-   },
    "MePatchIn": {
     "properties": {
      "name": {
@@ -9547,37 +9361,6 @@
      "accepted"
     ],
     "title": "NarrationRetryOut",
-    "type": "object"
-   },
-   "NarrativePreparationStatusOut": {
-    "properties": {
-     "error": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Error"
-     },
-     "status": {
-      "enum": [
-       "pending",
-       "preparing",
-       "ready",
-       "failed"
-      ],
-      "title": "Status",
-      "type": "string"
-     }
-    },
-    "required": [
-     "status",
-     "error"
-    ],
-    "title": "NarrativePreparationStatusOut",
     "type": "object"
    },
    "NarrativeSettingsIn": {
@@ -10530,30 +10313,6 @@
     "title": "Place",
     "type": "object"
    },
-   "PlanRequestIn": {
-    "properties": {
-     "note": {
-      "default": "",
-      "description": "пожелание к варианту: «мрачнее», «короче»",
-      "maxLength": 500,
-      "title": "Note",
-      "type": "string"
-     },
-     "structure_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Structure Id"
-     }
-    },
-    "title": "PlanRequestIn",
-    "type": "object"
-   },
    "PointAllocation": {
     "additionalProperties": false,
     "properties": {
@@ -10878,6 +10637,11 @@
       "title": "Id",
       "type": "string"
      },
+     "imported_adventure": {
+      "default": false,
+      "title": "Imported Adventure",
+      "type": "boolean"
+     },
      "latest_version": {
       "anyOf": [
        {
@@ -10943,6 +10707,11 @@
      "id": {
       "title": "Id",
       "type": "string"
+     },
+     "imported_adventure": {
+      "default": false,
+      "title": "Imported Adventure",
+      "type": "boolean"
      },
      "latest_version": {
       "anyOf": [
@@ -11016,6 +10785,33 @@
      "preparation"
     ],
     "title": "ProjectView",
+    "type": "object"
+   },
+   "PromoteAdventureDraft": {
+    "properties": {
+     "expected_revision": {
+      "minimum": 1.0,
+      "title": "Expected Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "expected_revision"
+    ],
+    "title": "PromoteAdventureDraft",
+    "type": "object"
+   },
+   "PromotedAdventureProject": {
+    "properties": {
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "project_id"
+    ],
+    "title": "PromotedAdventureProject",
     "type": "object"
    },
    "ProviderActivePatch": {
@@ -11164,23 +10960,127 @@
     "title": "PublishedBrief",
     "type": "object"
    },
-   "ReactionClosed": {
+   "QuestEvidence": {
     "additionalProperties": false,
     "properties": {
-     "choice": {
-      "title": "Choice",
+     "description": {
+      "title": "Description",
       "type": "string"
      },
-     "prompt_id": {
-      "title": "Prompt Id",
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "clue",
+       "item",
+       "passage",
+       "npc"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
       "type": "string"
      }
     },
     "required": [
-     "prompt_id",
-     "choice"
+     "kind",
+     "id",
+     "title",
+     "description"
     ],
-    "title": "ReactionClosed",
+    "title": "QuestEvidence",
+    "type": "object"
+   },
+   "QuestProgress": {
+    "additionalProperties": false,
+    "properties": {
+     "active_task_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Task Id"
+     },
+     "active_task_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active Task Number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/QuestTaskProgress"
+      },
+      "title": "Tasks",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "total_tasks": {
+      "title": "Total Tasks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "total_tasks",
+     "active_task_id",
+     "active_task_number",
+     "tasks"
+    ],
+    "title": "QuestProgress",
+    "type": "object"
+   },
+   "QuestTaskProgress": {
+    "additionalProperties": false,
+    "properties": {
+     "completed": {
+      "title": "Completed",
+      "type": "boolean"
+     },
+     "evidence": {
+      "items": {
+       "$ref": "#/components/schemas/QuestEvidence"
+      },
+      "title": "Evidence",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "completed",
+     "evidence"
+    ],
+    "title": "QuestTaskProgress",
     "type": "object"
    },
    "ReactionPrompt": {
@@ -11313,6 +11213,1329 @@
      "expected_revision"
     ],
     "title": "RevisionIn",
+    "type": "object"
+   },
+   "ScenarioCard": {
+    "additionalProperties": false,
+    "properties": {
+     "card_id": {
+      "title": "Card Id",
+      "type": "string"
+     },
+     "character_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Character Id"
+     },
+     "character_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Character Name"
+     },
+     "seat_id": {
+      "title": "Seat Id",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     },
+     "user_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "User Name"
+     },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Votes"
+     }
+    },
+    "required": [
+     "card_id",
+     "user_id",
+     "seat_id",
+     "text"
+    ],
+    "title": "ScenarioCard",
+    "type": "object"
+   },
+   "ScenarioDecisionPublic": {
+    "additionalProperties": false,
+    "properties": {
+     "action_summary": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Action Summary"
+     },
+     "actor_character_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Actor Character Id"
+     },
+     "actor_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Actor Name"
+     },
+     "difficulty": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Difficulty"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "narration": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Narration"
+     },
+     "risk": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Risk"
+     },
+     "trait": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Trait"
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "title": "ScenarioDecisionPublic",
+    "type": "object"
+   },
+   "ScenarioGameCreateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "collect_duration_sec": {
+      "default": 60,
+      "maximum": 3600.0,
+      "minimum": 1.0,
+      "title": "Collect Duration Sec",
+      "type": "integer"
+     },
+     "master": {
+      "$ref": "#/components/schemas/MasterIn"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "owner_plays": {
+      "default": true,
+      "title": "Owner Plays",
+      "type": "boolean"
+     },
+     "players": {
+      "default": 4,
+      "maximum": 6.0,
+      "minimum": 1.0,
+      "title": "Players",
+      "type": "integer"
+     },
+     "request_key": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Request Key",
+      "type": "string"
+     },
+     "roll_duration_sec": {
+      "default": 60,
+      "maximum": 3600.0,
+      "minimum": 1.0,
+      "title": "Roll Duration Sec",
+      "type": "integer"
+     },
+     "turn_limit": {
+      "default": 30,
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Turn Limit",
+      "type": "integer"
+     },
+     "voting_duration_sec": {
+      "default": 60,
+      "maximum": 3600.0,
+      "minimum": 1.0,
+      "title": "Voting Duration Sec",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "request_key"
+    ],
+    "title": "ScenarioGameCreateRequest",
+    "type": "object"
+   },
+   "ScenarioGameReceipt": {
+    "additionalProperties": false,
+    "properties": {
+     "campaign_id": {
+      "title": "Campaign Id",
+      "type": "string"
+     },
+     "collect_duration_sec": {
+      "title": "Collect Duration Sec",
+      "type": "integer"
+     },
+     "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+     },
+     "draft_revision": {
+      "title": "Draft Revision",
+      "type": "integer"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "roll_duration_sec": {
+      "title": "Roll Duration Sec",
+      "type": "integer"
+     },
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     },
+     "settings_locked": {
+      "title": "Settings Locked",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "turn_limit": {
+      "title": "Turn Limit",
+      "type": "integer"
+     },
+     "turns_played": {
+      "title": "Turns Played",
+      "type": "integer"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     },
+     "voting_duration_sec": {
+      "title": "Voting Duration Sec",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "session_id",
+     "campaign_id",
+     "project_id",
+     "draft_id",
+     "draft_revision",
+     "status",
+     "settings_locked",
+     "turn_limit",
+     "collect_duration_sec",
+     "voting_duration_sec",
+     "roll_duration_sec",
+     "turns_played",
+     "url"
+    ],
+    "title": "ScenarioGameReceipt",
+    "type": "object"
+   },
+   "ScenarioItemView": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "description"
+    ],
+    "title": "ScenarioItemView",
+    "type": "object"
+   },
+   "ScenarioLocationView": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "features": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Features",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "description",
+     "features"
+    ],
+    "title": "ScenarioLocationView",
+    "type": "object"
+   },
+   "ScenarioLogEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Action"
+     },
+     "roll_success": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Roll Success"
+     },
+     "roll_total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Roll Total"
+     },
+     "round_number": {
+      "title": "Round Number",
+      "type": "integer"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "round_number",
+     "summary"
+    ],
+    "title": "ScenarioLogEntry",
+    "type": "object"
+   },
+   "ScenarioMyEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "draft_text": {
+      "title": "Draft Text",
+      "type": "string"
+     },
+     "submitted": {
+      "title": "Submitted",
+      "type": "boolean"
+     },
+     "submitted_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Submitted Text"
+     },
+     "vote_card_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Vote Card Id"
+     },
+     "voted": {
+      "title": "Voted",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "draft_text",
+     "submitted",
+     "voted"
+    ],
+    "title": "ScenarioMyEntry",
+    "type": "object"
+   },
+   "ScenarioNamedRef": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "description"
+    ],
+    "title": "ScenarioNamedRef",
+    "type": "object"
+   },
+   "ScenarioNpcView": {
+    "additionalProperties": false,
+    "properties": {
+     "attitude": {
+      "title": "Attitude",
+      "type": "integer"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "description",
+     "role",
+     "attitude"
+    ],
+    "title": "ScenarioNpcView",
+    "type": "object"
+   },
+   "ScenarioPassageView": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "to_location_id": {
+      "title": "To Location Id",
+      "type": "string"
+     },
+     "to_location_title": {
+      "title": "To Location Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "description",
+     "to_location_id",
+     "to_location_title",
+     "open"
+    ],
+    "title": "ScenarioPassageView",
+    "type": "object"
+   },
+   "ScenarioPublicView": {
+    "additionalProperties": false,
+    "properties": {
+     "campaign_id": {
+      "title": "Campaign Id",
+      "type": "string"
+     },
+     "collect_duration_sec": {
+      "title": "Collect Duration Sec",
+      "type": "integer"
+     },
+     "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+     },
+     "draft_revision": {
+      "title": "Draft Revision",
+      "type": "integer"
+     },
+     "ending_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ending Id"
+     },
+     "inventories": {
+      "additionalProperties": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "title": "Inventories",
+      "type": "object"
+     },
+     "location": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location"
+     },
+     "npcs": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Npcs",
+      "type": "array"
+     },
+     "passages": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Passages",
+      "type": "array"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "public_facts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Public Facts",
+      "type": "array"
+     },
+     "quest_progress": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QuestProgress"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "revealed_clues": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Revealed Clues",
+      "type": "array"
+     },
+     "roll_duration_sec": {
+      "title": "Roll Duration Sec",
+      "type": "integer"
+     },
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     },
+     "settings_locked": {
+      "title": "Settings Locked",
+      "type": "boolean"
+     },
+     "situation": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Situation"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "turn_limit": {
+      "title": "Turn Limit",
+      "type": "integer"
+     },
+     "turns_played": {
+      "title": "Turns Played",
+      "type": "integer"
+     },
+     "voting_duration_sec": {
+      "title": "Voting Duration Sec",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "session_id",
+     "campaign_id",
+     "project_id",
+     "draft_id",
+     "draft_revision",
+     "status",
+     "settings_locked",
+     "turn_limit",
+     "collect_duration_sec",
+     "voting_duration_sec",
+     "roll_duration_sec",
+     "turns_played"
+    ],
+    "title": "ScenarioPublicView",
+    "type": "object"
+   },
+   "ScenarioRollResult": {
+    "additionalProperties": true,
+    "properties": {
+     "actor_character_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Actor Character Id"
+     },
+     "actor_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Actor Name"
+     },
+     "auto_rolled": {
+      "default": false,
+      "title": "Auto Rolled",
+      "type": "boolean"
+     },
+     "critical": {
+      "default": false,
+      "title": "Critical",
+      "type": "boolean"
+     },
+     "critical_failure": {
+      "default": false,
+      "title": "Critical Failure",
+      "type": "boolean"
+     },
+     "difficulty": {
+      "title": "Difficulty",
+      "type": "integer"
+     },
+     "modifier": {
+      "title": "Modifier",
+      "type": "integer"
+     },
+     "natural": {
+      "title": "Natural",
+      "type": "integer"
+     },
+     "success": {
+      "title": "Success",
+      "type": "boolean"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "trait": {
+      "title": "Trait",
+      "type": "string"
+     }
+    },
+    "required": [
+     "natural",
+     "modifier",
+     "total",
+     "difficulty",
+     "success",
+     "trait"
+    ],
+    "title": "ScenarioRollResult",
+    "type": "object"
+   },
+   "ScenarioSettingsPatch": {
+    "additionalProperties": false,
+    "properties": {
+     "collect_duration_sec": {
+      "anyOf": [
+       {
+        "maximum": 3600.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Collect Duration Sec"
+     },
+     "roll_duration_sec": {
+      "anyOf": [
+       {
+        "maximum": 3600.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Roll Duration Sec"
+     },
+     "turn_limit": {
+      "anyOf": [
+       {
+        "maximum": 500.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Limit"
+     },
+     "voting_duration_sec": {
+      "anyOf": [
+       {
+        "maximum": 3600.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voting Duration Sec"
+     }
+    },
+    "title": "ScenarioSettingsPatch",
+    "type": "object"
+   },
+   "ScenarioStatePayload": {
+    "additionalProperties": false,
+    "properties": {
+     "can_roll": {
+      "title": "Can Roll",
+      "type": "boolean"
+     },
+     "cards": {
+      "items": {
+       "$ref": "#/components/schemas/ScenarioCard"
+      },
+      "title": "Cards",
+      "type": "array"
+     },
+     "collect_duration_sec": {
+      "title": "Collect Duration Sec",
+      "type": "integer"
+     },
+     "deadline_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadline At"
+     },
+     "decision": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScenarioDecisionPublic"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ending_description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ending Description"
+     },
+     "ending_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ending Id"
+     },
+     "ending_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ending Kind"
+     },
+     "ending_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ending Title"
+     },
+     "inventories": {
+      "additionalProperties": {
+       "items": {
+        "$ref": "#/components/schemas/ScenarioItemView"
+       },
+       "type": "array"
+      },
+      "title": "Inventories",
+      "type": "object"
+     },
+     "is_participant": {
+      "title": "Is Participant",
+      "type": "boolean"
+     },
+     "location": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScenarioLocationView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "my_entry": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScenarioMyEntry"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "npcs": {
+      "items": {
+       "$ref": "#/components/schemas/ScenarioNpcView"
+      },
+      "title": "Npcs",
+      "type": "array"
+     },
+     "participants_count": {
+      "title": "Participants Count",
+      "type": "integer"
+     },
+     "party_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Party Name"
+     },
+     "passages": {
+      "items": {
+       "$ref": "#/components/schemas/ScenarioPassageView"
+      },
+      "title": "Passages",
+      "type": "array"
+     },
+     "phase": {
+      "title": "Phase",
+      "type": "string"
+     },
+     "public_facts": {
+      "items": {
+       "$ref": "#/components/schemas/ScenarioNamedRef"
+      },
+      "title": "Public Facts",
+      "type": "array"
+     },
+     "quest_progress": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QuestProgress"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "revealed_clues": {
+      "items": {
+       "$ref": "#/components/schemas/ScenarioNamedRef"
+      },
+      "title": "Revealed Clues",
+      "type": "array"
+     },
+     "roll_duration_sec": {
+      "title": "Roll Duration Sec",
+      "type": "integer"
+     },
+     "roll_result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScenarioRollResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "round_kind": {
+      "default": "turn",
+      "enum": [
+       "intro",
+       "turn"
+      ],
+      "title": "Round Kind",
+      "type": "string"
+     },
+     "round_number": {
+      "title": "Round Number",
+      "type": "integer"
+     },
+     "scene_message_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Scene Message Id"
+     },
+     "scene_ready": {
+      "default": false,
+      "title": "Scene Ready",
+      "type": "boolean"
+     },
+     "scene_ready_count": {
+      "default": 0,
+      "title": "Scene Ready Count",
+      "type": "integer"
+     },
+     "selected_card_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selected Card Id"
+     },
+     "selected_user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selected User Id"
+     },
+     "server_now": {
+      "title": "Server Now",
+      "type": "string"
+     },
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     },
+     "situation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScenarioNamedRef"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "submitted_count": {
+      "title": "Submitted Count",
+      "type": "integer"
+     },
+     "turn_limit": {
+      "title": "Turn Limit",
+      "type": "integer"
+     },
+     "turns_played": {
+      "title": "Turns Played",
+      "type": "integer"
+     },
+     "voted_count": {
+      "title": "Voted Count",
+      "type": "integer"
+     },
+     "voting_duration_sec": {
+      "title": "Voting Duration Sec",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "session_id",
+     "status",
+     "round_number",
+     "phase",
+     "server_now",
+     "deadline_at",
+     "turns_played",
+     "turn_limit",
+     "collect_duration_sec",
+     "voting_duration_sec",
+     "roll_duration_sec",
+     "is_participant",
+     "participants_count",
+     "submitted_count",
+     "voted_count",
+     "my_entry",
+     "cards",
+     "selected_card_id",
+     "selected_user_id",
+     "can_roll",
+     "decision",
+     "roll_result",
+     "ending_id",
+     "ending_title",
+     "ending_description",
+     "ending_kind",
+     "situation",
+     "location",
+     "passages",
+     "revealed_clues",
+     "public_facts",
+     "npcs",
+     "inventories"
+    ],
+    "title": "ScenarioStatePayload",
+    "type": "object"
+   },
+   "ScenarioSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "collect_duration_sec": {
+      "title": "Collect Duration Sec",
+      "type": "integer"
+     },
+     "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+     },
+     "draft_revision": {
+      "title": "Draft Revision",
+      "type": "integer"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "roll_duration_sec": {
+      "title": "Roll Duration Sec",
+      "type": "integer"
+     },
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     },
+     "settings_locked": {
+      "title": "Settings Locked",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "turn_limit": {
+      "title": "Turn Limit",
+      "type": "integer"
+     },
+     "turns_played": {
+      "title": "Turns Played",
+      "type": "integer"
+     },
+     "voting_duration_sec": {
+      "title": "Voting Duration Sec",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "session_id",
+     "project_id",
+     "draft_id",
+     "draft_revision",
+     "status",
+     "settings_locked",
+     "turn_limit",
+     "collect_duration_sec",
+     "voting_duration_sec",
+     "roll_duration_sec",
+     "turns_played"
+    ],
+    "title": "ScenarioSummary",
+    "type": "object"
+   },
+   "ScenarioSummaryOut": {
+    "properties": {
+     "collect_duration_sec": {
+      "title": "Collect Duration Sec",
+      "type": "integer"
+     },
+     "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+     },
+     "draft_revision": {
+      "title": "Draft Revision",
+      "type": "integer"
+     },
+     "project_id": {
+      "title": "Project Id",
+      "type": "string"
+     },
+     "roll_duration_sec": {
+      "title": "Roll Duration Sec",
+      "type": "integer"
+     },
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     },
+     "settings_locked": {
+      "title": "Settings Locked",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "turn_limit": {
+      "title": "Turn Limit",
+      "type": "integer"
+     },
+     "turns_played": {
+      "title": "Turns Played",
+      "type": "integer"
+     },
+     "voting_duration_sec": {
+      "title": "Voting Duration Sec",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "session_id",
+     "project_id",
+     "draft_id",
+     "draft_revision",
+     "status",
+     "settings_locked",
+     "turn_limit",
+     "collect_duration_sec",
+     "voting_duration_sec",
+     "roll_duration_sec",
+     "turns_played"
+    ],
+    "title": "ScenarioSummaryOut",
     "type": "object"
    },
    "Scene": {
@@ -11713,7 +12936,6 @@
       "map.step.result": "#/components/schemas/Event_map_step_result",
       "map.traverse.result": "#/components/schemas/Event_map_traverse_result",
       "master.status": "#/components/schemas/Event_master_status",
-      "master.tool.result": "#/components/schemas/Event_master_tool_result",
       "message.chunk": "#/components/schemas/Event_message_chunk",
       "message.new": "#/components/schemas/Event_message_new",
       "message.notice": "#/components/schemas/Event_message_notice",
@@ -11722,22 +12944,16 @@
       "message.withdrawn": "#/components/schemas/Event_message_withdrawn",
       "pong": "#/components/schemas/Event_pong",
       "presence.changed": "#/components/schemas/Event_presence_changed",
-      "reaction.closed": "#/components/schemas/Event_reaction_closed",
-      "reaction.prompt": "#/components/schemas/Event_reaction_prompt",
+      "scenario.state": "#/components/schemas/Event_scenario_state",
       "scene.updated": "#/components/schemas/Event_scene_updated",
       "seat.changed": "#/components/schemas/Event_seat_changed",
       "session.ended": "#/components/schemas/Event_session_ended",
       "session.paused": "#/components/schemas/Event_session_paused",
       "session.started": "#/components/schemas/Event_session_started",
       "session.summary": "#/components/schemas/Event_session_summary",
-      "stand_in.changed": "#/components/schemas/Event_stand_in_changed",
       "stat.explained": "#/components/schemas/Event_stat_explained",
       "state.actions": "#/components/schemas/Event_state_actions",
-      "state.snapshot": "#/components/schemas/Event_state_snapshot",
-      "turn.changed": "#/components/schemas/Event_turn_changed",
-      "vote.ended": "#/components/schemas/Event_vote_ended",
-      "vote.started": "#/components/schemas/Event_vote_started",
-      "vote.updated": "#/components/schemas/Event_vote_updated"
+      "state.snapshot": "#/components/schemas/Event_state_snapshot"
      },
      "propertyName": "type"
     },
@@ -11803,9 +13019,6 @@
       "$ref": "#/components/schemas/Event_master_status"
      },
      {
-      "$ref": "#/components/schemas/Event_master_tool_result"
-     },
-     {
       "$ref": "#/components/schemas/Event_message_chunk"
      },
      {
@@ -11830,10 +13043,7 @@
       "$ref": "#/components/schemas/Event_presence_changed"
      },
      {
-      "$ref": "#/components/schemas/Event_reaction_closed"
-     },
-     {
-      "$ref": "#/components/schemas/Event_reaction_prompt"
+      "$ref": "#/components/schemas/Event_scenario_state"
      },
      {
       "$ref": "#/components/schemas/Event_scene_updated"
@@ -11854,9 +13064,6 @@
       "$ref": "#/components/schemas/Event_session_summary"
      },
      {
-      "$ref": "#/components/schemas/Event_stand_in_changed"
-     },
-     {
       "$ref": "#/components/schemas/Event_stat_explained"
      },
      {
@@ -11864,18 +13071,6 @@
      },
      {
       "$ref": "#/components/schemas/Event_state_snapshot"
-     },
-     {
-      "$ref": "#/components/schemas/Event_turn_changed"
-     },
-     {
-      "$ref": "#/components/schemas/Event_vote_ended"
-     },
-     {
-      "$ref": "#/components/schemas/Event_vote_started"
-     },
-     {
-      "$ref": "#/components/schemas/Event_vote_updated"
      }
     ]
    },
@@ -12399,31 +13594,6 @@
     "title": "StandIn",
     "type": "object"
    },
-   "StandInChanged": {
-    "additionalProperties": false,
-    "properties": {
-     "seat_id": {
-      "title": "Seat Id",
-      "type": "string"
-     },
-     "stand_in": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/StandIn"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
-    "required": [
-     "seat_id",
-     "stand_in"
-    ],
-    "title": "StandInChanged",
-    "type": "object"
-   },
    "StartingArmor": {
     "additionalProperties": false,
     "properties": {
@@ -12737,6 +13907,17 @@
      "replay": {
       "title": "Replay",
       "type": "boolean"
+     },
+     "scenario": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScenarioStatePayload"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
      },
      "scene": {
       "$ref": "#/components/schemas/Scene"
@@ -13128,26 +14309,6 @@
      "submitted"
     ],
     "title": "Turn",
-    "type": "object"
-   },
-   "TurnChanged": {
-    "additionalProperties": false,
-    "properties": {
-     "turn": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/Turn"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
-    "required": [
-     "turn"
-    ],
-    "title": "TurnChanged",
     "type": "object"
    },
    "TurnEconomy": {
@@ -13908,105 +15069,6 @@
      "deadline"
     ],
     "title": "Vote",
-    "type": "object"
-   },
-   "VoteEnded": {
-    "additionalProperties": false,
-    "properties": {
-     "deadline": {
-      "title": "Deadline",
-      "type": "number"
-     },
-     "hero": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Hero"
-     },
-     "label": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Label"
-     },
-     "options": {
-      "items": {
-       "$ref": "#/components/schemas/Option"
-      },
-      "title": "Options",
-      "type": "array"
-     },
-     "outcome": {
-      "title": "Outcome",
-      "type": "string"
-     },
-     "seat_id": {
-      "title": "Seat Id",
-      "type": "string"
-     },
-     "subject": {
-      "enum": [
-       "player",
-       "master"
-      ],
-      "title": "Subject",
-      "type": "string"
-     },
-     "tally": {
-      "additionalProperties": {
-       "type": "integer"
-      },
-      "title": "Tally",
-      "type": "object"
-     },
-     "vote_id": {
-      "title": "Vote Id",
-      "type": "string"
-     },
-     "voted": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Voted",
-      "type": "array"
-     },
-     "voters": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Voters",
-      "type": "array"
-     },
-     "who": {
-      "title": "Who",
-      "type": "string"
-     }
-    },
-    "required": [
-     "vote_id",
-     "seat_id",
-     "subject",
-     "who",
-     "hero",
-     "options",
-     "voters",
-     "voted",
-     "tally",
-     "deadline",
-     "outcome",
-     "label"
-    ],
-    "title": "VoteEnded",
     "type": "object"
    },
    "WorldOverview": {
@@ -15636,7 +16698,7 @@
   },
   "/api/adventures/catalog": {
    "get": {
-    "description": "The latest published version of every author's world, newest first. Public summary only.",
+    "description": "Latest published Studio worlds and imported JSON adventure projects, newest first.",
     "operationId": "catalog_api_adventures_catalog_get",
     "responses": {
      "200": {
@@ -15715,6 +16777,64 @@
      }
     ],
     "summary": "Catalog Cover",
+    "tags": [
+     "adventures"
+    ]
+   }
+  },
+  "/api/adventures/catalog/{project_id}/games": {
+   "post": {
+    "description": "Launch an imported JSON adventure directly from the Worlds catalog.",
+    "operationId": "launch_catalog_imported_api_adventures_catalog__project_id__games_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScenarioGameCreateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScenarioGameReceipt"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Launch Catalog Imported",
     "tags": [
      "adventures"
     ]
@@ -15985,6 +17105,198 @@
     ]
    }
   },
+  "/api/author/adventure-drafts": {
+   "get": {
+    "operationId": "list_drafts_api_author_adventure_drafts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DraftSummary"
+         },
+         "title": "Response List Drafts Api Author Adventure Drafts Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "List Drafts",
+    "tags": [
+     "author"
+    ]
+   }
+  },
+  "/api/author/adventure-drafts/{draft_id}": {
+   "get": {
+    "operationId": "get_draft_api_author_adventure_drafts__draft_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Draft",
+    "tags": [
+     "author"
+    ]
+   },
+   "put": {
+    "operationId": "put_draft_api_author_adventure_drafts__draft_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Put Draft",
+    "tags": [
+     "author"
+    ]
+   }
+  },
+  "/api/author/adventure-drafts/{draft_id}/project": {
+   "post": {
+    "operationId": "promote_draft_api_author_adventure_drafts__draft_id__project_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PromoteAdventureDraft"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PromotedAdventureProject"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Promote Draft",
+    "tags": [
+     "author"
+    ]
+   }
+  },
   "/api/author/projects": {
    "get": {
     "operationId": "list_projects_api_author_projects_get",
@@ -16171,6 +17483,53 @@
      }
     ],
     "summary": "Rename",
+    "tags": [
+     "author"
+    ]
+   }
+  },
+  "/api/author/projects/{project_id}/adventure-document": {
+   "get": {
+    "operationId": "project_adventure_document_api_author_projects__project_id__adventure_document_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Project Adventure Document",
     "tags": [
      "author"
     ]
@@ -17193,6 +18552,63 @@
      }
     ],
     "summary": "Publish",
+    "tags": [
+     "author"
+    ]
+   }
+  },
+  "/api/author/projects/{project_id}/scenario-games": {
+   "post": {
+    "operationId": "create_project_scenario_game_api_author_projects__project_id__scenario_games_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScenarioGameCreateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScenarioGameReceipt"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Create Project Scenario Game",
     "tags": [
      "author"
     ]
@@ -19877,7 +21293,6 @@
   },
   "/api/campaigns/{campaign_id}/investments/{mid}": {
    "post": {
-    "description": "The hero's player answers the open offer to invest energy in a failed check; the first answer wins.",
     "operationId": "answer_investment_api_campaigns__campaign_id__investments__mid__post",
     "parameters": [
      {
@@ -21034,7 +22449,6 @@
   },
   "/api/campaigns/{campaign_id}/master-panel": {
    "get": {
-    "description": "Формы инструментов для живого мастера: схемы, допустимые значения и подписи к id. Только место мастера.",
     "operationId": "get_master_panel_api_campaigns__campaign_id__master_panel_get",
     "parameters": [
      {
@@ -21315,6 +22729,22 @@
        "title": "Message Id",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "slide",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Slide"
+      }
      }
     ],
     "responses": {
@@ -21349,54 +22779,6 @@
     "summary": "Voice Message",
     "tags": [
      "voice"
-    ]
-   }
-  },
-  "/api/campaigns/{campaign_id}/narrative/status": {
-   "get": {
-    "description": "Безопасный статус подготовки сюжета (только status/error, без спойлеров и закрытых причин).",
-    "operationId": "get_narrative_status_api_campaigns__campaign_id__narrative_status_get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "campaign_id",
-      "required": true,
-      "schema": {
-       "title": "Campaign Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/NarrativePreparationStatusOut"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Get Narrative Status",
-    "tags": [
-     "plan"
     ]
    }
   },
@@ -21914,179 +23296,6 @@
     ]
    }
   },
-  "/api/campaigns/{campaign_id}/plan": {
-   "get": {
-    "operationId": "get_plan_api_campaigns__campaign_id__plan_get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "campaign_id",
-      "required": true,
-      "schema": {
-       "title": "Campaign Id",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Get Plan Api Campaigns  Campaign Id  Plan Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Get Plan",
-    "tags": [
-     "plan"
-    ]
-   },
-   "post": {
-    "description": "Построить каркас или новый вариант: до первой сессии или пока каркаса нет. Потом он меняется по ходу игры.",
-    "operationId": "request_plan_api_campaigns__campaign_id__plan_post",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "campaign_id",
-      "required": true,
-      "schema": {
-       "title": "Campaign Id",
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/PlanRequestIn"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "202": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Request Plan Api Campaigns  Campaign Id  Plan Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Request Plan",
-    "tags": [
-     "plan"
-    ]
-   }
-  },
-  "/api/campaigns/{campaign_id}/plan/options": {
-   "get": {
-    "description": "Шаблоны сюжета (с тем, что подходит под анкету) и примерная стоимость генерации.",
-    "operationId": "plan_options_api_campaigns__campaign_id__plan_options_get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "campaign_id",
-      "required": true,
-      "schema": {
-       "title": "Campaign Id",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "structure_id",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Structure Id"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Plan Options Api Campaigns  Campaign Id  Plan Options Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "security": [
-     {
-      "HTTPBearer": []
-     }
-    ],
-    "summary": "Plan Options",
-    "tags": [
-     "plan"
-    ]
-   }
-  },
   "/api/campaigns/{campaign_id}/save-master-preset": {
    "post": {
     "description": "Сохраняет текущую конфигурацию мастера (модель, тон, анкета характера) как пресет.",
@@ -22140,6 +23349,161 @@
      }
     ],
     "summary": "Save Campaign Master Preset",
+    "tags": [
+     "campaigns"
+    ]
+   }
+  },
+  "/api/campaigns/{campaign_id}/scenario": {
+   "get": {
+    "operationId": "get_campaign_scenario_api_campaigns__campaign_id__scenario_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "campaign_id",
+      "required": true,
+      "schema": {
+       "title": "Campaign Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScenarioPublicView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Campaign Scenario",
+    "tags": [
+     "campaigns"
+    ]
+   }
+  },
+  "/api/campaigns/{campaign_id}/scenario-log": {
+   "get": {
+    "operationId": "get_campaign_scenario_log_api_campaigns__campaign_id__scenario_log_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "campaign_id",
+      "required": true,
+      "schema": {
+       "title": "Campaign Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ScenarioLogEntry"
+         },
+         "title": "Response Get Campaign Scenario Log Api Campaigns  Campaign Id  Scenario Log Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Campaign Scenario Log",
+    "tags": [
+     "campaigns"
+    ]
+   }
+  },
+  "/api/campaigns/{campaign_id}/scenario-settings": {
+   "patch": {
+    "operationId": "patch_campaign_scenario_settings_api_campaigns__campaign_id__scenario_settings_patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "campaign_id",
+      "required": true,
+      "schema": {
+       "title": "Campaign Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScenarioSettingsPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScenarioSummary"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Patch Campaign Scenario Settings",
     "tags": [
      "campaigns"
     ]
@@ -22242,7 +23606,6 @@
   },
   "/api/campaigns/{campaign_id}/seats/{seat_id}/agent": {
    "post": {
-    "description": "ИИ-игрок на пустое место (этап 9). Героя ему владелец собирает сам: конструктор с ``as_seat``.",
     "operationId": "seat_agent_api_campaigns__campaign_id__seats__seat_id__agent_post",
     "parameters": [
      {
@@ -22911,7 +24274,7 @@
   },
   "/api/campaigns/{campaign_id}/turns/{turn_id}/narration": {
    "post": {
-    "description": "Повтор описания хода, действия которого сохранены, а описание не удалось: тот же id сообщения.",
+    "description": "Сообщить старому клиенту, что прежнее повествование больше не запускается.",
     "operationId": "retry_narration_api_campaigns__campaign_id__turns__turn_id__narration_post",
     "parameters": [
      {
@@ -23011,6 +24374,58 @@
      }
     ],
     "summary": "Upload Voice",
+    "tags": [
+     "voice"
+    ]
+   }
+  },
+  "/api/campaigns/{campaign_id}/voice/transcribe": {
+   "post": {
+    "description": "Расшифровка диктовки для черновика заявки без сохранения записи.",
+    "operationId": "transcribe_voice_api_campaigns__campaign_id__voice_transcribe_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "campaign_id",
+      "required": true,
+      "schema": {
+       "title": "Campaign Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Transcribe Voice Api Campaigns  Campaign Id  Voice Transcribe Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Transcribe Voice",
     "tags": [
      "voice"
     ]

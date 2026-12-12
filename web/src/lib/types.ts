@@ -1,5 +1,5 @@
-import type { ServerEvent } from "./api.gen";
-export type { AudioSfxReady, NarrativePreparationStatusOut, NarrativeSettingsIn } from "./api.gen";
+import type { ScenarioRollResult, ServerEvent } from "./api.gen";
+export type { AudioSfxReady, NarrativeSettingsIn, ScenarioStatePayload } from "./api.gen";
 
 export interface MenuMusicPreferences {
   enabled: boolean;
@@ -90,6 +90,12 @@ export interface VoiceData {
   duration: number | null;
 }
 
+export type JournalBlock = (
+  | { role: "narration"; text: string }
+  | { role: "npc" | "hero"; text: string; speaker: string }
+  | { role: "master"; text: string; action?: "name" | "propose" | "roll" }
+) & { speaker_id?: string; portrait_url?: string };
+
 export interface ChatMessage {
   id: string;
   seq: number;
@@ -106,6 +112,11 @@ export interface ChatMessage {
         voice?: VoiceData;
         voices?: VoiceData[];
         voice_parts?: number;
+        journal?: JournalBlock[];
+        slides?: JournalBlock[];
+        journal_audio?: Record<string, { voice?: VoiceData; failed?: boolean }>;
+        round_number?: number;
+        roll?: ScenarioRollResult | null;
         whisper_reply?: string;
         action_failure?: { category: string; code: string; message: string; retryable?: boolean };
         location_ref?: { id: string; name: string } | null;

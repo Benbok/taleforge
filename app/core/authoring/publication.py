@@ -54,6 +54,8 @@ def _summary(bundle) -> dict:
 async def publish_project(
     session: AsyncSession, project: AuthorProject, expected_revision: int, request_key: str
 ) -> AdventureVersion:
+    if project.imported_draft_id is not None:
+        raise Conflict("Публикация проектов из JSON пока недоступна")
     request_digest = _digest({"expected_revision": expected_revision})
     same = await session.scalar(
         select(AdventureVersion).where(

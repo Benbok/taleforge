@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.agents import memory, voicing
+from app.agents import voicing
 from app.agents.architect import now_iso
 from app.agents.llm import LLMError, model_for
 from app.api.deps import SessionDep, SettingsDep, UserDep
@@ -28,16 +28,30 @@ from app.api.schemas import (
     MasterPresetOut,
     MasterPresetSaveFromCampaignIn,
     PersonaChoiceIn,
+    ScenarioSummaryOut,
     SeatOut,
     SecretsIn,
 )
-from app.content.catalog import CatalogError, load_catalog, resolve_chain
+from app.content.catalog import load_catalog
 from app.content.importer import latest_version
 from app.core import adventure, audio, chat, master_log, plot, plot_anchors
 from app.core import campaigns as svc
 from app.core.authoring.access import author_secrets_visible
 from app.core.campaign_covers import cover_urls, latest_cover_ids
 from app.core.campaigns import AccessDenied, Conflict, NotFound, Viewer
+from app.core.scenario_game.session import (
+    ScenarioLogEntry,
+    ScenarioPublicView,
+    ScenarioSettingsPatch,
+    ScenarioSummary,
+    apply_settings_patch,
+    get_scenario_session,
+    load_scenario_document,
+    public_scenario_view,
+    scenario_log,
+    start_scenario_session,
+    summary_of,
+)
 from app.core.world import get_scene, party_groups
 from app.db.models import (
     AdventureModule,
@@ -46,15 +60,15 @@ from app.db.models import (
     CampaignPlan,
     CampaignSecret,
     Character,
-    ContentPack,
     Invite,
     MasterPreset,
     ModelProfile,
     User,
+    now,
 )
 from app.db.narrative import sync_plan_metadata
 from app.gateway.events import envelope, publish_message
-from app.rules.universal.engine import UniversalEngine
+from app.gateway.scenario_events import publish_scenario_state
 
 router = APIRouter(prefix="/api", tags=["campaigns"])
 
@@ -67,6 +81,7 @@ async def campaign_out(session, campaign: Campaign, user: User) -> CampaignOut:
         providers = {a.id: a.provider for a in rows}
     mine = svc.seat_for(campaign, user.id)
     cover = (await latest_cover_ids(session, [campaign.id])).get(campaign.id)
+    scenario_row = await get_scenario_session(session, campaign.id)
     return CampaignOut(
         id=campaign.id,
         name=campaign.name,
@@ -82,7 +97,10 @@ async def campaign_out(session, campaign: Campaign, user: User) -> CampaignOut:
         difficulty=campaign.difficulty,
         party_size_recommended=campaign.party_size_recommended,
         public_intro=campaign.public_intro,
-        settings={key: value for key, value in (campaign.settings or {}).items() if key != "llm_optimization"},
+        settings={
+            **{key: value for key, value in (campaign.settings or {}).items() if key != "llm_optimization"},
+            **voicing.master_settings(campaign.settings),
+        },
         brief=campaign.brief if campaign.owner_id == user.id or (mine and mine.role == "master") else None,
         seats=[
             SeatOut(
@@ -98,6 +116,7 @@ async def campaign_out(session, campaign: Campaign, user: User) -> CampaignOut:
         ],
         created_at=campaign.created_at,
         **cover_urls(campaign.id, cover),
+        scenario=ScenarioSummaryOut(**summary_of(scenario_row).model_dump()) if scenario_row is not None else None,
     )
 
 
@@ -136,84 +155,7 @@ async def recommend_party(
 
 @router.post("/campaigns", status_code=201)
 async def create_campaign(body: CampaignCreateIn, user: UserDep, session: SessionDep, request: Request) -> CampaignOut:
-    pack = None
-    module = None
-    if body.module_id:
-        if body.pack_id:
-            raise Conflict("готовое приключение идёт на своём пакете: пакет мира не выбирают")
-        module = await session.get(AdventureModule, body.module_id)
-        if module is None or not module.pack_id:
-            raise NotFound("готовое приключение не найдено или не опубликовано")
-        pack = await session.get(ContentPack, (module.pack_id, module.pack_version))
-        if pack is None:
-            raise NotFound("пакет приключения не импортирован")
-    elif body.pack_id:
-        pack = (
-            await session.get(ContentPack, (body.pack_id, body.pack_version))
-            if body.pack_version
-            else await latest_version(session, body.pack_id)
-        )
-        if pack is None:
-            raise NotFound("пакет не импортирован")
-        if pack.manifest.get("ruleset") not in {"universal", "dnd5e"}:
-            raise Conflict("пакет для другой системы правил")
-
-    if "narrative" in body.model_fields_set and body.narrative:
-        effective_mode = body.narrative.mode
-    elif "narrative_mode" in body.model_fields_set and body.narrative_mode:
-        effective_mode = body.narrative_mode
-    elif body.module_id:
-        effective_mode = "strict"
-    else:
-        effective_mode = "adaptive"
-
-    campaign = await svc.create_campaign(
-        session,
-        user,
-        name=body.name,
-        ruleset_version=UniversalEngine.version,
-        pack=pack,
-        difficulty=body.difficulty,
-        players=body.players,
-        master=body.master.model_dump(),
-        public_intro=body.public_intro,
-        settings={
-            "turn_timeout_sec": body.turn_timeout_sec,
-            "spend_limit_usd": body.spend_limit_usd,
-            "collect_window_sec": body.collect_window_sec,
-            "excluded_themes": body.excluded_themes,
-            "creation_rules": body.creation_rules.model_dump(),
-            "allow_proposals": body.test_mode,
-            "narrative_mode": effective_mode,
-            "narrative": {
-                "mode": effective_mode,
-                "policy_version": (body.narrative.policy_version if body.narrative else None) or "2026-10-12",
-            },
-            "leveling": body.leveling,
-            "tts_provider": body.tts_provider,
-            "tts_enabled": body.tts_enabled,
-            "tts_voice": body.tts_voice,
-            **body.model_dump(include=set(voicing.KEYS), exclude_none=True),
-            **dict.fromkeys(request.app.state.settings.new_campaign_flags, True),
-        },
-        owner_plays=body.owner_plays,
-        brief=body.brief.model_dump(exclude_defaults=True),
-    )
-    try:
-        campaign.content_chain = await resolve_chain(session, pack)
-    except CatalogError as e:
-        if pack is not None:
-            raise Conflict(str(e)) from None
-        # без пакета мира цепочка — базовый пакет правил; если он ещё не импортирован, её найдут при первой игре
-    if module is not None:
-        await _start_module(session, campaign, module, body.module_hook, request.app.state.settings.media_dir)
-    await session.commit()
-    if module is not None:
-        from app.agents import prelude
-
-        master = request.app.state.master
-        master._spawn(prelude.prepare_campaign_intro(master, campaign.id))  # вступление с голосом заранее
-    return await campaign_out(session, campaign, user)
+    raise Conflict("создание прежних партий отключено: используйте сценарный вход из JSON-проекта")
 
 
 async def _start_module(session, campaign: Campaign, module: AdventureModule, hook_id: str | None, media_dir) -> None:
@@ -265,6 +207,43 @@ async def get_campaign(campaign_id: str, user: UserDep, session: SessionDep) -> 
     return await campaign_out(session, v.campaign, user)
 
 
+@router.get("/campaigns/{campaign_id}/scenario", response_model=ScenarioPublicView)
+async def get_campaign_scenario(campaign_id: str, user: UserDep, session: SessionDep) -> ScenarioPublicView:
+    v = await _viewer(session, user, campaign_id)
+    scenario = await get_scenario_session(session, v.campaign.id)
+    if scenario is None:
+        raise NotFound("сценарная сессия не найдена")
+    document = await load_scenario_document(session, scenario)
+    return public_scenario_view(scenario, document)
+
+
+@router.patch("/campaigns/{campaign_id}/scenario-settings", response_model=ScenarioSummary)
+async def patch_campaign_scenario_settings(
+    campaign_id: str, body: ScenarioSettingsPatch, user: UserDep, session: SessionDep, request: Request
+) -> ScenarioSummary:
+    v = await _viewer(session, user, campaign_id)
+    if not v.is_owner:
+        raise AccessDenied("менять кампанию может только владелец")
+    scenario = await get_scenario_session(session, v.campaign.id, for_update=True)
+    if scenario is None:
+        raise NotFound("сценарная сессия не найдена")
+    timer_changed = await apply_settings_patch(session, scenario, v.campaign, body)
+    await session.commit()
+    if timer_changed and scenario.status == "active":
+        app = request.app.state
+        await publish_scenario_state(app.sessionmaker, app.bus, app.hub, campaign_id)
+    return summary_of(scenario)
+
+
+@router.get("/campaigns/{campaign_id}/scenario-log", response_model=list[ScenarioLogEntry])
+async def get_campaign_scenario_log(campaign_id: str, user: UserDep, session: SessionDep) -> list[ScenarioLogEntry]:
+    viewer = await _viewer(session, user, campaign_id)
+    scenario = await get_scenario_session(session, viewer.campaign.id)
+    if scenario is None:
+        raise NotFound("сценарная сессия не найдена")
+    return await scenario_log(session, scenario)
+
+
 @router.patch("/campaigns/{campaign_id}")
 async def patch_campaign(
     campaign_id: str, body: CampaignPatchIn, user: UserDep, session: SessionDep, request: Request
@@ -273,6 +252,22 @@ async def patch_campaign(
     if not v.is_owner:
         raise AccessDenied("менять кампанию может только владелец")
     c = v.campaign
+    scenario = await get_scenario_session(session, c.id, for_update=True)
+    timer_changed = False
+    has_scenario_settings = any(
+        getattr(body, k) is not None
+        for k in ("turn_limit", "collect_duration_sec", "voting_duration_sec", "roll_duration_sec")
+    )
+    if has_scenario_settings:
+        if scenario is None:
+            raise Conflict("параметры ходов доступны только для сценарной игры")
+        scenario_patch = ScenarioSettingsPatch(
+            turn_limit=body.turn_limit,
+            collect_duration_sec=body.collect_duration_sec,
+            voting_duration_sec=body.voting_duration_sec,
+            roll_duration_sec=body.roll_duration_sec,
+        )
+        timer_changed = await apply_settings_patch(session, scenario, c, scenario_patch)
     if body.name is not None:
         c.name = body.name
     if body.public_intro is not None:
@@ -281,6 +276,10 @@ async def patch_campaign(
         c.difficulty = body.difficulty
     settings = dict(c.settings)
     settings.pop("llm_optimization", None)
+    if body.model_fields_set.intersection(voicing.MASTER_KEYS) and not body.model_fields_set.intersection(voicing.KEYS):
+        settings.update(voicing.master_settings(settings))
+        for key in voicing.KEYS:
+            settings.pop(key, None)
     for key in (
         "turn_timeout_sec",
         "spend_limit_usd",
@@ -289,9 +288,7 @@ async def patch_campaign(
         "audio_enabled",
         "sfx_enabled",
         "narrative_mode",
-        "tts_provider",
-        "tts_enabled",
-        "tts_voice",
+        *voicing.MASTER_KEYS,
         *voicing.KEYS,
         "leveling",
         "random_events",
@@ -344,6 +341,9 @@ async def patch_campaign(
     if body.brief is not None:
         c.brief = body.brief.model_dump(exclude_defaults=True)
     await session.commit()
+    if timer_changed and scenario.status == "active":
+        app = request.app.state
+        await publish_scenario_state(app.sessionmaker, app.bus, app.hub, campaign_id)
     if sound:  # звук включили или выключили посреди игры: у игроков он заиграет или смолкнет сразу
         sc = await get_scene(session, c.id)
         chars = (await session.scalars(select(Character).where(Character.campaign_id == c.id))).all()
@@ -685,18 +685,7 @@ async def put_secrets(campaign_id: str, body: SecretsIn, user: UserDep, session:
 
 @router.get("/campaigns/{campaign_id}/master-panel")
 async def get_master_panel(campaign_id: str, user: UserDep, session: SessionDep) -> dict:
-    """Формы инструментов для живого мастера: схемы, допустимые значения и подписи к id. Только место мастера."""
-    from app.content.catalog import campaign_catalog
-    from app.core.master_panel import panel
-    from app.core.world import load_world
-
-    v = await _viewer(session, user, campaign_id)
-    if not v.is_master:
-        raise NotFound("нет доступа")
-    world = await load_world(session, v.campaign, await campaign_catalog(session, v.campaign))
-    if not await author_secrets_visible(session, v.campaign, user):
-        world.plot = {}
-    return panel(world)
+    raise Conflict("панель прямых действий мастера отключена в новом цикле")
 
 
 # --- Журнал мастера ---
@@ -773,12 +762,7 @@ class SeatAgentIn(BaseModel):
 async def seat_agent(
     campaign_id: str, seat_id: str, body: SeatAgentIn, user: UserDep, session: SessionDep, request: Request
 ) -> CampaignOut:
-    """ИИ-игрок на пустое место (этап 9). Героя ему владелец собирает сам: конструктор с ``as_seat``."""
-    v = await _viewer(session, user, campaign_id)
-    await svc.seat_agent(session, v, seat_id, body.model_profile_id)
-    await session.commit()
-    await request.app.state.bus.publish(campaign_id, envelope("seat.changed", campaign_id, {"seat_id": seat_id}), None)
-    return await campaign_out(session, v.campaign, user)
+    raise Conflict("игровые агенты отключены в новом цикле")
 
 
 @router.post("/campaigns/{campaign_id}/seats/take")
@@ -871,36 +855,42 @@ async def accept(token: str, user: UserDep, session: SessionDep, request: Reques
 async def control_session(
     campaign_id: str, action: str, user: UserDep, session: SessionDep, request: Request
 ) -> CampaignOut:
-    lock = request.app.state.master.turn_lock(campaign_id)
+    master = request.app.state.master
+    lock = master.turn_lock(campaign_id)
     async with lock:
+        opening = None
+        if action == "start":
+            from app.agents.master.scenario import prepare_scenario_opening
+
+            opening = await prepare_scenario_opening(request.app.state.sessionmaker, campaign_id, user, master.llm)
         await session.get(Campaign, campaign_id, with_for_update=True)
         v = await _viewer(session, user, campaign_id)
-        recap = None
+        scenario = await get_scenario_session(session, campaign_id, for_update=True)
+        if scenario is None:
+            raise Conflict("старый игровой цикл отключён: история доступна только для чтения")
+        scenario_msgs: list = []
         if action == "start":
             game, msg = await chat.start_session(session, v)
             event = "session.started"
-            last = await memory.latest(session, campaign_id)
-            if last is not None and last.content.get("recap"):
-                # мастер открывает сессию коротким «Ранее в кампании…» по сводке (раздел 5)
-                recap = await chat.system_message(
-                    session, v.campaign, "Ранее в кампании: " + last.content["recap"], game
-                )
+            scenario_msgs = await start_scenario_session(session, v.campaign, opening_blocks=opening)
         elif action in ("pause", "end"):
             game, msg = await chat.stop_session(session, v, "paused" if action == "pause" else "ended")
             event = "session.paused" if action == "pause" else "session.ended"
+            if action == "pause":
+                scenario.status = "paused"
+            else:
+                scenario.status = "finished"
+                if scenario.finished_at is None:
+                    scenario.finished_at = now()
         else:
             raise NotFound("действие: start, pause или end")
-        game_id = game.id if game else None
         await session.commit()
     bus = request.app.state.bus
     await publish_message(bus, msg)
-    if recap is not None:
-        await publish_message(bus, recap)
+    for extra_msg in scenario_msgs:
+        await publish_message(bus, extra_msg)
     await bus.publish(campaign_id, envelope(event, campaign_id, {"status": v.campaign.status}), None)
+    await publish_scenario_state(request.app.state.sessionmaker, bus, request.app.state.hub, campaign_id)
     if action in ("pause", "end"):
-        await request.app.state.presence.session_stopped(campaign_id)  # замещения и голосования заканчиваются
-        # сводка сессии, затем у ИИ-мастера с каркасом зацепка на следующий раз или, при завершении, эпилог
-        request.app.state.master.schedule_session_close(campaign_id, game_id, ended=action == "end")
-    else:
-        request.app.state.master.schedule_session_open(campaign_id, game_id)  # вступление и цель на вечер
+        await request.app.state.presence.session_stopped(campaign_id)
     return await campaign_out(session, v.campaign, user)

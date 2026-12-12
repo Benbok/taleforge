@@ -186,10 +186,15 @@ async def help_fill(svc, cid: str, sheet: dict, *, character_id: str | None) -> 
 # --- «Проверить» ---
 
 
+HERO_PLAY_SYSTEM = (
+    "Ты — игрок за столом текстовой ролевой игры и отыгрываешь одного героя. "
+    "Пиши по-русски, от лица героя, 1–3 предложения: что герой делает и, если нужно, что говорит (прямая речь "
+    "в кавычках). Результат действия не описывай: успех, урон и последствия решает мастер."
+)
+
+
 async def try_scenes(svc, cid: str, sheet: dict, *, character_id: str | None) -> list[dict[str, str]]:
     """Три пробные сцены: что скажет и сделает герой (или как опишет мастер)."""
-    from app.agents.player import SYSTEM
-
     master = character_id is None
     sheet = persona.normalize(sheet, master)
     async with svc.maker() as s:
@@ -206,7 +211,7 @@ async def try_scenes(svc, cid: str, sheet: dict, *, character_id: str | None) ->
         )
         scenes = MASTER_SCENES
     else:
-        system = SYSTEM + "\n\n" + about + ("\nХарактер:\n" + character if character else "")
+        system = HERO_PLAY_SYSTEM + "\n\n" + about + ("\nХарактер:\n" + character if character else "")
         scenes = HERO_SCENES
     out = []
     for title, text in scenes:

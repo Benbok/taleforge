@@ -14,6 +14,7 @@ import type {
   HeroPublic,
   PendingReply,
   ReactionPrompt,
+  ScenarioStatePayload,
   Scene,
   SeatState,
   SessionSummary,
@@ -82,6 +83,8 @@ interface GameState {
   /** Открытая кнопка реакции этого игрока и итог последней сессии (показывается на паузе). */
   reaction: ReactionPrompt | null;
   summary: SessionSummary | null;
+  scenario: ScenarioStatePayload | null;
+  scenarioClockOffsetMs: number;
   /** Открытые голосования: кто-то ушёл из сети во время сессии (раздел 11). */
   votes: Vote[];
   /** За какое место сейчас пишет этот игрок: null — за своего героя, иначе — за героя ушедшего по голосованию. */
@@ -138,6 +141,8 @@ const initial = {
   explained: {},
   reaction: null,
   summary: null,
+  scenario: null,
+  scenarioClockOffsetMs: 0,
   votes: [],
   playAs: null,
   standIn: {},
@@ -191,8 +196,9 @@ export const useGame = create<GameState>((set, get) => ({
     // e.payload сужается по e.type: формы событий приходят из контракта сервера (lib/api.gen.ts)
     switch (e.type) {
       case "state.snapshot": {
-        const { messages, seats, heroes, scene, audio, actions, blocked, turn, pending, reaction, summary, votes, master_stage, ...rest } =
+        const { messages, seats, heroes, scene, audio, actions, blocked, turn, pending, reaction, summary, votes, master_stage, scenario, ...rest } =
           e.payload;
+        const offset = scenario?.server_now ? Date.parse(scenario.server_now) - Date.now() : 0;
         set((s) => ({
           masterStage: master_stage ?? null,
           votes: votes ?? [],
@@ -200,6 +206,8 @@ export const useGame = create<GameState>((set, get) => ({
           standIn: {},
           reaction: reaction ?? null,
           summary: summary ?? null,
+          scenario: scenario ?? null,
+          scenarioClockOffsetMs: Number.isFinite(offset) ? offset : 0,
           snapshot: rest,
           seats,
           heroes: Object.fromEntries((heroes ?? []).map((h) => [h.id, h])),
@@ -283,41 +291,9 @@ export const useGame = create<GameState>((set, get) => ({
         set((s) => ({ seats: s.seats.map((seat) => (seat.id === x.seat_id ? { ...seat, presence: x.status } : seat)) }));
         return;
       }
-      case "vote.started":
-      case "vote.updated": {
-        const v: Vote = e.payload;
-        set((s) => ({ votes: [...s.votes.filter((x) => x.vote_id !== v.vote_id), v] }));
-        return;
-      }
-      case "vote.ended": {
-        const id = e.payload.vote_id;
-        set((s) => ({ votes: s.votes.filter((x) => x.vote_id !== id) }));
-        return;
-      }
-      case "stand_in.changed": {
-        const x = e.payload;
-        set((s) => {
-          if (!s.snapshot) return {};
-          const me = s.snapshot.me;
-          const was = me.stand_in_for ?? [];
-          const mine = !!x.stand_in && x.stand_in.user_id === me.user_id;
-          const standing = mine ? [...new Set([...was, x.seat_id])] : was.filter((id) => id !== x.seat_id);
-          return {
-            seats: s.seats.map((seat) => (seat.id === x.seat_id ? { ...seat, stand_in: x.stand_in ?? null } : seat)),
-            snapshot: { ...s.snapshot, me: { ...me, stand_in_for: standing } },
-            playAs: standing.includes(s.playAs ?? "") ? s.playAs : null,
-          };
-        });
-        return;
-      }
       case "master.status": {
         const stage = e.payload.stage;
         set({ masterStage: stage === "idle" ? null : stage });
-        return;
-      }
-      case "turn.changed": {
-        const turn: Turn | null = e.payload.turn ?? null;
-        set((s) => ({ turn, scene: s.scene ? { ...s.scene, turn } : s.scene }));
         return;
       }
       case "audio.state": {
@@ -330,20 +306,21 @@ export const useGame = create<GameState>((set, get) => ({
         set({ scene, turn: scene.turn ?? null });
         return;
       }
-      case "reaction.prompt":
-        set({ reaction: e.payload });
-        return;
       case "error":
         if (e.payload.code === "reaction_closed") set({ reaction: null });
         return;
-      case "reaction.closed": {
-        const id = e.payload.prompt_id;
-        set((s) => (s.reaction?.prompt_id === id ? { reaction: null } : {}));
-        return;
-      }
       case "session.summary":
         set({ summary: e.payload });
         return;
+      case "scenario.state": {
+        const sc = e.payload;
+        const offset = sc.server_now ? Date.parse(sc.server_now) - Date.now() : 0;
+        set({
+          scenario: sc,
+          scenarioClockOffsetMs: Number.isFinite(offset) ? offset : 0,
+        });
+        return;
+      }
       case "state.actions": {
         const { as_seat, actions, blocked, pending } = e.payload;
         if (as_seat) {

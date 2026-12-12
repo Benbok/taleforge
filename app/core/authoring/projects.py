@@ -34,10 +34,14 @@ async def author_write(session: AsyncSession, project: AuthorProject, expected_r
     await world_write(session, project.workspace_campaign_id)
 
 
-async def require_project(session: AsyncSession, user: User, project_id: str) -> AuthorProject:
+async def require_project(
+    session: AsyncSession, user: User, project_id: str, *, allow_imported: bool = False
+) -> AuthorProject:
     project = await session.get(AuthorProject, project_id)
     if not is_admin(user) or project is None or project.owner_id != user.id or project.archived_at is not None:
         raise NotFound("проект не найден")
+    if project.imported_draft_id is not None and not allow_imported:
+        raise Conflict("Для проектов из JSON это действие пока недоступно")
     return project
 
 
@@ -67,7 +71,6 @@ async def create_project(session: AsyncSession, owner: User, request: AuthorProj
         purpose="author_workspace",
         settings={
             "tts_enabled": False,
-            "tts_intro_enabled": False,
             "audio_enabled": False,
             "narrative_mode": "strict",
             "scene_generation": True,

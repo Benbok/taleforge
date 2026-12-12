@@ -89,6 +89,8 @@ function StepHeader({ title, purpose, children }: { title: string; purpose: stri
 
 export default function AuthorWorkspace({ projectId }: { projectId: string }) {
   const project = useQuery({ queryKey: authorKeys.project(projectId, "summary"), queryFn: () => authoring.getProject(projectId, "summary") });
+  if (project.isPending) return <main className="mx-auto max-w-4xl p-4 text-sm text-muted" role="status">Загружаем проект…</main>;
+  if (project.data?.project.imported_adventure) return <ImportedAdventureProject projectId={projectId} />;
   if ((project.data?.project as { ruleset_id?: string } | undefined)?.ruleset_id === "universal") return <UniversalWorldStudio projectId={projectId} />;
   return <LegacyAuthorWorkspace projectId={projectId} />;
 }
@@ -810,3 +812,4 @@ function LegacyAuthorWorkspace({ projectId }: { projectId: string }) {
     </div>
   );
 }
+import ImportedAdventureProject from "./adventure/ImportedAdventureProject";

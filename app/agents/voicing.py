@@ -1,14 +1,4 @@
-"""Каналы озвучки мастера в настройках кампании.
-
-Реплика (короткая реакция мастера на ход) и текст (весь ответ хода) включаются отдельно, у каждого свой источник
-синтеза (облачный Gemini или локальный Voice Studio) и голос: ключи ``tts_line_*`` и ``tts_text_*``. Вступление,
-знакомство героев и остальная подготовка к игре — свой канал ``tts_intro_*``: включается отдельно, источник всегда
-облако, голос свой; не выбран — голос облачного канала кампании, иначе голос Gemini по умолчанию.
-
-``tts_enabled`` в настройках не показывается: им старые кампании выключали весь голос мастера, и он по-прежнему
-глушит все каналы. Кампании до раздельных каналов хранят только ``tts_provider`` и ``tts_voice``: реплика звучит
-ими, текст выключен.
-"""
+"""Общая озвучка мастера и чтение прежних настроек по каналам."""
 
 from __future__ import annotations
 
@@ -19,19 +9,12 @@ INTRO = "intro"  # подготовка к игре: только облако
 CHANNELS = (LINE, TEXT)
 CLOUD = "gemini"
 PROVIDERS = ("gemini", "voicestudio")
-# новая кампания: все каналы выключены, озвучку владелец включает сам; включённые реплики звучат локально
-DEFAULTS = {
-    "tts_line_enabled": False,
-    "tts_line_provider": "voicestudio",
-    "tts_text_enabled": False,
-    "tts_text_provider": CLOUD,
-    "tts_intro_enabled": False,
-}
 KEYS = (
     *(f"tts_{kind}_{field}" for kind in CHANNELS for field in ("enabled", "provider", "voice")),
     "tts_intro_enabled",
     "tts_intro_voice",
 )
+MASTER_KEYS = ("tts_enabled", "tts_provider", "tts_voice")
 
 
 @dataclass(frozen=True)
@@ -67,3 +50,21 @@ def intro(settings: dict | None) -> Channel | None:
         if src.provider == CLOUD and src.voice:
             return Channel(CLOUD, src.voice)
     return Channel(CLOUD, None)
+
+
+def master_settings(settings: dict | None) -> dict:
+    """Единая настройка с переносом голоса из ранее включённых каналов."""
+    st = settings or {}
+    source = Channel(st.get("tts_provider"), st.get("tts_voice"))
+    enabled = bool(st.get("tts_enabled", True))
+    if any(key in st for key in KEYS):
+        channel_settings = {**st, "tts_enabled": True}
+        legacy = channel(channel_settings, TEXT) or channel(channel_settings, LINE) or intro(channel_settings)
+        enabled = enabled and legacy is not None
+        if legacy is not None:
+            source = legacy
+    return {
+        "tts_enabled": enabled,
+        "tts_provider": source.provider or CLOUD,
+        "tts_voice": source.voice,
+    }

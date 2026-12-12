@@ -4,12 +4,11 @@ import BackButton from "../components/BackButton";
 import Header from "../components/Header";
 import MasterTab from "../cabinet/MasterTab";
 import PlayersTab from "../cabinet/PlayersTab";
-import PlotTab from "../cabinet/PlotTab";
 import SettingsTab from "../cabinet/SettingsTab";
 import { api } from "../lib/api";
 import type { Room } from "../lib/campaign";
 
-type Tab = "plot" | "players" | "master" | "settings";
+type Tab = "players" | "master" | "settings";
 
 interface TabItem {
   id: Tab;
@@ -17,7 +16,7 @@ interface TabItem {
   icon: (active: boolean) => React.ReactNode;
 }
 
-/** Кабинет кампании: владельцу — всё, мастеру-человеку — сюжет и проверка героев. */
+/** Кабинет кампании: состав партии, приглашения, ИИ-мастер и настройки сессии. */
 export default function ManagePage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -36,27 +35,7 @@ export default function ManagePage() {
 
   const aiMaster = !!r?.seats.some((s) => s.role === "master" && s.occupant_type === "agent");
 
-  const allTabs: TabItem[] = [
-    {
-      id: "plot",
-      label: "Сюжетная арка",
-      icon: (active) => (
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke={active ? "var(--tf-accent)" : "currentColor"}
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-          <path d="M6 6h10" />
-          <path d="M6 10h10" />
-        </svg>
-      ),
-    },
+  const tabs: TabItem[] = [
     {
       id: "players",
       label: "Отряд и игроки",
@@ -127,8 +106,8 @@ export default function ManagePage() {
       : []),
   ];
 
-  const asked = params.get("tab") as Tab | null;
-  const tab: Tab = allTabs.some((t) => t.id === asked) ? asked! : "plot";
+  const asked = params.get("tab");
+  const tab = tabs.find(({ id }) => id === asked)?.id ?? "players";
 
   let body;
   if (room.isError) {
@@ -161,7 +140,7 @@ export default function ManagePage() {
           role="tablist"
           aria-label="Вкладки кабинета кампании"
         >
-          {allTabs.map((t) => {
+          {tabs.map((t) => {
             const isActive = tab === t.id;
             return (
               <button
@@ -184,7 +163,6 @@ export default function ManagePage() {
 
         {/* Tab Content */}
         <div key={tab} className="tf-tab-content flex flex-col gap-6">
-          {tab === "plot" && <PlotTab campaignId={id} />}
           {tab === "players" && <PlayersTab room={r} onRoom={setRoom} />}
           {tab === "master" && <MasterTab campaignId={id} room={r} onRoom={setRoom} />}
           {tab === "settings" && <SettingsTab key={r.id} room={r} onRoom={setRoom} />}
@@ -223,7 +201,7 @@ export default function ManagePage() {
                 {r?.name ?? "Кабинет кампании"}
               </h1>
               <p className="mt-1 text-xs sm:text-sm text-muted">
-                Управление сюжетной аркой, составом партии, приглашениями и настройками сессии.
+                Управление составом партии, приглашениями и настройками сессии.
               </p>
             </div>
 

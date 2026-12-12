@@ -11,13 +11,14 @@ import jinja2
 
 from app.config import Settings
 from app.core import adventure, audio, plot
-from app.core.chat import TURN_KINDS
 from app.tools import plot as plot_tools
 from app.tools.audio import AUDIO_TOOLS
 from app.tools.master.generation import HOST_TOOLS
 from app.tools.registry import REGISTRY, ToolContext
 
 log = logging.getLogger(__name__)
+
+TURN_KINDS = ("action", "speech")
 
 MAX_CALLS = 8  # вызовов инструментов за ход (раздел 7)
 PARSE_TIMEOUT = 30  # секунд: дольше — реплика уходит мастеру без разбора

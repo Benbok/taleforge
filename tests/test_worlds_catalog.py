@@ -13,6 +13,7 @@ KEYS = {
     "public_summary",
     "published_at",
     "cover_thumbnail_url",
+    "imported_adventure",
 }
 
 

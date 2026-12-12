@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Room } from "../lib/campaign";
@@ -19,22 +19,60 @@ function room(ruleset_id: string): Room {
 }
 
 function show(r: Room) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
-  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>
+  const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PATCH"
+    ? Response.json(r)
+    : Response.json({}, { status: 404 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
     <SettingsTab room={r} onRoom={() => {}} />
   </MemoryRouter></QueryClientProvider>);
+  return fetch;
 }
 
 const dormant = [/Сложность вызовов/, /Рост уровней/, /Случайности в пути/, /Время на ход в бою/, /Запретные темы/];
-const working = [/Название кампании/, /Публичная вводная/, /Окно сбора реплик/, /Лимит расходов/];
+const removed = [/Название кампании/, /Публичная вводная/];
 
 it("в универсальной кампании не показывает настройки, которые пока ничего не делают", () => {
   show(room("universal"));
-  for (const label of dormant) expect(screen.queryByText(label)).toBeNull();
-  for (const label of working) expect(screen.getByText(label)).toBeTruthy();
+  for (const label of [...dormant, ...removed, /Окно сбора реплик/]) expect(screen.queryByText(label)).toBeNull();
+  expect(screen.getByText(/Лимит расходов/)).toBeTruthy();
 });
 
-it("в остальных кампаниях показывает все настройки стола", () => {
+it("сохраняет доступ к настройкам старых правил", () => {
   show(room("dnd5e"));
-  for (const label of [...dormant, ...working]) expect(screen.getByText(label)).toBeTruthy();
+  for (const label of dormant) expect(screen.getByText(label)).toBeTruthy();
+  for (const label of removed) expect(screen.queryByText(label)).toBeNull();
+});
+
+function scenarioRoom(locked = false): Room {
+  return {
+    ...room("universal"), status: locked ? "active" : "lobby",
+    settings: { collect_window_sec: 8 },
+    scenario: { collect_duration_sec: 60, settings_locked: locked } as NonNullable<Room["scenario"]>,
+  };
+}
+
+it("читает и сохраняет длительность таймера сценария", async () => {
+  const fetch = show(scenarioRoom());
+  const timer = screen.getByRole("spinbutton", { name: /Окно сбора реплик/ }) as HTMLInputElement;
+  expect(timer.value).toBe("60");
+  fireEvent.change(timer, { target: { value: "45" } });
+  fireEvent.click(screen.getByRole("button", { name: /Сохранить настройки стола/i }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/campaigns/c1", expect.objectContaining({
+    method: "PATCH",
+    body: JSON.stringify({ collect_duration_sec: 45, spend_limit_usd: null, brief: {} }),
+  })));
+});
+
+it("разрешает изменить таймер в начатой партии", async () => {
+  const fetch = show(scenarioRoom(true));
+  const timer = screen.getByRole("spinbutton", { name: /Окно сбора реплик/ }) as HTMLInputElement;
+  expect(timer.value).toBe("60");
+  expect(timer.disabled).toBe(false);
+  fireEvent.change(timer, { target: { value: "75" } });
+  fireEvent.click(screen.getByRole("button", { name: /Сохранить настройки стола/i }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/campaigns/c1", expect.objectContaining({
+    method: "PATCH",
+    body: JSON.stringify({ collect_duration_sec: 75, spend_limit_usd: null, brief: {} }),
+  })));
 });

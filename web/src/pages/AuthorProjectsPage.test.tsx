@@ -3,20 +3,117 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Route, Routes } from "react-router-dom";
 import { mockApi, renderWithClient } from "../author/testkit";
 import type { User } from "../lib/types";
+import { useAdventurePreview } from "../stores/adventurePreview";
 import { useSession } from "../stores/session";
 import AdminPage from "./AdminPage";
+import AdventurePreviewPage from "./AdventurePreviewPage";
+import AuthorProjectPage from "./AuthorProjectPage";
 import AuthorProjectsPage from "./AuthorProjectsPage";
 
 beforeEach(() => useSession.setState({ user: { id: "u_author", name: "Автор", platform_role: "admin" } as User }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); useSession.setState({ user: null }); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); useSession.setState({ user: null }); useAdventurePreview.getState().clear(); });
+
+function renderStudio(initialEntry = "/author") {
+  return renderWithClient(
+    <Routes>
+      <Route path="/author" element={<AuthorProjectsPage />} />
+      <Route path="/author/adventure/preview" element={<AdventurePreviewPage />} />
+      <Route path="/author/adventure/:draftId" element={<AdventurePreviewPage />} />
+      <Route path="/author/:projectId" element={<AuthorProjectPage />} />
+    </Routes>,
+    undefined,
+    initialEntry,
+  );
+}
 
 function catalogue() {
   return mockApi(({ url }) => {
-    if (url === "/api/packs" || url === "/api/author/projects") return { body: [] };
+    if (url === "/api/packs" || url === "/api/author/projects" || url === "/api/author/adventure-drafts") return { body: [] };
     if (url === "/api/admin/modules") return { body: [{ id: "mod_old", title: "Ранее загруженная книга", status: "review", maps: 0, pages: 3, counts: {}, pack_id: null }] };
     return undefined;
   });
 }
+
+it("previews the adventure example and keeps its graph after invalid JSON", async () => {
+  const mock = catalogue();
+  renderStudio("/author");
+  fireEvent.click(screen.getByRole("tab", { name: "Импорт JSON" }));
+  fireEvent.click(screen.getByRole("button", { name: "Открыть пример" }));
+  expect(await screen.findByRole("heading", { name: "Склеп Давоса" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Расшифровать герб" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Найти семейный знак" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Договориться со сторожем" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Изменить JSON" }));
+  fireEvent.change(screen.getByLabelText("JSON приключения"), { target: { value: '{"schema_version":99}' } });
+  fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
+  expect(screen.getByRole("alert").textContent).toContain("schema_version");
+  expect(screen.getByRole("heading", { name: "Склеп Давоса" })).toBeTruthy();
+  expect(mock.calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+it("checks a selected file before the author opens its graph", async () => {
+  catalogue();
+  const { default: example } = await import("../author/adventure/adventure-v1.example.json");
+  renderStudio("/author?tab=adventure");
+  const file = new File([], "davos.json", { type: "application/json" });
+  Object.defineProperty(file, "text", { value: () => Promise.resolve(JSON.stringify(example)) });
+  fireEvent.change(screen.getByLabelText("Файл приключения"), { target: { files: [file] } });
+  expect((await screen.findByRole("status")).textContent).toContain("davos.json");
+  expect(screen.queryByRole("heading", { name: "Склеп Давоса" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
+  expect(await screen.findByRole("heading", { name: "Склеп Давоса" })).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "JSON приключения" })).toBeNull();
+});
+
+it("saves an adventure draft and opens it from a fresh studio view", async () => {
+  const url = "/api/author/adventure-drafts";
+  let saved: { id: string; title: string; revision: number; document: unknown } | undefined;
+  mockApi(({ url: path, method, body }) => {
+    if (path === url) return { body: saved ? [saved] : [] };
+    if (path.startsWith(`${url}/`) && method === "PUT") {
+      const request = body as { expected_revision: number; document: unknown };
+      expect(request.expected_revision).toBe(0);
+      saved = { id: path.slice(url.length + 1), title: "Склеп Давоса", revision: 1, document: request.document };
+      return { body: saved };
+    }
+    if (saved && path === `${url}/${saved.id}`) return { body: saved };
+    return undefined;
+  });
+  const initial = renderStudio("/author?tab=adventure");
+  fireEvent.click(screen.getByRole("button", { name: "Открыть пример" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Сохранить черновик" }));
+  expect(await screen.findByText("Черновик сохранён.")).toBeTruthy();
+  initial.unmount();
+  useAdventurePreview.getState().clear();
+  renderStudio("/author?tab=adventure");
+  fireEvent.click(await screen.findByRole("button", { name: /Склеп Давоса/ }));
+  expect(await screen.findByRole("heading", { name: "Склеп Давоса" })).toBeTruthy();
+  expect(screen.getByText("Черновик · ревизия 1")).toBeTruthy();
+});
+
+it("moves a saved adventure to Projects and opens its graph", async () => {
+  const { default: document } = await import("../author/adventure/adventure-v1.example.json");
+  const draft = { id: "saved", title: document.adventure.title, revision: 2 };
+  const project = { id: "ap_story", title: draft.title, draft_revision: 1, imported_adventure: true, listed: false };
+  const mock = mockApi(({ url, method, body }) => {
+    if (url === "/api/author/adventure-drafts") return { body: [draft] };
+    if (url === "/api/author/adventure-drafts/saved" && method === "GET") return { body: { ...draft, document } };
+    if (url === "/api/author/adventure-drafts/saved/project" && method === "POST") {
+      expect(body).toEqual({ expected_revision: 2 });
+      return { body: { project_id: project.id } };
+    }
+    if (url === "/api/author/projects/ap_story?view=summary") return { body: { project } };
+    if (url === "/api/author/projects/ap_story/adventure-document") return { body: { ...draft, document } };
+    return undefined;
+  });
+  renderStudio("/author?tab=adventure");
+  fireEvent.click(await screen.findByRole("button", { name: /Склеп Давоса/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Перевести в проект" }));
+  expect(await screen.findByText("Проект из JSON · Исходная ревизия 2")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Склеп Давоса" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Скачать JSON" })).toBeTruthy();
+  expect(mock.socket).not.toHaveBeenCalled();
+});
 
 it("opens the existing book import and library from the author workspace without starting generation", async () => {
   const mock = catalogue();

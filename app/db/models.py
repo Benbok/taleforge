@@ -15,6 +15,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -233,18 +234,39 @@ class Campaign(Base):
 
 class AuthorProject(Base):
     __tablename__ = "author_projects"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("imported_draft_id", "imported_draft_revision"),
+            ("imported_adventure_draft_revisions.draft_id", "imported_adventure_draft_revisions.revision"),
+            name="fk_author_project_imported_draft",
+        ),
+        UniqueConstraint("imported_draft_id", name="uq_author_project_imported_draft"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("ap"))
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     title: Mapped[str] = mapped_column(String(128))
     workspace_campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id"), unique=True)
     draft_revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    imported_draft_id: Mapped[str | None] = mapped_column(String(36))
+    imported_draft_revision: Mapped[int | None] = mapped_column(Integer)
     budget_usd: Mapped[float | None] = mapped_column(Float)
     dependencies: Mapped[dict[str, Any]] = mapped_column(default=dict)
     validation_report: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ImportedAdventureDraftRevision(Base):
+    __tablename__ = "imported_adventure_draft_revisions"
+
+    draft_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    document: Mapped[dict[str, Any]] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class AdventureVersion(Base):
@@ -1291,3 +1313,88 @@ class UniversalJournal(Base):
     source_text: Mapped[str] = mapped_column(Text, default="")
     detail: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ScenarioSession(Base):
+    """Private or group scenario game bound to a specific imported adventure revision."""
+
+    __tablename__ = "scenario_sessions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ("draft_id", "draft_revision"),
+            ("imported_adventure_draft_revisions.draft_id", "imported_adventure_draft_revisions.revision"),
+            name="fk_scenario_session_draft_revision",
+        ),
+        UniqueConstraint("project_id", "request_key", name="uq_scenario_session_request"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("ss"))
+    campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id", ondelete="CASCADE"), unique=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("author_projects.id"), index=True)
+    draft_id: Mapped[str] = mapped_column(String(36))
+    draft_revision: Mapped[int] = mapped_column(Integer)
+    request_key: Mapped[str] = mapped_column(String(128))
+    input_digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="lobby", server_default="lobby")
+    settings_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    turn_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    collect_duration_sec: Mapped[int] = mapped_column(Integer)
+    voting_duration_sec: Mapped[int] = mapped_column(Integer)
+    roll_duration_sec: Mapped[int] = mapped_column(Integer)
+    turns_played: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    current_round_number: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    state: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    ending_id: Mapped[str | None] = mapped_column(String(64))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ScenarioRound(Base):
+    """One turn/collection window in a ScenarioSession."""
+
+    __tablename__ = "scenario_rounds"
+    __table_args__ = (
+        UniqueConstraint("session_id", "round_number", name="uq_scenario_round_number"),
+        Index("ix_scenario_rounds_phase_deadline", "phase", "deadline_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("sr"))
+    session_id: Mapped[str] = mapped_column(ForeignKey("scenario_sessions.id", ondelete="CASCADE"), index=True)
+    round_number: Mapped[int] = mapped_column(Integer)
+    phase: Mapped[str] = mapped_column(String(24), default="collecting")
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    participants: Mapped[list[Any]] = mapped_column(JSONType, default=list)
+    cards: Mapped[list[Any]] = mapped_column(JSONType, default=list)
+    selected_card_id: Mapped[str | None] = mapped_column(String(64))
+    selected_user_id: Mapped[str | None] = mapped_column(String(32))
+    selected_seat_id: Mapped[str | None] = mapped_column(String(32))
+    selected_text: Mapped[str | None] = mapped_column(Text)
+    presentation: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    decision: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    roll_result: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    resolution: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
+    turn_consumed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ScenarioEntry(Base):
+    """One participant's draft, submitted proposal, and vote in a ScenarioRound."""
+
+    __tablename__ = "scenario_entries"
+    __table_args__ = (UniqueConstraint("round_id", "user_id", name="uq_scenario_entry_round_user"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("se"))
+    round_id: Mapped[str] = mapped_column(ForeignKey("scenario_rounds.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    seat_id: Mapped[str] = mapped_column(ForeignKey("seats.id", ondelete="CASCADE"))
+    draft_text: Mapped[str] = mapped_column(Text, default="")
+    draft_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_text: Mapped[str | None] = mapped_column(Text)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    vote_card_id: Mapped[str | None] = mapped_column(String(64))
+    voted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
