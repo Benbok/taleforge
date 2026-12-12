@@ -394,9 +394,9 @@ async def entity_card(session: AsyncSession, viewer: Viewer, entity_id: str) -> 
                 stats[word] = [DAMAGE_RU.get(x, x) for x in data[key]]
         card["stats"] = stats
     if e.kind == "object" and not memory:
-        from app.core.preparation import container_rows, container_view
+        from app.core.preparation import container_view
 
-        box = container_view(e, await container_rows(session, viewer.campaign.id))
+        box = container_view(e)
         if box is not None:
             card["container"] = box
     card.update(await canon(session, viewer, (e.id, e.template_id)))

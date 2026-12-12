@@ -29,22 +29,12 @@ def _bad(messages, tools):
     return {"tool_calls": [(layout_model.TOOL, raw)]}
 
 
-def _flags(settings, cid, **flags):
-    async def go(s):
-        c = await s.get(Campaign, cid)
-        c.settings = {**(c.settings or {}), **flags}
-        await s.commit()
-
-    run(settings, go)
-
-
 def _orch(llm):
     return Orchestrator(InMemoryCoordination(), llm=llm)
 
 
 def _on(client, admin, settings):
     cid, _heads, _hid = _setup(client, admin, settings)
-    _flags(settings, cid, location_layouts_llm=True)
     return cid
 
 
@@ -94,20 +84,23 @@ def test_limit_survives_restart_retry_and_reentry(client, admin, settings):
     assert _prepare(settings, cid, ref, _orch(llm)) == "ready" and llm.requests == []  # готово: ни одного вызова
 
 
-def test_flag_off_spend_limit_and_model_down(client, admin, settings):
+def test_legacy_spend_limit_is_ignored_and_model_down(client, admin, settings):
     cid, _heads, _hid = _setup(client, admin, settings)
-    _flags(settings, cid, location_layouts_llm=False)
     _root, ref = _plan_root(settings, cid)
     llm = ScriptedLLM([_good])
-    assert _prepare(settings, cid, ref, _orch(llm)) == "ready" and llm.requests == []
-    assert _row(settings, ref).quality == "normal"  # модель выключена: детерминированный путь — обычный
+    assert _prepare(settings, cid, ref, _orch(None)) == "ready"
+    assert _row(settings, ref).quality == "normal"
 
-    _flags(settings, cid, location_layouts_llm=True, spend_limit_usd=0.0)
+    async def set_old_limit(session):
+        campaign = await session.get(Campaign, cid)
+        campaign.settings = {**campaign.settings, "spend_limit_usd": 0.0}
+        await session.commit()
+
+    run(settings, set_old_limit)
     _root2, ref2 = _plan_root(settings, cid)
-    assert _prepare(settings, cid, ref2, _orch(llm)) == "ready" and llm.requests == []
-    assert "fallback:spend_limit" in _row(settings, ref2).result_manifest["notes"]
+    assert _prepare(settings, cid, ref2, _orch(llm)) == "ready" and len(llm.requests) == 1
+    assert _row(settings, ref2).llm_attempt_count == 1
 
-    _flags(settings, cid, spend_limit_usd=None)
     _root3, ref3 = _plan_root(settings, cid)
     down = ScriptedLLM([])
     assert _prepare(settings, cid, ref3, _orch(down)) == "ready"

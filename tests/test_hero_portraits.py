@@ -52,6 +52,64 @@ def test_generate_replay_and_private_media(client, root, tmp_path):
     assert fake.calls == 1
 
 
+def test_library_portrait_uses_the_saved_provider_on_the_next_request(client, root, tmp_path, monkeypatch):
+    from app.agents.comfyui_portraits import ComfyUIPortraitGenerator
+    from app.agents.portraits import GeminiPortraitGenerator, ImageReply
+    from app.agents.technical_portrait_translation import TechnicalPortraitTranslator
+    from app.core import image_generation
+
+    setup_generator(client, tmp_path)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-image-key")
+    calls = []
+
+    def gemini(request):
+        assert request.headers["x-goog-api-key"] == "test-image-key"
+        calls.append(json.loads(request.content)["model"])
+        return httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "steps": [
+                    {
+                        "type": "model_output",
+                        "content": [
+                            {"type": "image", "mime_type": "image/png", "data": base64.b64encode(PNG).decode()},
+                        ],
+                    }
+                ],
+            },
+        )
+
+    async def comfyui(self, description):
+        calls.append(self.model)
+        return ImageReply(PNG, "image/png", self.model)
+
+    async def translate(self, session, description, campaign_id=None):
+        calls.append("translate")
+        return description
+
+    def gemini_generator(model, **kwargs):
+        return GeminiPortraitGenerator(model, transport=httpx.MockTransport(gemini), **kwargs)
+
+    monkeypatch.setattr(image_generation, "GeminiPortraitGenerator", gemini_generator)
+    monkeypatch.setattr(ComfyUIPortraitGenerator, "generate", comfyui)
+    monkeypatch.setattr(TechnicalPortraitTranslator, "translate", translate)
+    hid = create_hero(client, root)
+    url = f"/api/me/characters/{hid}/portrait"
+    settings_url = "/api/admin/image-generation"
+
+    assert client.put(settings_url, headers=root, json={"provider": "gemini"}).status_code == 200
+    cloud = client.post(url, headers=root, json={"request_key": "cloud", "expected_revision": 1})
+    assert cloud.status_code == 200
+    assert calls == [client.app.state.settings.portrait_model]
+
+    assert client.put(settings_url, headers=root, json={"provider": "comfyui"}).status_code == 200
+    local = client.post(url, headers=root, json={"request_key": "local", "expected_revision": 1})
+    assert local.status_code == 200
+    assert calls[-2] == "translate" and calls[-1].startswith("comfyui/")
+    assert local.json()["portrait_url"] != cloud.json()["portrait_url"]
+
+
 def test_failed_regeneration_keeps_previous_image(client, root, tmp_path):
     from app.agents.portraits import PortraitError
 

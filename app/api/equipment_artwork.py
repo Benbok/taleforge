@@ -9,6 +9,7 @@ from app.core import equipment_artwork as service
 from app.core.campaigns import AccessDenied, get_viewer, is_admin
 from app.core.characters import get_character
 from app.core.equipment_artwork_scope import ArtworkScope
+from app.core.image_generation import image_backend
 
 PREFIX = "/api/campaigns/{campaign_id}/characters/{hero_id}/items/{item_id}/artwork"
 router = APIRouter(prefix=PREFIX, tags=["equipment-artwork"])
@@ -85,6 +86,7 @@ async def create_artwork(
     admin = is_admin(user)
     viewer, source, base, scope = await context(session, user, campaign_id, hero_id, item_id)
     check_regeneration(body, user)
+    generator, translator = await image_backend(session, request.app.state, "equipment_artwork")
     try:
         result = await service.generate(
             session,
@@ -94,8 +96,8 @@ async def create_artwork(
             source,
             base,
             body.request_key,
-            request.app.state.equipment_artwork_generator,
-            request.app.state.equipment_artwork_translator,
+            generator,
+            translator,
             request.app.state.equipment_artwork_media_dir,
             scope=scope,
             regenerate=body.regenerate,

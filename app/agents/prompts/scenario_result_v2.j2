@@ -16,6 +16,9 @@
 {% endif %}
 
 Применённые сервером последствия: {{ applied_effects if applied_effects else "без изменений состояния" }}
+{% for location in context.accessible_locations if location.is_current and location.npcs %}
+Собеседники в исходной сцене: {% for npc in location.npcs %}{{ npc.title }} [{{ npc.id }}]{% if not loop.last %}, {% endif %}{% endfor %}.
+{% endfor %}
 
 {% if next_node.kind == "ending" %}
 Достигнут финал [{{ next_node.id }}]: {{ next_node.title }}
@@ -35,5 +38,6 @@
 
 Требования:
 1. В `outcome_text` коротко опиши итог действия (и для финала — развязку).
-2. В `scene` передай вступление в следующую сцену на основе авторского описания и реплик присутствующих NPC (указывай `speaker_id` только присутствующих NPC).
-3. Ближайшую задачу из `objective` сервер добавит финальным блоком автоматически. Вызови `submit_scenario_resolution_v2`.
+2. Если на действие отвечает NPC в исходной сцене, передай его реплику в `outcome_npc_lines` с `speaker_id` из исходной локации.
+3. В `scene` передай только вступление в следующую сцену на основе её авторского описания. Указывай `speaker_id` NPC из новой сцены.
+4. Сервер добавит ближайшую задачу из `objective` после вступления. Вызови `submit_scenario_resolution_v2`.

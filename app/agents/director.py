@@ -352,7 +352,7 @@ class LlmNarrativeAuthor:
             async with self._session_maker() as session:
                 campaign = await session.get(Campaign, cid)
                 if campaign is not None:
-                    # replan/ended/strict/лимит расходов проверяет NarrativePreparerAdapter до claim и до сети
+                    # replan/ended/strict проверяет NarrativePreparerAdapter до claim и до сети
                     # Модель выбирается для кампании через действующий model_of
                     _, camp_model, camp_api_base, camp_temp = await model_of(session, campaign)
                     model_name = camp_model or model_name

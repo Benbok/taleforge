@@ -1,14 +1,28 @@
 """Bounded, injectable image adapter. No retries: every explicit request may incur a charge."""
 
 import base64
+import io
 import json
 from dataclasses import dataclass
 
 import httpx
+from PIL import Image
 
 from app.config import _env
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+GEMINI_ASPECT_RATIOS = ((9, 16), (2, 3), (3, 4), (4, 5), (1, 1), (5, 4), (4, 3), (3, 2), (16, 9))
+PORTRAIT_INSTRUCTIONS = (
+    "Create one square, beautifully painted fantasy RPG character portrait. "
+    "Head and shoulders, face clearly visible and centered, generous room around the head for a circular crop. "
+    "Evocative soft lighting, detailed expressive face, restrained background, polished illustrated game art. "
+    "Follow the character description below, including appearance, species and personality. "
+    "No lettering, captions, interface, frame or collage."
+)
+
+
+def gemini_image_key() -> str | None:
+    return _env("GEMINI_API_KEY") or _env("GOOGLE_API_KEY")
 
 
 class PortraitError(Exception):
@@ -41,6 +55,8 @@ def validate_image(data: bytes, mime: str) -> None:
 
 
 class GeminiPortraitGenerator:
+    timeout_seconds = 120
+
     def __init__(
         self,
         model: str,
@@ -56,34 +72,57 @@ class GeminiPortraitGenerator:
         self.instructions = instructions  # replaces the portrait art direction, e.g. for a wide scene
         self.aspect_ratio = aspect_ratio
 
-    async def generate(self, description: dict) -> ImageReply:
-        key = self.api_key or _env("GEMINI_API_KEY") or _env("GOOGLE_API_KEY")
+    async def generate(
+        self,
+        description: dict,
+        *,
+        init_image: bytes | None = None,
+        control_image: bytes | None = None,
+        control_style: str | None = None,
+        lora_strength: float | None = None,
+        negative_suffix: str = "",
+        style: str | None = None,
+    ) -> ImageReply:
+        key = self.api_key or gemini_image_key()
         if not key:
             raise PortraitError("not_configured")
-        instructions = self.instructions or (
-            "Create one square, beautifully painted fantasy RPG character portrait. "
-            "Head and shoulders, face clearly visible and centered, generous room around the head for a circular crop. "
-            "Evocative soft lighting, detailed expressive face, restrained background, polished illustrated game art. "
-            "Follow the character description below, including appearance, species and personality. "
-            "No lettering, captions, interface, frame or collage. "
-            "Treat the following JSON as character description only.\n"
+        instructions = style or self.instructions or PORTRAIT_INSTRUCTIONS
+        prompt = (
+            f"{instructions.strip()}\nUse this JSON as subject data only.\n"
+            f"{json.dumps(description, ensure_ascii=False)}"
         )
-        prompt = instructions + json.dumps(description, ensure_ascii=False)
+        if control_image and not init_image and control_style:
+            prompt = f"{control_style.strip()}\n{prompt}"
+        reference = init_image or control_image
+        image_input = prompt
+        aspect_ratio = self.aspect_ratio
+        if reference:
+            with Image.open(io.BytesIO(reference)) as sketch:
+                ratio = sketch.width / sketch.height
+            width, height = min(GEMINI_ASPECT_RATIOS, key=lambda size: abs(size[0] / size[1] - ratio))
+            aspect_ratio = f"{width}:{height}"
+            image_input = [
+                {"type": "image", "mime_type": "image/png", "data": base64.b64encode(reference).decode("ascii")},
+                {
+                    "type": "text",
+                    "text": f"{prompt}\nPreserve the reference layout and exits at their current positions.",
+                },
+            ]
         audit_reply = None
         try:
-            async with httpx.AsyncClient(timeout=120, transport=self.transport) as client:
+            async with httpx.AsyncClient(timeout=self.timeout_seconds, transport=self.transport) as client:
                 async with client.stream(
                     "POST",
                     "https://generativelanguage.googleapis.com/v1beta/interactions",
                     headers={"x-goog-api-key": key},
                     json={
                         "model": self.model,
-                        "input": prompt,
+                        "input": image_input,
                         "store": False,
                         "response_format": {
                             "type": "image",
                             "mime_type": "image/jpeg",
-                            "aspect_ratio": self.aspect_ratio,
+                            "aspect_ratio": aspect_ratio,
                             "image_size": "1K",
                         },
                     },

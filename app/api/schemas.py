@@ -340,7 +340,6 @@ class CampaignCreateIn(BaseModel):
     master: MasterIn = MasterIn()
     public_intro: str = Field(default="", max_length=10000)
     turn_timeout_sec: int = Field(default=300, ge=30, le=300)
-    spend_limit_usd: float | None = Field(default=None, ge=0)
     collect_window_sec: int = Field(default=60, ge=0, le=300, description="окно сбора реплик до ответа мастера")
     excluded_themes: list[str] = Field(default_factory=list, max_length=20)
     brief: BriefIn = BriefIn()
@@ -375,7 +374,6 @@ class CampaignPatchIn(BaseModel):
     narrative: NarrativeSettingsIn | None = None
     difficulty: Literal["easy", "normal", "hard", "deadly"] | None = None
     turn_timeout_sec: int | None = Field(default=None, ge=30, le=300)
-    spend_limit_usd: float | None = Field(default=None, ge=0)
     collect_window_sec: int | None = Field(default=None, ge=0, le=300)
     excluded_themes: list[str] | None = Field(default=None, max_length=20)
     audio_enabled: bool | None = None  # звуковое сопровождение ИИ-мастера
@@ -395,11 +393,6 @@ class CampaignPatchIn(BaseModel):
     leveling: Literal["xp", "milestone"] | None = None  # рост уровней: по опыту или по вехам
     # случайности: auto — сервер сам проверяет их по игровому времени, manual — только когда бросает мастер
     random_events: Literal["auto", "manual"] | None = None
-    scene_generation: bool | None = None
-    scene_generation_llm: bool | None = None  # имена и описания сцены от технической модели
-    location_layouts: bool | None = None  # места каркаса с пространством становятся комплексами при развороте
-    location_layouts_llm: bool | None = None  # устройство места предлагает техническая модель
-    location_layout_templates: bool | None = None  # проверенные заготовки перед модельной генерацией
     brief: BriefIn | None = None
     turn_limit: int | None = Field(default=None, ge=1, le=500, strict=True)
     collect_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)

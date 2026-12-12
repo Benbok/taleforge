@@ -8,20 +8,27 @@ from app.core.universal.perception import actor_constraints
 from app.core.universal.state import game_card_of
 
 
-async def exploration_game_card(session, hero):
+async def exploration_game_card(session, hero, *, include_scene=True):
     card = game_card_of(hero, learned=await learned_abilities(session, hero.id))
+    from app.core.universal.combat_actions import effective_actor
+    from app.core.universal.inventory import item_view, owned_items
+
+    card["derived"] = (await effective_actor(session, hero.campaign_id, hero.id))["derived"].model_dump(mode="json")
+    inventory_initialized = (hero.resources or {}).get("inventory_initialized")
+    if inventory_initialized:
+        card["equipment"] = [item_view(row) for row in await owned_items(session, hero.campaign_id, hero.id)]
+    if not include_scene:
+        return card
+
     from sqlalchemy import select
 
-    from app.core.universal.combat_actions import effective_actor
-    from app.core.universal.inventory import actor_derived, item_view, owned_items, starter_views
+    from app.core.universal.inventory import actor_derived, starter_views
     from app.core.universal.profiles import load_actor
     from app.core.universal.vitality import public_vitality
     from app.db.models import Entity
 
-    card["derived"] = (await effective_actor(session, hero.campaign_id, hero.id))["derived"].model_dump(mode="json")
-    inventory = [item_view(row) for row in await owned_items(session, hero.campaign_id, hero.id)]
-    if (hero.resources or {}).get("inventory_initialized"):
-        card["equipment"] = inventory
+    if inventory_initialized:
+        inventory = card["equipment"]
     else:
         inventory = starter_views(hero.campaign_id, hero.id, (await load_actor(session, hero.campaign_id, hero.id))[0])
     card["exploration"] = {

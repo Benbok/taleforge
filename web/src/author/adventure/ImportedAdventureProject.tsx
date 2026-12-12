@@ -36,7 +36,7 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
   const client = useQueryClient();
   const navigate = useNavigate();
   const [turnLimit, setTurnLimit] = useState(30);
-  const [collectSec, setCollectSec] = useState(60);
+  const [collectSec, setCollectSec] = useState(120);
   const [votingSec, setVotingSec] = useState(60);
   const [rollSec, setRollSec] = useState(60);
   const [players, setPlayers] = useState(4);

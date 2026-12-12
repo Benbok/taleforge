@@ -11,6 +11,7 @@ from tests.test_layout_furnish import FIELD
 @pytest.fixture
 def port(client, admin, settings):
     from app.core.layout.template_catalog import load_catalog
+    from app.core.world_generation import storage
     from app.db.models import Entity
     from tests.game import run
     from tests.test_layout_preparation import _setup
@@ -21,6 +22,7 @@ def port(client, admin, settings):
     template = next(t for t in load_catalog() if t.id == "port_quay_warehouse")
 
     async def create(ctx):
+        ctx.campaign.purpose = "author_workspace"
         root = (await _ok(ctx, "create_location", {"name": "Port"}))["location_id"]
         out = await _ok(
             ctx, "prepare_complex", {"location_id": root, "intent": template.intent.model_dump(mode="json")}
@@ -33,12 +35,14 @@ def port(client, admin, settings):
 
     def enter(ref):
         async def move(ctx):
-            ctx.campaign.settings = {**ctx.campaign.settings, "scene_generation": True}
-            return await _ok(ctx, "move", {"character_ids": [hid], "location_id": areas[ref]})
+            location = ctx.world.entities[areas[ref]]
+            row = await storage.reserve_root(ctx.session, ctx.campaign, ctx.world, location)
+            storage.activate(row)
+            await _ok(ctx, "move", {"character_ids": [hid], "location_id": location.id})
+            return row.id
 
-        out = _play(settings, cid, move)
-        if out.get("operation_ref"):
-            assert _prepare(settings, cid, out["operation_ref"]) == "ready"
+        initial_ref = _play(settings, cid, move)
+        assert _prepare(settings, cid, initial_ref) == "ready"
 
     return cid, heads, hid, root, areas, enter
 
@@ -60,8 +64,15 @@ def test_pier_warehouse_loot_roundtrip_and_legacy_reservation(port, settings):
         await _ok(ctx, "open_container", {"character_id": hid, "container_id": chest})
         return await _ok(ctx, "search_container", {"character_id": hid, "container_id": chest})
 
-    out = _play(settings, cid, search)
-    ref = out["operation_ref"]
+    assert _play(settings, cid, search) == {"container_id": chest, "status": "ready", "contents": []}
+
+    async def populate(ctx):
+        row = await storage.find(ctx.session, cid, chest, "container_contents")
+        assert row.requested_at is None
+        storage.activate(row)
+        return row.id
+
+    ref = _play(settings, cid, populate)
     assert _prepare(settings, cid, ref) == "ready"
     manifest = copy.deepcopy(_row(settings, ref).result_manifest)
     found = _play(settings, cid, search)["contents"]

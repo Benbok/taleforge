@@ -34,6 +34,7 @@ from app.api.schemas import (
 )
 from app.content.catalog import load_catalog
 from app.content.importer import latest_version
+from app.config import REMOVED_LOCATION_FLAGS
 from app.core import adventure, audio, chat, master_log, plot, plot_anchors
 from app.core import campaigns as svc
 from app.core.authoring.access import author_secrets_visible
@@ -71,6 +72,7 @@ from app.gateway.events import envelope, publish_message
 from app.gateway.scenario_events import publish_scenario_state
 
 router = APIRouter(prefix="/api", tags=["campaigns"])
+REMOVED_CAMPAIGN_SETTINGS = REMOVED_LOCATION_FLAGS | {"llm_optimization", "spend_limit_usd"}
 
 
 async def campaign_out(session, campaign: Campaign, user: User) -> CampaignOut:
@@ -98,7 +100,11 @@ async def campaign_out(session, campaign: Campaign, user: User) -> CampaignOut:
         party_size_recommended=campaign.party_size_recommended,
         public_intro=campaign.public_intro,
         settings={
-            **{key: value for key, value in (campaign.settings or {}).items() if key != "llm_optimization"},
+            **{
+                key: value
+                for key, value in (campaign.settings or {}).items()
+                if key not in REMOVED_CAMPAIGN_SETTINGS
+            },
             **voicing.master_settings(campaign.settings),
         },
         brief=campaign.brief if campaign.owner_id == user.id or (mine and mine.role == "master") else None,
@@ -275,14 +281,14 @@ async def patch_campaign(
     if body.difficulty is not None:
         c.difficulty = body.difficulty
     settings = dict(c.settings)
-    settings.pop("llm_optimization", None)
+    for key in REMOVED_CAMPAIGN_SETTINGS:
+        settings.pop(key, None)
     if body.model_fields_set.intersection(voicing.MASTER_KEYS) and not body.model_fields_set.intersection(voicing.KEYS):
         settings.update(voicing.master_settings(settings))
         for key in voicing.KEYS:
             settings.pop(key, None)
     for key in (
         "turn_timeout_sec",
-        "spend_limit_usd",
         "collect_window_sec",
         "excluded_themes",
         "audio_enabled",
@@ -292,24 +298,9 @@ async def patch_campaign(
         *voicing.KEYS,
         "leveling",
         "random_events",
-        "scene_generation",
-        "scene_generation_llm",
-        "location_layouts",
-        "location_layouts_llm",
-        "location_layout_templates",
     ):
         if key in body.model_fields_set and (
-            key
-            not in (
-                "leveling",
-                "random_events",
-                "scene_generation",
-                "scene_generation_llm",
-                "location_layouts",
-                "location_layouts_llm",
-                "location_layout_templates",
-            )
-            or getattr(body, key) is not None
+            key not in ("leveling", "random_events") or getattr(body, key) is not None
         ):
             settings[key] = getattr(body, key)
     new_mode = None
@@ -333,10 +324,6 @@ async def patch_campaign(
                 session, c.id, (secret_row.plot if secret_row else None) or {}, mode=new_mode
             )
     sound = bool(settings.get("audio_enabled")) != bool((c.settings or {}).get("audio_enabled"))
-    if settings.get("scene_generation") and not (c.settings or {}).get("scene_generation"):
-        from app.core.preparation import preserve_seen_places
-
-        await preserve_seen_places(session, c.id)  # где отряд уже был, задним числом ничего не появится
     c.settings = settings
     if body.brief is not None:
         c.brief = body.brief.model_dump(exclude_defaults=True)

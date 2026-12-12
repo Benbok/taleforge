@@ -387,7 +387,6 @@ export interface EntityCard {
 export interface ContainerState {
   open: boolean;
   locked: boolean;
-  contents: "unexamined" | "pending" | "ready" | "blocked";
 }
 
 export interface HeroAttack {

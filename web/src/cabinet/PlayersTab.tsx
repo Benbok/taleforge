@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import UniversalHeroCard from "../builder/UniversalHeroCard";
 import ActionButton from "../components/ActionButton";
 import Avatar from "../components/Avatar";
+import CampaignHeroDetails from "../components/CampaignHeroDetails";
 import PersonaEditor from "../components/PersonaEditor";
 import { api } from "../lib/api";
-import type { CampaignHero } from "../lib/builder";
+import type { CharacterView, UniversalGameCard } from "../lib/api.gen";
 import type { Room, Seat } from "../lib/campaign";
 import { toast } from "../stores/toasts";
 
@@ -17,10 +19,6 @@ interface Invite {
   revoked: boolean;
 }
 
-interface Reviewable extends CampaignHero {
-  derived?: { hp_max?: number; ac?: number; abilities?: Record<string, number> } | null;
-}
-
 const DATE = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 /** Игроки: места за столом, приглашения, герои на проверке и готовые герои для игроков. */
@@ -29,7 +27,7 @@ export default function PlayersTab({ room, onRoom }: { room: Room; onRoom: (r: R
   const qc = useQueryClient();
   const chars = useQuery({
     queryKey: ["characters", id],
-    queryFn: () => api<Reviewable[]>(`/api/campaigns/${id}/characters`),
+    queryFn: () => api<(CharacterView | UniversalGameCard)[]>(`/api/campaigns/${id}/characters`),
     refetchInterval: 10000,
   });
   const invites = useQuery({
@@ -38,6 +36,7 @@ export default function PlayersTab({ room, onRoom }: { room: Room; onRoom: (r: R
     enabled: room.is_owner,
   });
   const [character, setCharacter] = useState<string | null>(null); // место ИИ-игрока, чей характер открыт
+  const [openHeroId, setOpenHeroId] = useState<string | null>(null);
 
   const players = room.seats.filter((s) => s.role === "player").sort((a, b) => a.position - b.position);
   const totalSeats = players.length;
@@ -107,6 +106,7 @@ export default function PlayersTab({ room, onRoom }: { room: Room; onRoom: (r: R
             const h = heroOf(s.id);
             const isMe = s.id === room.my_seat_id;
             const isEmpty = s.occupant_type === "empty";
+            const heroOpen = !!h && !isEmpty && openHeroId === h.id;
             return (
               <div key={s.id} className="py-3 first:pt-1 last:pb-1">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -127,7 +127,14 @@ export default function PlayersTab({ room, onRoom }: { room: Room; onRoom: (r: R
                       <div className="font-mono text-xs text-muted mt-0.5">
                         {h ? (
                           <span>
-                            <span className="text-accent font-medium">{h.name}</span> · {heroState(h.status)}
+                            <button
+                              type="button"
+                              className="text-accent font-medium underline underline-offset-2 hover:text-ink"
+                              aria-expanded={heroOpen}
+                              onClick={() => setOpenHeroId((current) => current === h.id ? null : h.id)}
+                            >
+                              {h.name}
+                            </button> · {heroState(h.status)}
                           </span>
                         ) : (
                           <span className="text-faint">персонаж ещё не выбран</span>
@@ -175,6 +182,11 @@ export default function PlayersTab({ room, onRoom }: { room: Room; onRoom: (r: R
                   </span>
                 )}
                 </div>
+                {heroOpen && (
+                  <div className="mt-3">
+                    {"sheet" in h ? <UniversalHeroCard card={h} /> : <CampaignHeroDetails campaignId={id} hero={h} />}
+                  </div>
+                )}
                 {character === s.id && h && (
                   <div className="mt-3 rounded-md border border-line p-3">
                     <PersonaEditor base={`/api/campaigns/${id}/characters/${h.id}/persona`} query={`?as_seat=${s.id}`} />

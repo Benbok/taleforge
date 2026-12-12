@@ -195,6 +195,8 @@ async def generate(session, viewer, npc_id, source, key, generator, translator, 
     except (Exception, asyncio.CancelledError) as exc:
         cancelled = exc if isinstance(exc, asyncio.CancelledError) else None
         reason = str(exc) if isinstance(exc, PortraitError) else "generation_error"
+        if isinstance(exc, PortraitError) and reply is None:
+            reply = exc.reply
         await session.execute(
             update(NpcPortrait)
             .where(NpcPortrait.id == job_id, NpcPortrait.status == "pending")

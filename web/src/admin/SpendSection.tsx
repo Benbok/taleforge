@@ -16,7 +16,7 @@ interface Spend {
   scope: "all" | "own";
   total: Totals;
   by_day: (Totals & { day: string })[];
-  by_campaign: (Totals & { id: string; name: string | null; limit: number | null; spent_total: number })[];
+  by_campaign: (Totals & { id: string; name: string | null; spent_total: number })[];
   by_model: (Totals & { model: string })[];
   by_purpose: (Totals & { purpose: string })[];
 }
@@ -33,6 +33,7 @@ const PURPOSE: Record<string, string> = {
   bonds: "Вопросы о связях",
   hook: "Связь героя с сюжетом",
   check: "Проверка связи с моделью",
+  image_generation_check: "Проверка генерации изображений",
   catchup: "Сводка пропущенного",
 };
 
@@ -54,7 +55,7 @@ export default function SpendSection() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-heading text-xl sm:text-2xl font-bold tracking-wide text-ink">
-              Расходы и лимиты нейросетей
+              Расходы на модели
             </h2>
             <p className="mt-1 text-sm text-muted">
               {s?.scope === "all" ? "Все кампании и служебные вызовы платформы." : "Ваши кампании."}{" "}
@@ -195,7 +196,7 @@ export default function SpendSection() {
                 Расходы по кампаниям
               </h3>
               <p className="text-xs text-muted mb-4">
-                Затраты за выбранный период и текущий статус лимита расходов
+                Затраты за выбранный период и за всё время
               </p>
 
               <div className="overflow-x-auto -mx-5 px-5 sm:mx-0 sm:px-0">
@@ -204,7 +205,7 @@ export default function SpendSection() {
                     <tr className="border-b border-line text-xs font-mono text-muted uppercase tracking-wider">
                       <th className="pb-2 pr-4 font-normal">Кампания</th>
                       <th className="pb-2 pr-4 font-normal text-right">За период</th>
-                      <th className="pb-2 font-normal">Лимит расходов</th>
+                      <th className="pb-2 font-normal text-right">За всё время</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line/60">
@@ -226,8 +227,8 @@ export default function SpendSection() {
                         <td className="py-2.5 pr-4 text-right font-mono text-ink font-semibold tabular-nums">
                           {usd(c.cost)}
                         </td>
-                        <td className="py-2.5">
-                          <Limit spent={c.spent_total} limit={c.limit} />
+                        <td className="py-2.5 text-right font-mono text-muted tabular-nums">
+                          {c.id ? usd(c.spent_total) : "—"}
                         </td>
                       </tr>
                     ))}
@@ -310,46 +311,6 @@ export default function SpendSection() {
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function Limit({ spent, limit }: { spent: number; limit: number | null }) {
-  if (limit == null) {
-    return (
-      <span className="font-mono text-xs text-muted">
-        без лимита · всего {usd(spent)}
-      </span>
-    );
-  }
-  const pct = limit > 0 ? Math.min(100, (spent / limit) * 100) : 100;
-  const isExhausted = pct >= 100;
-  const isWarning = pct >= 80 && !isExhausted;
-
-  const barColor = isExhausted
-    ? "bg-bad"
-    : isWarning
-      ? "bg-warn"
-      : "bg-patina";
-
-  return (
-    <div className="flex flex-col gap-1 min-w-[130px] max-w-[220px]">
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-raised">
-        <div
-          className={`h-full transition-all duration-300 ${barColor}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <div className="flex items-center justify-between font-mono text-[11px] text-muted tabular-nums">
-        <span>
-          {usd(spent)} / {usd(limit)}
-        </span>
-        {isExhausted ? (
-          <span className="font-bold text-bad">исчерпан</span>
-        ) : (
-          <span className="text-faint">{Math.round(pct)}%</span>
-        )}
-      </div>
     </div>
   );
 }

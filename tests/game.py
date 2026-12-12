@@ -114,8 +114,6 @@ def party(
     rules=None,
     names=None,
     start=True,
-    location_layouts=False,
-    location_layouts_llm=False,
     **kw,
 ):
     """Кампания с базовым пакетом, игроки и одобренный воин у первого игрока, сессия начата."""
@@ -123,14 +121,6 @@ def party(
     if master:
         body["master"] = master
     c = make_campaign(client, admin, players=players, **body)
-    # Legacy gameplay scenarios script narration only; layout scenarios explicitly enable generation.
-    c = ok(
-        client.patch(
-            f"/api/campaigns/{c['id']}",
-            json={"location_layouts": location_layouts, "location_layouts_llm": location_layouts_llm},
-            headers=admin,
-        )
-    )
     inv = invite(client, admin, c["id"])
     names = names or ["Арагорн", "Гимли", "Леголас"]
     heads = [register(client, inv["token"], names[i]) for i in range(players)]

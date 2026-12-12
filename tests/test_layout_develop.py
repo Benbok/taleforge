@@ -3,8 +3,6 @@
 
 import copy
 
-from app.core.layout import store
-from app.core.world_generation import storage
 from app.db.models import Campaign, CampaignSecret, Entity, WorldGenerationState
 from app.tools.registry import execute
 from tests.game import import_base, party, quiet, run
@@ -18,7 +16,7 @@ from tests.test_world_generation import _fast_retry, _prepare, _row  # noqa: F40
 WGS = WorldGenerationState
 
 
-def _campaign(client, admin, settings, plan=None, names=None, **flags):
+def _campaign(client, admin, settings, plan=None, names=None, *, workspace=True):
     import_base(settings)
     c, heads, hero = party(client, admin, names=names)
     quiet(client)
@@ -26,7 +24,8 @@ def _campaign(client, admin, settings, plan=None, names=None, **flags):
 
     async def go(s):
         campaign = await s.get(Campaign, c["id"])
-        campaign.settings = {**(campaign.settings or {}), **flags}
+        if workspace:
+            campaign.purpose = "author_workspace"
         await s.commit()
 
     run(settings, go)
@@ -38,7 +37,7 @@ def _develop(settings, cid, sketch_id="loc_port", here=False):
 
 
 def test_develop_reserves_layout_with_mandate(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=True)
+    cid = _campaign(client, admin, settings)
     out = _develop(settings, cid)
     ref = out["layout"]["operation_ref"]
     row = _row(settings, ref)
@@ -52,8 +51,8 @@ def test_develop_reserves_layout_with_mandate(client, admin, settings):
     assert len(rows(settings, Entity, Entity.location_id == out["entity_id"])) == 6
 
 
-def test_no_layout_without_flag_or_for_modules(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=False, location_layouts_llm=False)
+def test_no_generated_layout_in_game_or_for_modules(client, admin, settings):
+    cid = _campaign(client, admin, settings, workspace=False)
     assert "layout" not in _develop(settings, cid)
     assert not rows(settings, WGS, WGS.phase == "location_layout")
 
@@ -63,7 +62,7 @@ def test_no_layout_without_flag_or_for_modules(client, admin, settings):
 
     async def flag(s):
         camp = await s.get(Campaign, c["id"])
-        camp.settings = {**(camp.settings or {}), "location_layouts": True}
+        camp.purpose = "author_workspace"
         sec = await s.get(CampaignSecret, c["id"])
         p = copy.deepcopy(sec.plot)
         target_loc = next(loc for loc in p["locations"] if not loc.get("entity_id"))
@@ -86,7 +85,7 @@ def test_place_without_spatial_gets_template_plan(client, admin, settings):
     plan = temple_plan()
     for loc in plan["locations"]:
         loc.pop("spatial", None)
-    cid = _campaign(client, admin, settings, plan=plan, location_layouts=True)
+    cid = _campaign(client, admin, settings, plan=plan)
     out = _develop(settings, cid, sketch_id="loc_tavern")
     row = _row(settings, out["layout"]["operation_ref"])
     sp = row.reservation["mandate"]["spatial"]
@@ -101,7 +100,7 @@ def test_wild_place_without_spatial_is_outdoor(client, admin, settings):
     plan = temple_plan()
     for loc in plan["locations"]:
         loc.pop("spatial", None)
-    cid = _campaign(client, admin, settings, plan=plan, location_layouts=True)
+    cid = _campaign(client, admin, settings, plan=plan)
     out = _develop(settings, cid, sketch_id="loc_port")  # Старый храм на шаблоне руин: wild
     row = _row(settings, out["layout"]["operation_ref"])
     sp = row.reservation["mandate"]["spatial"]
@@ -109,56 +108,8 @@ def test_wild_place_without_spatial_is_outdoor(client, admin, settings):
     assert _prepare(settings, cid, row.id) == "ready"
 
 
-def test_root_preparation_waits_for_structure(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=True, scene_generation=True)
-    out = _develop(settings, cid, here=True)
-    root_id = out["entity_id"]
-    initial = run(settings, lambda s: storage.find(s, cid, root_id, "location_initial"))
-    assert initial is not None and initial.requested_at is not None
-    assert _prepare(settings, cid, initial.id) == "ready"  # тянет за собой структуру
-    layout = run(settings, lambda s: storage.find(s, cid, root_id, "location_layout"))
-    assert layout.status == "ready"
-    journal = [e for e in rows(settings, Entity, Entity.campaign_id == cid) if e.name == "Журнал смотрителя"]
-    assert journal == []  # носитель ждёт часовню, а не лёг у корня
-
-
-def test_flags_are_patchable_and_known(client, admin, settings):
-    from app.config import CAMPAIGN_FLAGS
-
-    assert {"location_layouts", "location_layouts_llm"} <= set(CAMPAIGN_FLAGS)
-    import_base(settings)
-    c, _heads, _hero = party(client, admin)
-    r = client.patch(
-        f"/api/campaigns/{c['id']}",
-        json={"location_layouts": True, "location_layouts_llm": True},
-        headers=admin,
-    )
-    assert r.status_code == 200 and r.json()["settings"]["location_layouts"] is True
-    r = client.patch(f"/api/campaigns/{c['id']}", json={"location_layouts": None}, headers=admin)
-    assert r.json()["settings"]["location_layouts"] is True  # None не сбрасывает флаг, как scene_generation
-
-
-def test_enabling_mid_campaign_keeps_developed_places(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=False, location_layouts_llm=False)
-    out = _develop(settings, cid, here=True)
-
-    async def on(s):
-        campaign = await s.get(Campaign, cid)
-        campaign.settings = {**campaign.settings, "location_layouts": True}
-        await s.commit()
-
-    run(settings, on)
-
-    async def again(ctx):
-        return await execute(ctx, "develop", {"sketch_id": "loc_port", "details": "-"})
-
-    assert not _play(settings, cid, again)["ok"]  # уже развёрнут: ничего не пересобирается
-    assert not rows(settings, WGS, WGS.target_entity_id == out["entity_id"], WGS.phase == "location_layout")
-    assert store.blueprint_of(run(settings, lambda s: s.get(Entity, out["entity_id"]))) is None
-
-
 def test_create_location_refuses_plot_sketch_and_points_to_develop(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=True)
+    cid = _campaign(client, admin, settings)
 
     async def go(ctx):
         r = await execute(ctx, "create_location", {"name": "«Старый  ХРАМ»", "make_current": True})
@@ -172,7 +123,7 @@ def test_create_location_refuses_plot_sketch_and_points_to_develop(client, admin
 
 
 def test_entering_developed_place_closes_hero_move(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=True)
+    cid = _campaign(client, admin, settings)
 
     async def go(ctx):
         await _ok(ctx, "develop", {"sketch_id": "loc_port", "details": "-", "here": True})

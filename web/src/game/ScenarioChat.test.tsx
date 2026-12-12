@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ScenarioChat from "./ScenarioChat";
 import { useGame } from "../stores/game";
+import { useSession } from "../stores/session";
 import type { ScenarioStatePayload } from "../lib/types";
 
 globalThis.ResizeObserver ??= class {
@@ -105,16 +106,69 @@ function setupStore(scenario: ScenarioStatePayload | null, send = vi.fn()) {
   return send;
 }
 
+const dialogMethods = ["showModal", "close"].map((key) =>
+  [key, Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, key)] as const,
+);
+
 describe("ScenarioChat", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    for (const [key, descriptor] of dialogMethods) {
+      if (descriptor) Object.defineProperty(HTMLDialogElement.prototype, key, descriptor);
+      else Reflect.deleteProperty(HTMLDialogElement.prototype, key);
+    }
     useGame.getState().reset();
+    useSession.setState({ user: null });
   });
 
   beforeEach(() => {
     useGame.getState().reset();
+    useSession.setState({ user: null });
+  });
+
+  it("opens the session party, switches to another player's hero and keeps the draft on close", async () => {
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute("open", ""); } });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute("open"); } });
+    setupStore(baseScenario({ party_name: "Клинки Зари" }));
+    const first = { id: "ch1", seat_id: "s1", name: "Эрик", status: "active", level: 2, hp: 8, hp_max: 12, dead: false };
+    const second = { id: "ch2", seat_id: "s2", name: "Лира", status: "active", level: 3, hp: 9, hp_max: 14, dead: false,
+      public_bio: "Следопыт из северных земель" };
+    useGame.setState({
+      heroes: { ch1: first, ch2: second },
+      seats: [
+        { id: "s1", role: "player", occupant_type: "human", position: 1, user_name: "Артём", presence: "online" },
+        { id: "s2", role: "player", occupant_type: "human", position: 2, user_name: "Лена", presence: "online" },
+      ],
+    });
+    const fetcher = vi.fn(async (path: string) => {
+      const hero = [first, second].find(({ id }) => path.endsWith(`/${id}`));
+      return new Response(JSON.stringify(hero ? {
+        ...hero, level: String(hero.level), hp: String(hero.hp), derived: { hp_max: String(hero.hp_max) },
+        sheet: { rules_version: "universal.v1", description: {
+          identity: hero.id === first.id ? "Проводник экспедиции" : "Говорит с духами леса",
+        } },
+      } : {}));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<MemoryRouter><ScenarioChat campaignId="c1" /></MemoryRouter>);
+
+    const draft = screen.getByPlaceholderText(/Опишите действие группы/i) as HTMLTextAreaElement;
+    fireEvent.change(draft, { target: { value: "Осмотреть проход" } });
+    const trigger = screen.getByRole("button", { name: /^Отряд/ });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const party = screen.getByRole("dialog", { name: "Клинки Зари" });
+    expect(await within(party).findByText("Проводник экспедиции")).toBeTruthy();
+    fireEvent.click(within(party).getByRole("button", { name: /Лира.*Лена/ }));
+    expect(await within(party).findByText("Говорит с духами леса")).toBeTruthy();
+    const card = within(party).getByRole("region", { name: "Сохранённая карточка" });
+    expect(within(card).getByRole("heading", { name: "Лира" })).toBeTruthy();
+    fireEvent.click(within(party).getByRole("button", { name: "Закрыть отряд" }));
+    expect(screen.queryByRole("dialog", { name: "Клинки Зари" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(draft.value).toBe("Осмотреть проход");
   });
 
   it("hides map button/quick actions/old composer and submits scenario proposal", () => {
@@ -239,16 +293,28 @@ describe("ScenarioChat", () => {
     expect(send).not.toHaveBeenCalledWith("scenario.draft.save", { round_number: 2, text: expect.anything() });
   });
 
-  it("voices the full turn text with a single control in SceneSlides while keeping turn controls available", async () => {
+  it("voices the full turn text with a single control in SceneSlides, hides revoice from players, and keeps playback per-user", async () => {
+    useSession.setState({ user: { id: "u_player", name: "Игрок", platform_role: "player" } as never });
+    const playMock = vi.fn(async () => {});
+    vi.stubGlobal("Audio", class {
+      currentTime = 0;
+      ended = false;
+      play = playMock;
+      pause = vi.fn();
+    });
     const current = baseScenario({ round_kind: "intro" });
     setupStore(current);
-    const fetch = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify(
-      init?.method === "POST" ? { status: "started" } : { settings: { tts_enabled: true } },
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => new Response(JSON.stringify(
+      init?.method === "POST"
+        ? { status: "started" }
+        : url.includes("/voice/")
+          ? {}
+          : { settings: { tts_enabled: true } },
     ), { headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetch);
     const openingMsg = {
       id: "opening", seq: 2, kind: "narration" as const, seat_id: null, author: null, content: "Звякнула цепь.\n\nСторож Илар: Проходите, путники.\n\nКак записать ваш отряд?",
-      whisper: false, created_at: null, data: {
+      whisper: false, created_at: null, fresh: true, data: {
         journal: [
           { role: "narration", text: "Звякнула цепь." },
           { role: "npc", speaker: "Сторож Илар", text: "Проходите, путники." },
@@ -271,7 +337,31 @@ describe("ScenarioChat", () => {
     // Only one full-turn voice button exists inside the stage view
     const voiceBtns = await stage.findAllByRole("button", { name: "Озвучить весь ход" });
     expect(voiceBtns).toHaveLength(1);
-    fireEvent.click(voiceBtns[0]);
+
+    // Another user receives fresh voices from server WITHOUT having clicked Озвучить -> must NOT auto-play!
+    act(() =>
+      useGame.setState({
+        messages: [
+          {
+            ...openingMsg,
+            fresh: true,
+            data: {
+              ...(openingMsg.data as object),
+              voices: [{ id: "clip_other", mime: "audio/ogg", duration: 4 }],
+              voice_parts: 1,
+            } as never,
+          },
+        ],
+      }),
+    );
+    expect(stage.getByText("Озвучка хода")).toBeTruthy();
+    expect(playMock).not.toHaveBeenCalled();
+    // Player role must NOT see Переозвучить button
+    expect(stage.queryByRole("button", { name: /Переозвучить/i })).toBeNull();
+
+    // Reset to unvoiced, click Озвучить весь ход as this user -> autoPlay becomes active on arrival
+    act(() => useGame.setState({ messages: [openingMsg] }));
+    fireEvent.click(await stage.findByRole("button", { name: "Озвучить весь ход" }));
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(
         "/api/campaigns/c1/messages/opening/voice",
@@ -280,7 +370,8 @@ describe("ScenarioChat", () => {
     );
     expect(stage.getByRole("button", { name: "Готовим озвучку хода" })).toBeTruthy();
 
-    // When synthesized voice clips arrive via socket, the turn VoiceClip player appears
+    // Switch to admin user -> revoice button is visible (disabled while pending, enabled when ready)
+    act(() => useSession.setState({ user: { id: "u_admin", name: "Админ", platform_role: "admin" } as never }));
     act(() =>
       useGame.setState({
         messages: [
@@ -296,6 +387,63 @@ describe("ScenarioChat", () => {
       }),
     );
     expect(stage.getByText("Озвучка хода")).toBeTruthy();
+    expect(
+      (stage.getByRole("button", { name: "Переозвучка недоступна во время подготовки" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    // Finish remaining part and trigger re-voice (?force=true)
+    act(() =>
+      useGame.setState({
+        messages: [
+          {
+            ...openingMsg,
+            data: {
+              ...(openingMsg.data as object),
+              voices: [
+                { id: "clip_1", mime: "audio/ogg", duration: 4 },
+                { id: "clip_2", mime: "audio/ogg", duration: 4 },
+              ],
+              voice_parts: 2,
+            } as never,
+          },
+        ],
+      }),
+    );
+    const revoiceBtn = stage.getByRole("button", { name: "Переозвучить весь ход" }) as HTMLButtonElement;
+    expect(revoiceBtn.disabled).toBe(false);
+    fireEvent.click(revoiceBtn);
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/campaigns/c1/messages/opening/voice?force=true",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(stage.getByRole("button", { name: "Переозвучиваем ход" })).toBeTruthy();
+
+    act(() =>
+      useGame.setState({
+        messages: [
+          {
+            ...openingMsg,
+            data: {
+              ...(openingMsg.data as object),
+              voices: [{ id: "clip_3", mime: "audio/ogg", duration: 5 }],
+              voice_parts: 1,
+            } as never,
+          },
+        ],
+      }),
+    );
+    expect(stage.getByText("Озвучка хода")).toBeTruthy();
+
+    // Toggle mobile fullscreen: hides sidebar info & chrome on mobile, keeping only Stage + Turn panel
+    const fsBtn = stage.getByRole("button", { name: "Открыть сцену на весь экран" });
+    fireEvent.click(fsBtn);
+    expect(sceneInfo.getByText("Зал Мёртвых").closest("aside")?.className).toContain("hidden");
+    expect(panel.getByText(/Название команды/)).toBeTruthy();
+    const collapseBtn = stage.getByRole("button", { name: "Свернуть сцену" });
+    fireEvent.click(collapseBtn);
+    expect(sceneInfo.getByText("Зал Мёртвых").closest("aside")?.className).not.toContain("hidden");
 
     act(() => useGame.setState({ scenario: { ...current, phase: "voting" } }));
     expect(panel.getByText("Выберите название отряда.")).toBeTruthy();

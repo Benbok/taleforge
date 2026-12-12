@@ -8,6 +8,7 @@ from app.api.deps import SessionDep, UserDep
 from app.core import map_backdrop
 from app.core.artwork import service
 from app.core.campaigns import get_viewer
+from app.core.image_generation import image_backend
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}/locations/{location_id}/map-backdrop", tags=["map-backdrop"])
 
@@ -45,6 +46,7 @@ async def create_backdrop(
 ):
     viewer = await get_viewer(session, user, campaign_id)
     location = await map_backdrop.current_area(session, viewer, location_id)
+    generator, translator = await image_backend(session, request.app.state, "map_backdrop")
     try:
         return await service.generate(
             session,
@@ -53,8 +55,8 @@ async def create_backdrop(
             location,
             body.request_key,
             body.regenerate,
-            request.app.state.map_backdrop_generator,
-            request.app.state.map_backdrop_translator,
+            generator,
+            translator,
             request.app.state.map_backdrop_media_dir,
         )
     except service.ArtworkPending as exc:

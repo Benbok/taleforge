@@ -14,7 +14,7 @@ import asyncio
 import logging
 from typing import Any, Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.agents import voiceover, voicing
 from app.agents.master import checkpoint
@@ -58,7 +58,7 @@ class FinishMixin:
         if signal is not None:
             signal.set()
 
-    async def _narrate_turn(self, cid: str, turn_id: str, *, resume: bool = False) -> list[Message]:
+    async def _narrate_turn(self, cid: str, turn_id: str) -> list[Message]:
         """Довести ход с зафиксированными действиями до ``done`` или ``failed``. Возвращает сообщения для
         публикации: повествование и заметки о разделении отряда, либо сообщение о сохранённом действии."""
         calls: list[LlmCall] = []
@@ -99,10 +99,6 @@ class FinishMixin:
                     cp = dict(turn.generation_checkpoint)  # переход мог атомарно добавить свои события
                     if waiting:
                         cp.update(unavailable=unavailable, stage="narration_pending")
-                    if resume and await self._over_limit(s, cid):
-                        turn.generation_checkpoint = dict(cp)  # новый объект: JSON сохраняется только при замене
-                        await s.commit()
-                        return await self._narration_failed(cid, turn_id, "spend_limit")
                     if int(cp.get("attempts", 0)) >= checkpoint.MAX_NARRATION_ATTEMPTS:
                         turn.generation_checkpoint = dict(cp)  # новый объект: JSON сохраняется только при замене
                         await s.commit()
@@ -125,14 +121,6 @@ class FinishMixin:
                 async with self.maker() as s:
                     s.add_all(calls)
                     await s.commit()
-
-    async def _over_limit(self, s, cid: str) -> bool:
-        c = await s.get(Campaign, cid)
-        limit = (c.settings or {}).get("spend_limit_usd") if c else None
-        if limit is None:
-            return False
-        spent = (await s.scalar(select(func.sum(LlmCall.cost)).where(LlmCall.campaign_id == cid))) or 0.0
-        return spent >= float(limit)
 
     async def _settle_preparation(self, cid: str, refs: list[str]) -> list[str]:
         """Ждать терминального статуса подготовок; вернуть те, что не готовы (blocked или так и не начаты)."""
@@ -386,7 +374,7 @@ class FinishMixin:
 
     async def _resume(self, cid: str, turn_id: str) -> None:
         async with self.turn_lock(cid):
-            told = await self._narrate_turn(cid, turn_id, resume=True)
+            told = await self._narrate_turn(cid, turn_id)
             async with self.maker() as s:
                 names = {}
                 ids = [m.id for m in await s.scalars(select(Message).where(Message.turn_id == turn_id))]

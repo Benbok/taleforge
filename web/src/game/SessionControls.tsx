@@ -16,8 +16,15 @@ export default function SessionControls({
 }) {
   const actions = useGame((s) => s.actions);
   const status = useGame((s) => s.snapshot?.campaign.status);
-  const notReady = useGame((s) => s.blocked["session.start"]);
+  const blocked = useGame((s) => s.blocked["session.start"]);
+  const hasReadyHero = useGame((s) => s.seats.some((seat) =>
+    seat.role === "player" && seat.occupant_type === "human" &&
+    Object.values(s.heroes).some((hero) => hero.seat_id === seat.id && ["approved", "active"].includes(hero.status)),
+  ));
   const has = (a: string) => actions.includes(a);
+  const notReady = blocked || (status === "lobby" && has("session.start") && !hasReadyHero
+    ? "Чтобы начать сессию, нужен хотя бы один готовый герой за столом."
+    : undefined);
   const session = (action: "start" | "pause" | "end") =>
     api(`/api/campaigns/${campaignId}/session/${action}`, { method: "POST" });
 
@@ -42,7 +49,7 @@ export default function SessionControls({
 
   const btnClass = compact ? "h-8 px-2.5 text-xs font-mono tracking-wider shrink-0" : "";
   const containerClass = compact
-    ? `flex items-center gap-1.5 rounded-[10px] border border-line bg-raised/70 p-1 shrink-0 ${className}`
+    ? `flex max-w-full flex-wrap items-center gap-1.5 rounded-[10px] border border-line bg-raised/70 p-1 shrink-0 ${className}`
     : `flex items-center gap-2 shrink-0 ${className}`;
 
   const hasRoutineActions =
@@ -55,12 +62,12 @@ export default function SessionControls({
       aria-label={compact ? "Управление сессией" : undefined}
     >
       {notReady && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-warn" role="status">
+        <p className="basis-full px-1 text-xs text-warn" role="status">
           {notReady}
         </p>
       )}
       {has("session.start") && (
-        <ActionButton className={btnClass} primary run={() => session("start")} done={status === "paused" ? "Сессия продолжается" : "Сессия началась"}>
+        <ActionButton className={btnClass} primary disabled={Boolean(notReady)} run={() => session("start")} done={status === "paused" ? "Сессия продолжается" : "Сессия началась"}>
           {status === "paused" ? "Продолжить сессию" : "Начать сессию"}
         </ActionButton>
       )}

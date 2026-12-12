@@ -65,6 +65,40 @@ afterEach(() => {
 });
 
 describe("PlayersTab — расширение мест и правила допуска", () => {
+  it("показывает участнику публичную карточку героя игрока и сворачивает её повторным нажатием", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => response([
+      { id: "ch1", seat_id: "s_p1", name: "Лира", status: "active", level: 3, hp: 9, hp_max: 14,
+        public_bio: "Следопыт из северных земель", portrait_url: "/portraits/lyra.webp" },
+    ])));
+
+    renderTab(makeRoom({ is_owner: false, my_role: "player", my_seat_id: "s_p2" }));
+
+    const button = await screen.findByRole("button", { name: "Лира" });
+    expect(screen.getByText("Игрок 1")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /персонаж ещё не выбран/ })).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByText("Следопыт из северных земель")).toBeDefined();
+    expect(screen.getByText("HP 9 / 14")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Рассмотреть портрет: Лира" })).toBeDefined();
+    expect(screen.queryByRole("region", { name: "Сохранённая карточка" })).toBeNull();
+    fireEvent.click(button);
+    expect(screen.queryByText("Следопыт из северных земель")).toBeNull();
+  });
+
+  it("раскрывает мастеру полную карточку героя из списка", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (path: string) => response(path.endsWith("/characters") ? [
+      { id: "ch1", seat_id: "s_p1", name: "Лира", status: "approved", level: "3", hp: "9",
+        sheet: { rules_version: "universal.v1", description: { identity: "Следопыт из северных земель" } },
+        derived: { hp_max: "14" } },
+    ] : [])));
+
+    renderTab(makeRoom());
+
+    fireEvent.click(await screen.findByRole("button", { name: "Лира" }));
+    expect(screen.getByRole("region", { name: "Сохранённая карточка" })).toBeDefined();
+    expect(screen.getByText("Следопыт из северных земель")).toBeDefined();
+  });
+
   it("отображает сводку мест и текст правил допуска в лобби", async () => {
     vi.stubGlobal(
       "fetch",

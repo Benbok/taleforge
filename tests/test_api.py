@@ -1,4 +1,3 @@
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -47,7 +46,7 @@ def test_create_campaign_seats_and_party_size(client, admin):
     assert (
         c["seats"][0]["occupant_type"] == "agent" and c["seats"][0]["agent_provider"] == "env"
     )  # провайдер и модели — из .env сервера
-    assert c["settings"]["turn_timeout_sec"] == 300 and c["settings"]["spend_limit_usd"] is None
+    assert c["settings"]["turn_timeout_sec"] == 300 and "spend_limit_usd" not in c["settings"]
     c2 = make_campaign(client, admin, players=6, master={"type": "owner"})
     assert len(c2["seats"]) == 7 and c2["my_role"] == "master"
     r = client.post("/api/campaigns", json={"name": "x", "players": 7}, headers=admin)
@@ -55,22 +54,10 @@ def test_create_campaign_seats_and_party_size(client, admin):
     assert client.get("/api/party-size?difficulty=hard", headers=admin).json() == {"min": 3, "recommended": 4, "max": 6}
 
 
-def test_new_campaign_flags_from_server_settings(client, admin, settings):
-    off = make_campaign(client, admin)["settings"]
-    assert off["location_layouts"] is True and off["location_layouts_llm"] is True
-    assert off["location_layout_templates"] is True
-    assert not any(off.get(k) for k in ("audio_enabled", "sfx_enabled", "scene_generation", "scene_generation_llm"))
-    client.app.state.settings = replace(settings, new_campaign_flags=("audio_enabled", "scene_generation"))
-    on = make_campaign(client, admin)
-    assert on["settings"]["audio_enabled"] is True and on["settings"]["scene_generation"] is True
-    assert not on["settings"].get("sfx_enabled")
-    # владелец по-прежнему выключает флаг сам
-    r = client.patch(f"/api/campaigns/{on['id']}", json={"audio_enabled": False}, headers=admin)
-    assert r.json()["settings"]["audio_enabled"] is False
-    r = client.patch(f"/api/campaigns/{on['id']}", json={"location_layout_templates": False}, headers=admin)
-    assert r.status_code == 200 and r.json()["settings"]["location_layout_templates"] is False
-    with pytest.raises(ValueError, match="неизвестные флаги"):
-        _flags("audio_enabled, tts")
+def test_new_campaign_flags_accept_legacy_location_options():
+    assert _flags("audio_enabled,scene_generation,sfx_enabled,location_layouts") == ("audio_enabled", "sfx_enabled")
+    with pytest.raises(ValueError, match="tts"):
+        _flags("audio_enabled,tts")
 
 
 def test_player_cannot_create_campaign(client, admin):
@@ -148,7 +135,7 @@ def test_invite_expired(client, admin, settings):
 def test_patch_and_delete(client, admin):
     c = make_campaign(client, admin)
     r = client.patch(f"/api/campaigns/{c['id']}", json={"name": "Новое", "spend_limit_usd": 5}, headers=admin)
-    assert r.json()["name"] == "Новое" and r.json()["settings"]["spend_limit_usd"] == 5
+    assert r.json()["name"] == "Новое" and "spend_limit_usd" not in r.json()["settings"]
     p = register(client, invite(client, admin, c["id"])["token"], "Фродо")
     assert client.patch(f"/api/campaigns/{c['id']}", json={"name": "x"}, headers=p).status_code == 403
     assert client.delete(f"/api/campaigns/{c['id']}", headers=p).status_code == 403

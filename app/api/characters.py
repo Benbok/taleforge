@@ -121,12 +121,14 @@ async def resume_hero_admission(
     return await exploration_game_card(session, hero)
 
 
-async def _view(session, viewer: Viewer, ch: Character) -> dict:
+async def _view(session, viewer: Viewer, ch: Character, *, party_details: bool = False) -> dict:
     if (ch.sheet or {}).get("rules_version") == "universal.v1":
-        if not viewer.is_master and (viewer.seat is None or viewer.seat.id != ch.seat_id):
-            return svc.public_view(ch)
         from app.core.universal.exploration_views import exploration_game_card
 
+        if not viewer.is_master and (viewer.seat is None or viewer.seat.id != ch.seat_id):
+            if party_details and ch.seat_id and ch.status in ("approved", "active", "dead"):
+                return await exploration_game_card(session, ch, include_scene=False)
+            return svc.public_view(ch)
         return await exploration_game_card(session, ch)
     raise Conflict("Кампания использует универсальную карточку героя.")
 
@@ -153,7 +155,7 @@ async def get_character(
     campaign_id: str, character_id: str, user: UserDep, session: SessionDep, as_seat: str | None = None
 ) -> CharacterView | UniversalGameCard:
     v = await get_viewer(session, user, campaign_id, as_seat, ai_seat=True)
-    return await _view(session, v, await svc.get_character(session, v, character_id))
+    return await _view(session, v, await svc.get_character(session, v, character_id), party_details=True)
 
 
 # --- готовые герои и герои из профиля ---

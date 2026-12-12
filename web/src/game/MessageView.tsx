@@ -4,8 +4,9 @@ import RichText from "./RichText";
 import RollCardView from "./RollCardView";
 import InvestmentOffer from "./InvestmentOffer";
 import VoiceClip from "./VoiceClip";
-import { useState } from "react";
+import { useTurnVoice } from "./useTurnVoice";
 import { useGame } from "../stores/game";
+import { useSession } from "../stores/session";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { Room } from "../lib/campaign";
@@ -58,8 +59,7 @@ function ReplyStatus({ m, mine }: { m: ChatMessage; mine: boolean }) {
 /** Голос текста мастера делается по кнопке: текст виден сразу, запись игрок заказывает сам. */
 function NarrationVoice({ m }: { m: ChatMessage }) {
   const campaignId = useGame((st) => st.snapshot?.campaign.id);
-  const [asked, setAsked] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const isAdmin = useSession((s) => Boolean(s.user && s.user.platform_role !== "player"));
   const room = useQuery({
     queryKey: ["room", campaignId],
     queryFn: () => api<Room>(`/api/campaigns/${campaignId}`),
@@ -67,36 +67,54 @@ function NarrationVoice({ m }: { m: ChatMessage }) {
     staleTime: 30_000,
   });
   const voiceEnabled = room.data?.settings.tts_enabled === true;
-  const data = m.data;
-  if (data?.voice || data?.voice_parts) {
+  const {
+    clips,
+    voiceParts,
+    hasPlayer,
+    waiting,
+    revoicing,
+    isPendingParts,
+    allFailed,
+    requestError,
+    autoPlay,
+    markPlaybackStarted,
+    triggerVoice,
+  } = useTurnVoice(campaignId, m, voiceEnabled);
+
+  if (hasPlayer && !revoicing) {
     return (
-      <VoiceClip
-        clips={data.voices ?? (data.voice ? [data.voice] : [])}
-        expected={data.voice_parts}
-        autoPlay={m.fresh || asked}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <VoiceClip
+          key={clips[0]?.id ?? "pending"}
+          clips={clips}
+          expected={voiceParts}
+          autoPlay={autoPlay}
+          onPlaybackStart={markPlaybackStarted}
+        />
+        {isAdmin && voiceEnabled && m.created_at && (
+          <button
+            type="button"
+            className="rounded-lg border border-line-soft px-2.5 py-1 font-mono text-[11px] text-accent hover:bg-accent/10 disabled:opacity-60"
+            disabled={isPendingParts}
+            onClick={() => void triggerVoice(true)}
+            aria-label="Переозвучить"
+          >
+            ↻ Переозвучить
+          </button>
+        )}
+      </div>
     );
   }
   // Кнопка у любого готового ответа мастера без записи, пока включён канал «Текст мастера»: озвучить можно и старое.
   if (!voiceEnabled || !m.created_at) return null;
-  const ask = async () => {
-    setAsked(true);
-    setFailed(false);
-    try {
-      await api(`/api/campaigns/${campaignId}/messages/${m.id}/voice`, { method: "POST" });
-    } catch {
-      setAsked(false);
-      setFailed(true);
-    }
-  };
   return (
     <button
       type="button"
       className="rounded-lg border border-line-soft px-2.5 py-1 font-mono text-[11px] text-accent hover:bg-accent/10 disabled:opacity-60"
-      disabled={asked}
-      onClick={ask}
+      disabled={waiting || revoicing}
+      onClick={() => void triggerVoice(revoicing)}
     >
-      {asked ? "Озвучиваем…" : failed ? "Не вышло, ещё раз" : "🔊 Озвучить"}
+      {revoicing ? "Переозвучиваем…" : waiting ? "Озвучиваем…" : requestError || allFailed ? "Не вышло, ещё раз" : "🔊 Озвучить"}
     </button>
   );
 }

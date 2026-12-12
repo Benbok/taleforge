@@ -42,7 +42,7 @@ _EXPLORATION = frozenset(
     "move travel_route traverse_passage enter_room cross_threshold reveal_area reveal_knowledge "
     "learn_fact advance_time rest use_item give_item keep_found_item take_item "
     "equip_item place_item pick_up_item drop_item pass_item create_container "
-    "open_container store_object retrieve_object search_container resolve_location "
+    "open_container store_object retrieve_object search_container "
     "retry_preparation set_scene_mode apply_hazard".split()
 )
 _SOCIAL = frozenset(

@@ -8,6 +8,7 @@ from app.api.deps import SessionDep, UserDep
 from app.core import map_backdrop, object_icon
 from app.core.artwork import service
 from app.core.campaigns import NotFound, get_viewer
+from app.core.image_generation import image_backend
 from app.db.models import Entity
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}", tags=["object-icons"])
@@ -64,6 +65,7 @@ async def create_icon(
 ):
     viewer = await get_viewer(session, user, campaign_id)
     row = await _object(session, viewer, object_id)
+    generator, translator = await image_backend(session, request.app.state, "object_icon")
     try:
         return await service.generate(
             session,
@@ -72,8 +74,8 @@ async def create_icon(
             row,
             body.request_key,
             body.regenerate,
-            request.app.state.object_icon_generator,
-            request.app.state.object_icon_translator,
+            generator,
+            translator,
             request.app.state.object_icon_media_dir,
         )
     except service.ArtworkPending as exc:

@@ -120,6 +120,9 @@ async def _save(svc, msg: Message, data: dict, *, slide_key: str | None = None) 
                     if slide_key is not None:
                         patch = {"journal_audio": {**(current.get("journal_audio") or {}), slide_key: data}}
                     updated = {**current, **patch}
+                    if slide_key is None and "voices" in patch and not patch["voices"]:
+                        updated.pop("voice", None)
+                    row.data = updated
                     row.data = updated
                     await s.commit()
                 msg.data = updated
@@ -129,6 +132,11 @@ async def _save(svc, msg: Message, data: dict, *, slide_key: str | None = None) 
                 if attempt == 4:
                     raise
                 await asyncio.sleep(0.2 * (attempt + 1))
+
+
+async def start(svc, msg: Message, parts: int) -> None:
+    """Начинает (или сбрасывает при переозвучке) серию записей из ``parts`` частей."""
+    await _save(svc, msg, data_of([], parts))
 
 
 async def attach_slide(svc, msg: Message, slide_key: str, voice: dict | None) -> None:

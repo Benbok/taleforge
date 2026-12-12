@@ -11,7 +11,7 @@ from app.core import plot
 from app.core.campaigns import AccessDenied, Conflict, Viewer, master_seat
 from app.core.linker import autolink
 from app.core.scenario_game.slides import journal_audio_for, journal_slides
-from app.db.models import Campaign, GameSession, MasterTurn, Message, now
+from app.db.models import Campaign, Character, GameSession, MasterTurn, Message, Seat, now
 
 PENDING_KINDS = ("action", "speech", "whisper")
 WHISPER_STATES = ("pending", "processing", "answered", "failed")
@@ -104,6 +104,18 @@ def plan_not_ready(c: Campaign) -> str | None:
     return None
 
 
+async def has_ready_player_hero(session: AsyncSession, campaign_id: str) -> bool:
+    hero_id = select(Character.id).join(Seat, Seat.id == Character.seat_id).where(
+        Character.campaign_id == campaign_id,
+        Character.status.in_(("approved", "active")),
+        Seat.campaign_id == campaign_id,
+        Seat.role == "player",
+        Seat.occupant_type == "human",
+        Seat.user_id.is_not(None),
+    ).limit(1)
+    return await session.scalar(hero_id) is not None
+
+
 async def start_session(session: AsyncSession, viewer: Viewer) -> tuple[GameSession, Message]:
     if not viewer.can_control_session:
         raise AccessDenied("запускает сессию владелец или мастер")
@@ -114,6 +126,8 @@ async def start_session(session: AsyncSession, viewer: Viewer) -> tuple[GameSess
         raise Conflict(reason)
     if await active_session(session, c.id) is not None:
         raise Conflict("сессия уже идёт")
+    if c.status == "lobby" and not await has_ready_player_hero(session, c.id):
+        raise Conflict("Чтобы начать сессию, нужен хотя бы один готовый герой за столом.")
     game = GameSession(campaign_id=c.id, started_by=viewer.user.id)
     session.add(game)
     c.status = "active"

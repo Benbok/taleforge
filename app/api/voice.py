@@ -108,6 +108,7 @@ def _has_voice(data: dict, voice_id: str) -> bool:
 async def voice_message(
     campaign_id: str, message_id: str, request: Request, response: Response, user: UserDep, session: SessionDep,
     slide: int | None = None,
+    force: bool = False,
 ) -> dict:
     """Озвучка текста мастера по просьбе игрока. Запись делается в фоне и прикрепляется к сообщению."""
     viewer = await get_viewer(session, user, campaign_id)
@@ -119,6 +120,8 @@ async def voice_message(
     if not any(visible(msg, s) for s in seats or [None]):
         raise NotFound("сообщение не найдено")
     master = request.app.state.master
+    if force and not is_admin(user):
+        raise AccessDenied("переозвучка доступна только администратору")
     if master.narration_voice(viewer.campaign) is None:
         raise Conflict("озвучка мастера выключена или источник голоса недоступен")
     data = msg.data or {}
@@ -133,11 +136,11 @@ async def voice_message(
         if recorded:
             response.status_code = 200
             return {"status": "voiced", "voice": recorded}
-    elif data.get("voice_parts"):
+    elif not force and data.get("voice_parts"):
         response.status_code = 200
         return {"status": "voiced"}
     else:
-        master._spawn(master.voice_message(message_id))
+        master._spawn(master.voice_message(message_id, force=force))
     return {"status": "started"}
 
 

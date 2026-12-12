@@ -89,7 +89,7 @@ async def scenario_log(session: AsyncSession, scenario: ScenarioSession) -> list
 class ScenarioGameCreateRequest(_Contract):
     request_key: str = Field(min_length=1, max_length=128)
     turn_limit: int | None = Field(default=None, ge=1, le=500, strict=True)
-    collect_duration_sec: int = Field(default=60, ge=1, le=3600, strict=True)
+    collect_duration_sec: int = Field(default=120, ge=1, le=3600, strict=True)
     voting_duration_sec: int = Field(default=60, ge=1, le=3600, strict=True)
     roll_duration_sec: int = Field(default=60, ge=1, le=3600, strict=True)
     name: str | None = Field(default=None, min_length=1, max_length=128)
@@ -351,8 +351,16 @@ async def create_scenario_game(
         if existing is None:
             return None
         existing_campaign = await session.get(Campaign, existing.campaign_id)
-        if existing_campaign is None or existing_campaign.owner_id != owner.id or existing.input_digest != digest:
+        if existing_campaign is None or existing_campaign.owner_id != owner.id:
             raise Conflict("request_key уже использован для другого запуска")
+        if existing.input_digest != digest:
+            if "collect_duration_sec" in body.model_fields_set:
+                raise Conflict("request_key уже использован для другого запуска")
+            # A launch submitted before the default changed may be retried without an explicit duration.
+            previous_defaults = body.model_copy(update={"collect_duration_sec": 60})
+            previous_digest = _request_digest(project.id, revision.draft_id, revision.revision, previous_defaults)
+            if existing.input_digest != previous_digest:
+                raise Conflict("request_key уже использован для другого запуска")
         return _receipt(existing)
 
     if hit := await existing_receipt():
@@ -383,11 +391,6 @@ async def create_scenario_game(
             "audio_enabled": False,
             "sfx_enabled": False,
             "narrative_mode": "strict",
-            "scene_generation": False,
-            "scene_generation_llm": False,
-            "location_layouts": False,
-            "location_layouts_llm": False,
-            "location_layout_templates": False,
             "scenario": scenario_cfg,
         },
         owner_plays=body.owner_plays,

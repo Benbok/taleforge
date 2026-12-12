@@ -284,6 +284,62 @@ def test_create_scenario_game_binds_revision_access_and_idempotency(client, admi
     assert [n["id"] for n in pub_json["npcs"]] == ["keeper"]
 
 
+def test_game_ignores_old_location_population_settings_and_jobs(client, admin):
+    from app.config import REMOVED_LOCATION_FLAGS, _flags
+    from app.core.world_tx import world_write
+    from app.db.models import Campaign, Entity, WorldGenerationState, now
+
+    project_id, _, _ = _promote_example(client, admin, example())
+    launched = client.post(
+        f"/api/author/projects/{project_id}/scenario-games",
+        headers=admin,
+        json={"request_key": "no-world-population"},
+    )
+    assert launched.status_code == 201, launched.text
+    campaign_id = launched.json()["campaign_id"]
+    campaign_url = f"/api/campaigns/{campaign_id}"
+    old_flags = dict.fromkeys(REMOVED_LOCATION_FLAGS, True)
+    assert _flags("audio_enabled,scene_generation,location_layouts_llm") == ("audio_enabled",)
+
+    async def seed(db):
+        campaign = await db.get(Campaign, campaign_id)
+        campaign.settings = {**campaign.settings, **old_flags}
+        await world_write(db, campaign_id)
+        target = Entity(campaign_id=campaign_id, kind="location", name="Сохранённое место", state={})
+        db.add(target)
+        await db.flush()
+        job = WorldGenerationState(
+            campaign_id=campaign_id,
+            target_entity_id=target.id,
+            phase="location_initial",
+            generator_version="scene-policy-v1",
+            requested_at=now(),
+        )
+        db.add(job)
+        await db.commit()
+        return target.id, job.id
+
+    target_id, job_id = _run_db(client, seed)
+    assert REMOVED_LOCATION_FLAGS.isdisjoint(client.get(campaign_url, headers=admin).json()["settings"])
+    patched = client.patch(campaign_url, headers=admin, json=old_flags)
+    assert patched.status_code == 200
+    assert REMOVED_LOCATION_FLAGS.isdisjoint(patched.json()["settings"])
+
+    status = client.portal.call(
+        client.app.state.master.preparer.prepare, client.app.state.sessionmaker, campaign_id, job_id
+    )
+    assert status == "blocked"
+
+    async def verify(db):
+        assert (await db.get(Entity, target_id)).name == "Сохранённое место"
+        job = await db.get(WorldGenerationState, job_id)
+        assert job.last_error == "retired"
+        assert job.result_manifest["blocked"] == "retired"
+        assert job.llm_attempt_count == 0
+
+    _run_db(client, verify)
+
+
 def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
     document = example()
     opening = document["adventure"]["opening"]
@@ -304,27 +360,44 @@ def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
         json={
             "request_key": "launch-lock",
             "turn_limit": 30,
-            "collect_duration_sec": 60,
             "voting_duration_sec": 60,
             "roll_duration_sec": 60,
             "players": 2,
+            "owner_plays": True,
         },
         headers=admin,
     )
     assert created.status_code == 201
+    assert created.json()["collect_duration_sec"] == 120
     campaign_id = created.json()["campaign_id"]
+
+    launch_url = f"/api/author/projects/{project_id}/scenario-games"
+    old_request = {"request_key": "launch-old-default", "players": 2}
+    old = client.post(launch_url, json={**old_request, "collect_duration_sec": 60}, headers=admin)
+    assert old.status_code == 201
+    assert client.post(launch_url, json=old_request, headers=admin).json() == old.json()
 
     # Before start: owner can adjust settings.
     patched = client.patch(
         f"/api/campaigns/{campaign_id}",
-        json={"turn_limit": 15, "collect_duration_sec": 20},
+        json={"turn_limit": 15, "collect_duration_sec": 20, "spend_limit_usd": 0},
         headers=admin,
     )
     assert patched.status_code == 200, patched.text
     assert patched.json()["scenario"]["turn_limit"] == 15
     assert patched.json()["scenario"]["collect_duration_sec"] == 20
     assert patched.json()["scenario"]["settings_locked"] is False
+    assert "spend_limit_usd" not in patched.json()["settings"]
 
+    # An occupied seat without a ready hero cannot start the game or generate the opening.
+    blocked = client.post(f"/api/campaigns/{campaign_id}/session/start", headers=admin)
+    assert blocked.status_code == 409, blocked.text
+    assert "геро" in blocked.json()["detail"]
+    assert model.requests == []
+
+    from tests.test_scenario_master import _create_hero
+
+    _create_hero(client, admin, campaign_id, "Arty")
     # Start session: publishes master opening narration and freezes settings.
     started = client.post(f"/api/campaigns/{campaign_id}/session/start", headers=admin)
     assert started.status_code == 200, started.text
@@ -441,6 +514,56 @@ def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
     client.portal.call(wait_for_voice)
     assert master.tts.calls and set(master.tts.calls) == {("gemini", "Kore")}
     assert client.post(voice_url, headers=admin).status_code == 200
+    player = client.post("/api/auth/signup", json={"name": "ИгрокГолос", "password": "pass123"}).json()
+    player_headers = {"Authorization": f"Bearer {player['token']}"}
+    invite = client.post(f"/api/campaigns/{campaign_id}/invites", json={}, headers=admin)
+    assert invite.status_code == 201, invite.text
+    join = client.post(f"/api/invites/{invite.json()['token']}/accept", headers=player_headers)
+    assert join.status_code == 200, join.text
+    assert client.post(f"{voice_url}?force=true", headers=player_headers).status_code == 403
+    calls_before_revoice = len(master.tts.calls)
+    revoiced = client.post(f"{voice_url}?force=true", headers=admin)
+    assert revoiced.status_code == 202, revoiced.text
+    client.portal.call(wait_for_voice)
+    assert len(master.tts.calls) > calls_before_revoice
+    async def check_revoiced(db):
+        message = await db.get(Message, opening_id)
+        payload = message_payload(message)["data"]
+        assert payload["voice_parts"] >= 1
+        assert len(payload["voices"]) == payload["voice_parts"]
+        assert all(v["id"] != "clip1" for v in payload["voices"])
+
+    _run_db(client, check_revoiced)
+    from app.core.campaigns import master_seat
+    from app.db.models import Campaign
+
+    async def create_hero_turn_msg(db):
+        campaign = await db.get(Campaign, campaign_id)
+        hero_msg = Message(
+            campaign_id=campaign_id,
+            seq=999,
+            seat_id=master_seat(campaign).id,
+            kind="narration",
+            content="Эрик: Секретная заявка игрока Эрика.\n\nПорыв ветра гасит факел.",
+            data={
+                "journal": [
+                    {"role": "hero", "speaker": "Эрик", "text": "Секретная заявка игрока Эрика."},
+                    {"role": "narration", "text": "Порыв ветра гасит факел."},
+                ]
+            },
+        )
+        db.add(hero_msg)
+        await db.commit()
+        return hero_msg.id
+
+    hero_turn_msg_id = _run_db(client, create_hero_turn_msg)
+    master.tts.texts.clear()
+    hero_voiced = client.post(f"/api/campaigns/{campaign_id}/messages/{hero_turn_msg_id}/voice", headers=admin)
+    assert hero_voiced.status_code == 202, hero_voiced.text
+    client.portal.call(wait_for_voice)
+    voiced_combined = "\n".join(master.tts.texts)
+    assert "Порыв ветра гасит факел." in voiced_combined
+    assert "Секретная заявка игрока Эрика" not in voiced_combined
     assert client.patch(f"/api/campaigns/{campaign_id}", json={"tts_enabled": False}, headers=admin).status_code == 200
     assert client.post(voice_url, headers=admin).status_code == 409
 

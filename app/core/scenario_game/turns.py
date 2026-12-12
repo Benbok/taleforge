@@ -472,6 +472,7 @@ async def apply_master_decision(
 
     ``decision['kind']`` is one of:
     - ``impossible``: explains why without consuming a turn and opens a new collecting window.
+    - ``clarification``: moves to ``resolving`` for an answer without consuming a turn.
     - ``obvious``: moves directly to ``resolving`` (no dice roll).
     - ``check``: persists check parameters and moves to ``awaiting_roll`` with a timer.
     """
@@ -483,7 +484,7 @@ async def apply_master_decision(
         PHASE_DECIDING,
     )
     kind = decision.get("kind")
-    if kind not in ("impossible", "obvious", "check"):
+    if kind not in ("impossible", "obvious", "check", "clarification"):
         raise Conflict("недопустимый тип решения мастера")
 
     round_row.decision = copy.deepcopy(decision)
@@ -512,7 +513,7 @@ async def apply_master_decision(
         )
         return next_round, published
 
-    if kind == "obvious":
+    if kind in ("obvious", "clarification"):
         round_row.phase = PHASE_RESOLVING
         round_row.deadline_at = None
         await session.flush()

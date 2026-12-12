@@ -136,7 +136,7 @@ async def reserve_plan_layout(
         "source": source,
         "mandate": mandate.model_dump(mode="json"),
     }
-    if (campaign.settings or {}).get("location_layout_templates", False):
+    if campaign.purpose == "author_workspace":
         from app.core.layout.template_catalog import load_catalog
         from app.core.layout.template_selection import TemplateContext, select_template
 

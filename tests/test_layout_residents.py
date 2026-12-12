@@ -13,7 +13,7 @@ from tests.test_world_generation import _fast_retry, _prepare, _row  # noqa: F40
 
 
 def test_resident_developed_before_structure_moves_in_on_publish(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=True)
+    cid = _campaign(client, admin, settings)
     place = _develop(settings, cid)
     npc = _play(
         settings,
@@ -29,7 +29,7 @@ def test_resident_developed_before_structure_moves_in_on_publish(client, admin, 
 
 
 def test_resident_developed_after_structure_goes_home(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=True)
+    cid = _campaign(client, admin, settings)
     place = _develop(settings, cid)
     _prepare(settings, cid, place["layout"]["operation_ref"])
     npc = _play(
@@ -43,7 +43,7 @@ def test_resident_developed_after_structure_goes_home(client, admin, settings):
 
 
 def test_carrier_appears_in_its_area_not_at_root(client, admin, settings):
-    cid = _campaign(client, admin, settings, location_layouts=True)
+    cid = _campaign(client, admin, settings)
     place = _develop(settings, cid)
     _prepare(settings, cid, place["layout"]["operation_ref"])
     root = run(settings, lambda s: s.get(Entity, place["entity_id"]))
@@ -56,6 +56,6 @@ def test_carrier_appears_in_its_area_not_at_root(client, admin, settings):
         return await request_preparation(ctx, ctx.world.entities[chapel_id], [])
 
     out = _play(settings, cid, enter)
-    assert _prepare(settings, cid, out["operation_ref"]) == "ready"
+    assert out["plot_anchors"]
     journal = [e for e in rows(settings, Entity, Entity.campaign_id == cid) if e.name == "Журнал смотрителя"]
     assert len(journal) == 1 and journal[0].location_id == chapel_id

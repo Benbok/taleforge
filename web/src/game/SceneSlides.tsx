@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Avatar from "../components/Avatar";
 import { api } from "../lib/api";
 import type { Room } from "../lib/campaign";
-import type { ChatMessage, HeroPublic, JournalBlock, VoiceData } from "../lib/types";
+import type { ChatMessage, HeroPublic, JournalBlock } from "../lib/types";
+import { useSession } from "../stores/session";
 import RichText from "./RichText";
 import VoiceClip from "./VoiceClip";
+import { useTurnVoice } from "./useTurnVoice";
 
 type Beat = {
   key: string;
@@ -16,6 +18,8 @@ type Props = {
   campaignId: string;
   message: ChatMessage;
   heroes: Record<string, HeroPublic>;
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 };
 
 function speakerOf(block: JournalBlock): string {
@@ -60,7 +64,13 @@ function groupSceneBeats(message: ChatMessage): Beat[] {
   return beats;
 }
 
-export default function SceneSlides({ campaignId, message, heroes }: Props) {
+export default function SceneSlides({
+  campaignId,
+  message,
+  heroes,
+  fullscreen = false,
+  onToggleFullscreen,
+}: Props) {
   const beats = useMemo(() => groupSceneBeats(message), [message]);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -73,11 +83,19 @@ export default function SceneSlides({ campaignId, message, heroes }: Props) {
   return (
     <section
       aria-label="Сцена текущего хода"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+      className={`flex flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm lg:min-h-0 lg:max-h-none ${
+        fullscreen ? "min-h-0 max-h-none" : "min-h-[45dvh] max-h-[70dvh]"
+      }`}
     >
-      <TurnVoice key={message.id} campaignId={campaignId} message={message} />
+      <StageControlsBar
+        key={message.id}
+        campaignId={campaignId}
+        message={message}
+        fullscreen={fullscreen}
+        onToggleFullscreen={onToggleFullscreen}
+      />
       <div ref={boxRef} className="min-h-0 flex-1 overflow-y-auto bg-linear-to-b from-raised/35 to-surface px-4 py-5 sm:px-7 sm:py-6">
-        <div className="mx-auto flex w-full max-w-[48rem] flex-col gap-4">
+        <div className={`mx-auto flex w-full flex-col gap-4 ${fullscreen ? "max-w-[54rem]" : "max-w-[48rem]"}`}>
           {beats.map((beat) => {
             const { block } = beat;
             const isNpc = block.role === "npc";
@@ -150,15 +168,18 @@ export default function SceneSlides({ campaignId, message, heroes }: Props) {
   );
 }
 
-function TurnVoice({ campaignId, message }: { campaignId: string; message: ChatMessage }) {
-  const data = message.data;
-  const rawClips = data?.voices ?? (data?.voice ? [data.voice] : []);
-  const clips = rawClips.filter((v): v is VoiceData => Boolean(v));
-  const voiceParts = data?.voice_parts;
-
-  const [asked, setAsked] = useState(false);
-  const [requestError, setRequestError] = useState(false);
-
+function StageControlsBar({
+  campaignId,
+  message,
+  fullscreen,
+  onToggleFullscreen,
+}: {
+  campaignId: string;
+  message: ChatMessage;
+  fullscreen: boolean;
+  onToggleFullscreen?: () => void;
+}) {
+  const isAdmin = useSession((s) => Boolean(s.user && s.user.platform_role !== "player"));
   const room = useQuery({
     queryKey: ["room", campaignId],
     queryFn: () => api<Room>(`/api/campaigns/${campaignId}`),
@@ -166,73 +187,94 @@ function TurnVoice({ campaignId, message }: { campaignId: string; message: ChatM
   });
 
   const enabled = room.data?.settings.tts_enabled === true;
-  const allFailed = voiceParts === 0 && clips.length === 0;
-  const hasPlayer = clips.length > 0 || (voiceParts !== undefined && voiceParts > 0);
-  const waiting = asked && !hasPlayer && !allFailed && !requestError;
+  const {
+    clips,
+    voiceParts,
+    hasPlayer,
+    waiting,
+    revoicing,
+    isPendingParts,
+    allFailed,
+    requestError,
+    autoPlay,
+    markPlaybackStarted,
+    triggerVoice,
+  } = useTurnVoice(campaignId, message, enabled);
 
-  useEffect(() => {
-    if (!allFailed || !asked) return;
-    setAsked(false);
-    setRequestError(true);
-  }, [allFailed, asked]);
-
-  useEffect(() => {
-    if (!waiting) return;
-    const timeout = window.setTimeout(() => {
-      setAsked(false);
-      setRequestError(true);
-    }, 90_000);
-    return () => window.clearTimeout(timeout);
-  }, [waiting]);
-
-  const listen = useCallback(async () => {
-    setAsked(true);
-    setRequestError(false);
-    try {
-      await api(`/api/campaigns/${campaignId}/messages/${message.id}/voice`, { method: "POST" });
-    } catch {
-      setAsked(false);
-      setRequestError(true);
-    }
-  }, [campaignId, message.id]);
-
-  if (!enabled) return null;
+  if (!enabled && !onToggleFullscreen) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-raised/60 px-4 py-2.5 sm:px-7">
-      {hasPlayer ? (
-        <div className="min-w-0 flex-1">
-          <VoiceClip
-            clips={clips}
-            expected={voiceParts}
-            autoPlay={asked || Boolean(message.fresh)}
-            compactOnMobile
-            caption="Озвучка хода"
-          />
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            className="btn min-h-9 px-3 py-1.5 text-xs"
-            disabled={waiting}
-            onClick={() => void listen()}
-            aria-label={waiting ? "Готовим озвучку хода" : "Озвучить весь ход"}
-          >
-            <span>
-              {waiting
-                ? "Готовим озвучку…"
-                : requestError || allFailed
-                  ? "Не вышло, ещё раз"
-                  : "🔊 Озвучить весь ход"}
-            </span>
-          </button>
-          {!waiting && (requestError || allFailed) && (
-            <span role="alert" className="text-xs text-warn">
-              Ошибка озвучки
-            </span>
-          )}
-        </div>
+    <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line bg-raised/60 px-4 py-2 sm:px-7">
+      <div className="min-w-0 flex-1">
+        {enabled &&
+          (hasPlayer && !revoicing ? (
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
+                <VoiceClip
+                  key={clips[0]?.id ?? "pending"}
+                  clips={clips}
+                  expected={voiceParts}
+                  autoPlay={autoPlay}
+                  onPlaybackStart={markPlaybackStarted}
+                  compactOnMobile
+                  caption="Озвучка хода"
+                />
+              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn min-h-8 shrink-0 px-2.5 py-1 text-xs"
+                  disabled={isPendingParts}
+                  onClick={() => void triggerVoice(true)}
+                  aria-label={isPendingParts ? "Переозвучка недоступна во время подготовки" : "Переозвучить весь ход"}
+                >
+                  ↻ Переозвучить
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                className="btn min-h-9 px-3 py-1.5 text-xs"
+                disabled={waiting || revoicing}
+                onClick={() => void triggerVoice(revoicing)}
+                aria-label={
+                  revoicing
+                    ? "Переозвучиваем ход"
+                    : waiting
+                      ? "Готовим озвучку хода"
+                      : "Озвучить весь ход"
+                }
+              >
+                <span>
+                  {revoicing
+                    ? "Переозвучиваем…"
+                    : waiting
+                      ? "Готовим озвучку…"
+                      : requestError || allFailed
+                        ? "Не вышло, ещё раз"
+                        : "🔊 Озвучить весь ход"}
+                </span>
+              </button>
+              {!waiting && !revoicing && (requestError || allFailed) && (
+                <span role="alert" className="text-xs text-warn">
+                  Ошибка озвучки
+                </span>
+              )}
+            </div>
+          ))}
+      </div>
+      {onToggleFullscreen && (
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          className="btn min-h-8 shrink-0 px-2.5 py-1 text-xs"
+          aria-pressed={fullscreen}
+          aria-label={fullscreen ? "Свернуть сцену" : "Открыть сцену на весь экран"}
+        >
+          {fullscreen ? "✕ Свернуть" : "⛶ На весь экран"}
+        </button>
       )}
     </div>
   );

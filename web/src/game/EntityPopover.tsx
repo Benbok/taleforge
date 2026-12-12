@@ -255,19 +255,10 @@ function QuickAttack({ id, name, onDone }: { id: string; name: string; onDone: (
   );
 }
 
-const CONTENTS: Record<ContainerState["contents"], string | null> = {
-  unexamined: "не исследован",
-  pending: "готовится…",
-  ready: null,
-  blocked: "недоступно",
-};
-
-/** Контейнер: доступ, состояние содержимого и действия «Открыть» и «Обыскать». Кнопка шлёт то же намерение, что и
- *  фраза в чате: проверку доступа и подготовку содержимого делает сервер при действии, а не карточка. */
+/** Контейнер: состояние доступа и действия «Открыть» и «Обыскать». */
 export function Container({ id, name, state, onDone }: { id: string; name: string; state: ContainerState; onDone: () => void }) {
   const canAct = useGame((s) => s.actions.includes("chat.play"));
   const access = state.locked ? "заперт" : state.open ? "открыт" : "закрыт";
-  const contents = CONTENTS[state.contents];
   const send = (text: string, verb: "interact" | "search") => {
     const err = sendQuick(text, [{ verb, target_id: id }]);
     if (err) toast.error(err);
@@ -277,11 +268,6 @@ export function Container({ id, name, state, onDone }: { id: string; name: strin
     <div className="flex flex-col gap-1">
       <p className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full border border-line px-2 py-0.5">{access}</span>
-        {contents && (
-          <span className={`rounded-full border px-2 py-0.5 ${state.contents === "blocked" ? "border-bad text-bad" : "border-line text-muted"}`}>
-            {state.contents === "pending" && <Spinner />} {contents}
-          </span>
-        )}
       </p>
       {canAct && (
         <div className="flex flex-wrap gap-2">
@@ -292,8 +278,6 @@ export function Container({ id, name, state, onDone }: { id: string; name: strin
           )}
           <button
             className="btn px-2 py-1 text-xs"
-            disabled={state.contents === "pending"}
-            title={state.contents === "pending" ? "Содержимое ещё готовится" : undefined}
             onClick={() => send(`Обыскиваю: ${name}`, "search")}
           >
             Обыскать

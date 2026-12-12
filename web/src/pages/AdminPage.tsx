@@ -1,5 +1,6 @@
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import AudioSection from "../admin/AudioSection";
+import ImageGenerationSection from "../admin/ImageGenerationSection";
 import SpendSection from "../admin/SpendSection";
 import VoiceSection from "../admin/VoiceSection";
 import BackButton from "../components/BackButton";
@@ -8,7 +9,7 @@ import ModelsSection from "../profile/ModelsSection";
 import UsersSection from "../profile/UsersSection";
 import { useSession } from "../stores/session";
 
-type Tab = "models" | "voice" | "audio" | "spend" | "users";
+type Tab = "models" | "images" | "voice" | "audio" | "spend" | "users";
 
 interface TabItem {
   id: Tab;
@@ -46,6 +47,27 @@ export default function AdminPage() {
           <circle cx="9" cy="13" r="1.5" fill={active ? "var(--tf-accent)" : "currentColor"} />
           <circle cx="15" cy="13" r="1.5" fill={active ? "var(--tf-accent)" : "currentColor"} />
           <path d="M10 17h4" />
+        </svg>
+      ),
+    },
+    {
+      id: "images",
+      label: "Генерация изображений",
+      icon: (active) => (
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={active ? "var(--tf-accent)" : "currentColor"}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="3" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m3 18 6-5 3 3 4-5 5 5" />
         </svg>
       ),
     },
@@ -93,7 +115,7 @@ export default function AdminPage() {
     },
     {
       id: "spend",
-      label: "Расходы и лимиты",
+      label: "Расходы на модели",
       icon: (active) => (
         <svg
           width="16"
@@ -165,7 +187,7 @@ export default function AdminPage() {
                 Управление системой
               </h1>
               <p className="mt-1 text-xs sm:text-sm text-muted">
-                Централизованный пульт: миры, нейросетевые модели, лимиты расходов и экипаж платформы.
+                Централизованный пульт: миры, нейросетевые модели, расходы и экипаж платформы.
               </p>
             </div>
 
@@ -232,6 +254,7 @@ export default function AdminPage() {
             {/* Tab Contents */}
             <div key={tab} className="tf-tab-content flex flex-col gap-6">
               {tab === "models" && <ModelsSection superAdmin={superAdmin} />}
+              {tab === "images" && <ImageGenerationSection superAdmin={superAdmin} />}
               {tab === "voice" && <VoiceSection />}
               {tab === "audio" && <AudioSection />}
               {tab === "spend" && <SpendSection />}

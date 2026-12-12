@@ -80,6 +80,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/image-generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Image Generation */
+        get: operations["get_image_generation_api_admin_image_generation_get"];
+        /** Update Image Generation */
+        put: operations["update_image_generation_api_admin_image_generation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/image-generation/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Image Generation */
+        post: operations["check_image_generation_api_admin_image_generation_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/modules": {
         parameters: {
             query?: never;
@@ -779,7 +814,8 @@ export interface paths {
         };
         /** Project Adventure Document */
         get: operations["project_adventure_document_api_author_projects__project_id__adventure_document_get"];
-        put?: never;
+        /** Update Project Adventure Document */
+        put: operations["update_project_adventure_document_api_author_projects__project_id__adventure_document_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3583,8 +3619,6 @@ export interface components {
              * @default
              */
             public_intro?: string;
-            /** Spend Limit Usd */
-            spend_limit_usd?: number | null;
             /**
              * Test Mode
              * @description тестовая кампания: видны черновые записи пакета
@@ -3699,12 +3733,6 @@ export interface components {
             excluded_themes?: string[] | null;
             /** Leveling */
             leveling?: ("xp" | "milestone") | null;
-            /** Location Layout Templates */
-            location_layout_templates?: boolean | null;
-            /** Location Layouts */
-            location_layouts?: boolean | null;
-            /** Location Layouts Llm */
-            location_layouts_llm?: boolean | null;
             /** Name */
             name?: string | null;
             narrative?: components["schemas"]["NarrativeSettingsIn"] | null;
@@ -3719,14 +3747,8 @@ export interface components {
             random_events?: ("auto" | "manual") | null;
             /** Roll Duration Sec */
             roll_duration_sec?: number | null;
-            /** Scene Generation */
-            scene_generation?: boolean | null;
-            /** Scene Generation Llm */
-            scene_generation_llm?: boolean | null;
             /** Sfx Enabled */
             sfx_enabled?: boolean | null;
-            /** Spend Limit Usd */
-            spend_limit_usd?: number | null;
             /** Tts Enabled */
             tts_enabled?: boolean | null;
             /** Tts Intro Enabled */
@@ -4971,6 +4993,42 @@ export interface components {
             seat_id: string | null;
             /** Status */
             status: string;
+        };
+        /** ImageGenerationCheckOut */
+        ImageGenerationCheckOut: {
+            /** Latency Ms */
+            latency_ms: number;
+            /** Model */
+            model: string;
+            /** Preview */
+            preview: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "comfyui" | "gemini";
+        };
+        /** ImageGenerationIn */
+        ImageGenerationIn: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "comfyui" | "gemini";
+        };
+        /** ImageGenerationOut */
+        ImageGenerationOut: {
+            /** Gemini Configured */
+            gemini_configured: boolean;
+            /** Gemini Model */
+            gemini_model: string;
+            /** Provider */
+            provider: ("comfyui" | "gemini") | null;
+            /**
+             * Server Provider
+             * @enum {string}
+             */
+            server_provider: "comfyui" | "gemini";
         };
         /** ImportIn */
         ImportIn: {
@@ -7089,7 +7147,7 @@ export interface components {
         ScenarioGameCreateRequest: {
             /**
              * Collect Duration Sec
-             * @default 60
+             * @default 120
              */
             collect_duration_sec?: number;
             master?: components["schemas"]["MasterIn"];
@@ -7112,10 +7170,7 @@ export interface components {
              * @default 60
              */
             roll_duration_sec?: number;
-            /**
-             * Turn Limit
-             * @default 30
-             */
+            /** Turn Limit */
             turn_limit?: number | null;
             /**
              * Voting Duration Sec
@@ -7137,14 +7192,17 @@ export interface components {
             project_id: string;
             /** Roll Duration Sec */
             roll_duration_sec: number;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version?: number;
             /** Session Id */
             session_id: string;
             /** Settings Locked */
             settings_locked: boolean;
             /** Status */
             status: string;
-            /** Schema Version */
-            schema_version?: number;
             /** Turn Limit */
             turn_limit?: number | null;
             /** Turns Played */
@@ -7245,6 +7303,10 @@ export interface components {
         };
         /** ScenarioPublicView */
         ScenarioPublicView: {
+            /** Branch Id */
+            branch_id?: string | null;
+            /** Branch Title */
+            branch_title?: string | null;
             /** Campaign Id */
             campaign_id: string;
             /** Collect Duration Sec */
@@ -7265,10 +7327,14 @@ export interface components {
             location?: {
                 [key: string]: unknown;
             } | null;
+            /** Node Id */
+            node_id?: string | null;
             /** Npcs */
             npcs?: {
                 [key: string]: unknown;
             }[];
+            /** Objective */
+            objective?: string | null;
             /** Passages */
             passages?: {
                 [key: string]: unknown;
@@ -7286,6 +7352,11 @@ export interface components {
             }[];
             /** Roll Duration Sec */
             roll_duration_sec: number;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version?: number;
             /** Session Id */
             session_id: string;
             /** Settings Locked */
@@ -7296,16 +7367,6 @@ export interface components {
             } | null;
             /** Status */
             status: string;
-            /** Schema Version */
-            schema_version?: number;
-            /** Branch Id */
-            branch_id?: string | null;
-            /** Branch Title */
-            branch_title?: string | null;
-            /** Node Id */
-            node_id?: string | null;
-            /** Objective */
-            objective?: string | null;
             /** Turn Limit */
             turn_limit?: number | null;
             /** Turn Number */
@@ -7370,6 +7431,16 @@ export interface components {
         };
         /** ScenarioStatePayload */
         ScenarioStatePayload: {
+            /**
+             * Branch Id
+             * @default null
+             */
+            branch_id?: string | null;
+            /**
+             * Branch Title
+             * @default null
+             */
+            branch_title?: string | null;
             /** Can Roll */
             can_roll: boolean;
             /** Cards */
@@ -7395,8 +7466,18 @@ export interface components {
             is_participant: boolean;
             location: components["schemas"]["ScenarioLocationView"] | null;
             my_entry: components["schemas"]["ScenarioMyEntry"] | null;
+            /**
+             * Node Id
+             * @default null
+             */
+            node_id?: string | null;
             /** Npcs */
             npcs: components["schemas"]["ScenarioNpcView"][];
+            /**
+             * Objective
+             * @default null
+             */
+            objective?: string | null;
             /** Participants Count */
             participants_count: number;
             /**
@@ -7440,6 +7521,11 @@ export interface components {
              * @default 0
              */
             scene_ready_count?: number;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version?: number;
             /** Selected Card Id */
             selected_card_id: string | null;
             /** Selected User Id */
@@ -7449,23 +7535,19 @@ export interface components {
             /** Session Id */
             session_id: string;
             situation: components["schemas"]["ScenarioNamedRef"] | null;
-            /** Branch Id */
-            branch_id?: string | null;
-            /** Branch Title */
-            branch_title?: string | null;
-            /** Node Id */
-            node_id?: string | null;
-            /** Objective */
-            objective?: string | null;
-            /** Schema Version */
-            schema_version?: number;
             /** Status */
             status: string;
             /** Submitted Count */
             submitted_count: number;
-            /** Turn Limit */
+            /**
+             * Turn Limit
+             * @default null
+             */
             turn_limit?: number | null;
-            /** Turn Number */
+            /**
+             * Turn Number
+             * @default null
+             */
             turn_number?: number | null;
             /** Turns Played */
             turns_played: number;
@@ -7486,14 +7568,17 @@ export interface components {
             project_id: string;
             /** Roll Duration Sec */
             roll_duration_sec: number;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version?: number;
             /** Session Id */
             session_id: string;
             /** Settings Locked */
             settings_locked: boolean;
             /** Status */
             status: string;
-            /** Schema Version */
-            schema_version?: number;
             /** Turn Limit */
             turn_limit?: number | null;
             /** Turns Played */
@@ -7513,16 +7598,19 @@ export interface components {
             project_id: string;
             /** Roll Duration Sec */
             roll_duration_sec: number;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
             /** Session Id */
             session_id: string;
             /** Settings Locked */
             settings_locked: boolean;
             /** Status */
             status: string;
-            /** Schema Version */
-            schema_version?: number;
             /** Turn Limit */
-            turn_limit?: number | null;
+            turn_limit: number | null;
             /** Turns Played */
             turns_played: number;
             /** Voting Duration Sec */
@@ -8629,6 +8717,9 @@ export type HeroCard = components['schemas']['HeroCard'];
 export type HeroDescription = components['schemas']['HeroDescription'];
 export type HeroEdit = components['schemas']['HeroEdit'];
 export type HeroPublic = components['schemas']['HeroPublic'];
+export type ImageGenerationCheckOut = components['schemas']['ImageGenerationCheckOut'];
+export type ImageGenerationIn = components['schemas']['ImageGenerationIn'];
+export type ImageGenerationOut = components['schemas']['ImageGenerationOut'];
 export type ImportIn = components['schemas']['ImportIn'];
 export type ImportPlotRequest = components['schemas']['ImportPlotRequest'];
 export type ImportResult = components['schemas']['ImportResult'];
@@ -9001,6 +9092,92 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_image_generation_api_admin_image_generation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageGenerationOut"];
+                };
+            };
+        };
+    };
+    update_image_generation_api_admin_image_generation_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageGenerationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageGenerationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_image_generation_api_admin_image_generation_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageGenerationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageGenerationCheckOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -10391,6 +10568,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_project_adventure_document_api_author_projects__project_id__adventure_document_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftWrite"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -13362,6 +13574,7 @@ export interface operations {
         parameters: {
             query?: {
                 slide?: number | null;
+                force?: boolean;
             };
             header?: never;
             path: {

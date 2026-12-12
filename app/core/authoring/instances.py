@@ -27,9 +27,6 @@ from app.db.models import (
     new_id,
 )
 
-LAUNCH_FLAGS = ("scene_generation", "scene_generation_llm", "location_layouts")
-
-
 def _digest(version_id: str, options: InstanceOptions) -> str:
     body = json.dumps({"v": version_id, "o": options.model_dump(mode="json")}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(body.encode()).hexdigest()
@@ -61,7 +58,6 @@ async def instantiate_adventure(
         if pack is None:
             raise NotFound("пакет контента версии недоступен")
     # Hero and master settings come from the launch options, never from the author's workbench.
-    pinned = {k: v for k, v in (meta.get("flags") or {}).items() if k in LAUNCH_FLAGS}
     game = await create_world(
         session,
         owner,
@@ -74,7 +70,6 @@ async def instantiate_adventure(
         public_intro=(options.public_intro or "").strip() or meta.get("public_intro") or "",
         settings={
             **dict.fromkeys(flags, True),
-            **pinned,
             "tts_enabled": options.tts_enabled,
             "excluded_themes": options.excluded_themes,
             "creation_rules": options.creation_rules.model_dump(),

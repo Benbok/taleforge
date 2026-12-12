@@ -18,9 +18,12 @@ def _plan_root(settings, cid, mandate=None):
     async def go(ctx):
         root = (await _ok(ctx, "create_location", {"name": "Старый храм"}))["location_id"]
         campaign = await ctx.session.get(Campaign, cid)
+        campaign.purpose = "author_workspace"
         row = await store.reserve_plan_layout(
             ctx.session, campaign, ctx.world.entities[root], mandate or temple_mandate()
         )
+        # Exercise the planner without selecting a pre-written template.
+        row.reservation = {key: value for key, value in row.reservation.items() if key != "template_selection"}
         storage.activate(row)
         return root, row.id
 

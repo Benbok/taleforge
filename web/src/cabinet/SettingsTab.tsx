@@ -39,7 +39,6 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
     leveling: st.leveling ?? "xp",
     random_events: st.random_events ?? "auto",
     turn_timeout_sec: st.turn_timeout_sec ?? 300,
-    spend_limit_usd: st.spend_limit_usd == null ? "" : String(st.spend_limit_usd),
     excluded: (st.excluded_themes ?? []).join(", "),
   });
   const [brief, setBrief] = useState<Brief>(room.brief ?? {});
@@ -50,10 +49,6 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
     const saveTimer = scenario && !timerLocked && (collectDraft !== null && collectDuration !== scenario.collect_duration_sec);
     if (saveTimer && (!Number.isInteger(collectDuration) || collectDuration < 1 || collectDuration > 3600)) {
       throw new Error("Укажите целое число секунд от 1 до 3600");
-    }
-    const limit = f.spend_limit_usd.trim() === "" ? null : Number(f.spend_limit_usd.replace(",", "."));
-    if (limit != null && (!Number.isFinite(limit) || limit < 0)) {
-      throw new Error("Лимит расходов — число в долларах, например 5");
     }
     onRoom(
       await api<Room>(`/api/campaigns/${room.id}`, {
@@ -67,7 +62,6 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
             turn_timeout_sec: f.turn_timeout_sec,
             excluded_themes: splitThemes(f.excluded),
           } : {}),
-          spend_limit_usd: limit,
           brief: cleanBrief(brief),
         },
       }),
@@ -116,8 +110,7 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
         </Field>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          {legacyRules && (
+        {legacyRules && (
           <Field label="Время на ход в бою (сек)" hint="От 30 до 300 секунд.">
             <input
               className="field font-mono text-sm"
@@ -128,35 +121,24 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
               onChange={(e) => set({ turn_timeout_sec: Number(e.target.value) })}
             />
           </Field>
-          )}
+        )}
 
-          {scenario && (
-            <Field label="Окно сбора реплик (сек)" hint={timerLocked
-              ? "Партия завершена."
-              : "Таймер подачи заявок. При изменении текущее окно пересчитывается с момента его открытия."}>
-              <input
-                className="field font-mono text-sm"
-                type="number"
-                min={1}
-                max={3600}
-                step={1}
-                disabled={timerLocked}
-                value={timerLocked ? scenario.collect_duration_sec : collectText}
-                onChange={(e) => setCollectDraft(e.target.value)}
-              />
-            </Field>
-          )}
-
-          <Field label="Лимит расходов ($ USD)" hint="Пусто — без ограничения.">
+        {scenario && (
+          <Field label="Окно сбора реплик (сек)" hint={timerLocked
+            ? "Партия завершена."
+            : "Таймер подачи заявок. При изменении текущее окно пересчитывается с момента его открытия."}>
             <input
               className="field font-mono text-sm"
-              inputMode="decimal"
-              placeholder="например: 10"
-              value={f.spend_limit_usd}
-              onChange={(e) => set({ spend_limit_usd: e.target.value })}
+              type="number"
+              min={1}
+              max={3600}
+              step={1}
+              disabled={timerLocked}
+              value={timerLocked ? scenario.collect_duration_sec : collectText}
+              onChange={(e) => setCollectDraft(e.target.value)}
             />
           </Field>
-        </div>
+        )}
 
         {legacyRules && (
         <Field label="Запретные темы" hint="Укажите через запятую: мастер гарантированно не коснётся этих тем.">
@@ -201,110 +183,6 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
 
 
       <GeneratedSfx room={room} onRoom={onRoom} />
-
-      {/* Scene generation */}
-      <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-3" aria-label="Наполнение мест">
-        <div className="border-b border-line pb-3">
-          <h2 className="font-heading text-xl font-bold text-ink">Наполнение мест</h2>
-          <p className="text-xs text-muted">
-            Когда отряд впервые входит в место, сервер расставляет обстановку и контейнеры по профилю места, а
-            содержимое шкафа или сундука готовит при первом обыске. Места, где отряд уже был, останутся как есть.
-            Устройство места — из каких частей оно состоит; посещённые места не перестраиваются.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className={`font-mono text-xs ${st.scene_generation ? "text-patina-hi" : "text-muted"}`}>
-            {st.scene_generation ? "● включено" : "○ выключено"}
-          </span>
-          <ActionButton
-            className="btn-outline-copper"
-            done={
-              st.scene_generation
-                ? "Наполнение выключено: новые места останутся пустыми, уже созданное сохранится"
-                : "Наполнение включено: новые места наполнятся при первом входе"
-            }
-            run={async () =>
-              onRoom(
-                await api<Room>(`/api/campaigns/${room.id}`, {
-                  method: "PATCH",
-                  body: { scene_generation: !st.scene_generation },
-                }),
-              )
-            }
-          >
-            {st.scene_generation ? "Выключить наполнение" : "Включить наполнение"}
-          </ActionButton>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className={`font-mono text-xs ${st.scene_generation_llm ? "text-patina-hi" : "text-muted"}`}>
-            {st.scene_generation_llm ? "● имена от модели" : "○ имена по шаблону"}
-          </span>
-          <ActionButton
-            className="btn-outline-copper"
-            done={
-              st.scene_generation_llm
-                ? "Имена и описания снова берутся из шаблонов места"
-                : "Имена и описания придумывает модель; если ответ не подойдёт, сервер возьмёт шаблон"
-            }
-            run={async () =>
-              onRoom(
-                await api<Room>(`/api/campaigns/${room.id}`, {
-                  method: "PATCH",
-                  body: { scene_generation_llm: !st.scene_generation_llm },
-                }),
-              )
-            }
-          >
-            {st.scene_generation_llm ? "Брать имена из шаблонов" : "Имена от модели"}
-          </ActionButton>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className={`font-mono text-xs ${st.location_layouts ? "text-patina-hi" : "text-muted"}`}>
-            {st.location_layouts ? "● устройство из каркаса" : "○ места без устройства"}
-          </span>
-          <ActionButton
-            className="btn-outline-copper"
-            done={
-              st.location_layouts
-                ? "Новые места останутся одним местом; готовые комплексы сохранятся"
-                : "Новые места каркаса будут собираться из частей при развороте"
-            }
-            run={async () =>
-              onRoom(
-                await api<Room>(`/api/campaigns/${room.id}`, {
-                  method: "PATCH",
-                  body: { location_layouts: !st.location_layouts },
-                }),
-              )
-            }
-          >
-            {st.location_layouts ? "Выключить устройство мест" : "Включить устройство мест"}
-          </ActionButton>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className={`font-mono text-xs ${st.location_layouts_llm ? "text-patina-hi" : "text-muted"}`}>
-            {st.location_layouts_llm ? "● устройство от модели" : "○ устройство по шаблону"}
-          </span>
-          <ActionButton
-            className="btn-outline-copper"
-            done={
-              st.location_layouts_llm
-                ? "Устройство места собирает сервер без модели"
-                : "Устройство места предложит модель; если ответ не подойдёт, сервер соберёт его сам"
-            }
-            run={async () =>
-              onRoom(
-                await api<Room>(`/api/campaigns/${room.id}`, {
-                  method: "PATCH",
-                  body: { location_layouts_llm: !st.location_layouts_llm },
-                }),
-              )
-            }
-          >
-            {st.location_layouts_llm ? "Устройство по шаблону" : "Устройство от модели"}
-          </ActionButton>
-        </div>
-      </section>
 
       {/* Brief Form */}
       <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-4">

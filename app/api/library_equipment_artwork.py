@@ -6,6 +6,7 @@ from app.api.equipment_artwork import EquipmentArtworkIn, EquipmentArtworkOut, c
 from app.core import equipment_artwork as service
 from app.core.campaigns import is_admin
 from app.core.equipment_artwork_scope import library_item, library_scope
+from app.core.image_generation import image_backend
 
 PREFIX = "/api/me/characters/{hero_id}/equipment/{kind}/artwork"
 router = APIRouter(prefix=PREFIX, tags=["equipment-artwork"])
@@ -56,6 +57,7 @@ async def create(
     async def resolve_current():
         return await library_item(session, owner_id, hero_id, kind)
 
+    generator, translator = await image_backend(session, request.app.state, "equipment_artwork")
     try:
         result = await service.generate_scoped(
             session,
@@ -63,8 +65,8 @@ async def create(
             source,
             base,
             body.request_key,
-            request.app.state.equipment_artwork_generator,
-            request.app.state.equipment_artwork_translator,
+            generator,
+            translator,
             request.app.state.equipment_artwork_media_dir,
             resolve_current,
             regenerate=body.regenerate,

@@ -77,7 +77,7 @@ class RuntimeNarrativeApplier:
                 return AdaptationResult(status="failed", reason_code="campaign_not_found")
 
             # Replan=false, конец кампании или strict: черновик ждёт, мир не меняется, источник не сгорает
-            if await director_blocker(session, campaign, check_budget=False) is not None:
+            if await director_blocker(session, campaign) is not None:
                 return AdaptationResult(status="deferred", reason_code="adaptation_paused")
 
             mode = (campaign.settings or {}).get("narrative_mode")
@@ -117,11 +117,8 @@ class RuntimeNarrativeApplier:
             return result
 
 
-async def director_blocker(session: AsyncSession, campaign: Campaign, *, check_budget: bool = True) -> str | None:
+async def director_blocker(session: AsyncSession, campaign: Campaign) -> str | None:
     """Почему режиссёр сейчас не работает для кампании; None — может. Проверяется до сети и до записи мира."""
-    from sqlalchemy import func
-
-    from app.db.models import LlmCall
     from app.db.narrative import ensure_state
 
     settings = campaign.settings or {}
@@ -131,11 +128,6 @@ async def director_blocker(session: AsyncSession, campaign: Campaign, *, check_b
         return "replan_off"
     if (await ensure_state(session, campaign.id)).mode != "adaptive":
         return "strict_mode"
-    limit = settings.get("spend_limit_usd")
-    if check_budget and limit is not None:
-        spent = await session.scalar(select(func.sum(LlmCall.cost)).where(LlmCall.campaign_id == campaign.id))
-        if float(spent or 0.0) >= float(limit):
-            return "spend_limit"
     return None
 
 

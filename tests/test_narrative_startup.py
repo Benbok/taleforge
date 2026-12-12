@@ -135,9 +135,9 @@ def _director_calls(settings, cid):
     return run(settings, go)
 
 
-@pytest.mark.parametrize("patch", [{"replan": False}, {"spend_limit_usd": 0}, {"status": "ended"}])
+@pytest.mark.parametrize("patch", [{"replan": False}, {"status": "ended"}])
 def test_paused_director_keeps_job_and_never_calls_model(game_client, admin_g, llm, settings, patch):
-    """Задание, поставленное раньше, ждёт: replan=false, исчерпанный бюджет или конец кампании не зовут модель."""
+    """Задание ждёт, если режиссёр выключен или кампания завершена."""
     cid, _p1 = _setup(game_client, admin_g, settings)
 
     async def queued(s):

@@ -144,7 +144,10 @@ def test_location_initial_of_area_waits_for_its_geometry(client, admin, settings
     chapel = _areas(settings, temple)["chapel"].id
 
     async def resolve(ctx):
-        return (await _ok(ctx, "resolve_location", {"location_id": chapel, "profile_id": "minimal"}))["operation_ref"]
+        ctx.campaign.purpose = "author_workspace"
+        row = await storage.reserve_root(ctx.session, ctx.campaign, ctx.world, ctx.world.entities[chapel], minimal=True)
+        storage.activate(row)
+        return row.id
 
     initial = _play(settings, cid, resolve)
     assert _prepare(settings, cid, initial) == "ready"
@@ -161,7 +164,10 @@ def test_initial_waits_for_leased_geometry_and_activation_keeps_claimed_row(clie
     chapel = _areas(settings, temple)["chapel"].id
 
     async def resolve(ctx):
-        return (await _ok(ctx, "resolve_location", {"location_id": chapel, "profile_id": "minimal"}))["operation_ref"]
+        ctx.campaign.purpose = "author_workspace"
+        row = await storage.reserve_root(ctx.session, ctx.campaign, ctx.world, ctx.world.entities[chapel], minimal=True)
+        storage.activate(row)
+        return row.id
 
     initial = _play(settings, cid, resolve)
 

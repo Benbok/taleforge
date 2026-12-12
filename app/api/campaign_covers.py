@@ -8,6 +8,7 @@ from app.api.deps import SessionDep, UserDep
 from app.core import campaign_covers as covers
 from app.core.artwork import service
 from app.core.campaigns import get_viewer
+from app.core.image_generation import image_backend
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}/cover", tags=["campaign-covers"])
 
@@ -44,6 +45,7 @@ async def cover_status(campaign_id: str, user: UserDep, session: SessionDep, req
 async def create_cover(campaign_id: str, body: CoverIn, user: UserDep, session: SessionDep, request: Request):
     viewer = await get_viewer(session, user, campaign_id)
     state = request.app.state
+    generator, translator = await image_backend(session, state, "campaign_cover")
     try:
         await service.generate(
             session,
@@ -52,8 +54,8 @@ async def create_cover(campaign_id: str, body: CoverIn, user: UserDep, session: 
             viewer.campaign,
             body.request_key,
             body.regenerate,
-            state.campaign_cover_generator,
-            state.campaign_cover_translator,
+            generator,
+            translator,
             state.campaign_cover_media_dir,
         )
     except service.ArtworkPending as exc:

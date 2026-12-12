@@ -158,7 +158,7 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
         app.state.map_backdrop_media_dir = settings.media_dir
         from app.agents.object_icon_images import create_object_icon_generator, create_object_icon_translator
 
-        # Same switch as the map backdrop: both use the local ComfyUI and are started by an administrator.
+        # Object icons and map backdrops share the same feature flag.
         app.state.object_icon_generator = (
             create_object_icon_generator(settings) if settings.map_backdrop_enabled else None
         )

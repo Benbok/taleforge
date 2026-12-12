@@ -34,15 +34,20 @@ def _env(name: str, default: str | None = None) -> str | None:
 CAMPAIGN_FLAGS = (
     "audio_enabled",
     "sfx_enabled",
-    "scene_generation",
-    "scene_generation_llm",
-    "location_layouts",
-    "location_layouts_llm",
+)
+REMOVED_LOCATION_FLAGS = frozenset(
+    {
+        "scene_generation",
+        "scene_generation_llm",
+        "location_layouts",
+        "location_layouts_llm",
+        "location_layout_templates",
+    }
 )
 
 
 def _flags(raw: str) -> tuple[str, ...]:
-    names = tuple(x.strip() for x in raw.split(",") if x.strip())
+    names = tuple(name for x in raw.split(",") if (name := x.strip()) and name not in REMOVED_LOCATION_FLAGS)
     unknown = [x for x in names if x not in CAMPAIGN_FLAGS]
     if unknown:
         raise ValueError(f"NEW_CAMPAIGN_FLAGS: неизвестные флаги {unknown}; допустимы {', '.join(CAMPAIGN_FLAGS)}")

@@ -1,7 +1,7 @@
 """Расходы на модели для админки (этап 7, часть 6): итоги за период по дням, кампаниям, моделям и назначениям.
 
 Admin видит свои кампании, Super Admin — все и ещё служебные вызовы вне кампаний (проверка моделей).
-Лимит кампании считается за всё время, как его проверяет мастер (app/agents/master.py), а не за период.
+Отчёт показывает расходы кампании за выбранный период и за всё время.
 """
 
 from __future__ import annotations
@@ -119,10 +119,10 @@ def _rows(bucket: dict[str, dict[str, Any]], name: str) -> list[dict[str, Any]]:
 
 async def report(s: AsyncSession, user: User, days: int) -> dict[str, Any]:
     everything = user.platform_role == "super_admin"
-    q = select(Campaign.id, Campaign.name, Campaign.settings)
+    q = select(Campaign.id, Campaign.name)
     if not everything:
         q = q.where(Campaign.owner_id == user.id)
-    campaigns = {cid: (name, settings or {}) for cid, name, settings in (await s.execute(q)).all()}
+    campaigns = {cid: name for cid, name in (await s.execute(q)).all()}
 
     since = now() - timedelta(days=days)
     ids = list(campaigns)
@@ -142,7 +142,7 @@ async def report(s: AsyncSession, user: User, days: int) -> dict[str, Any]:
         _add(by_model, c.model, c)
         _add(by_purpose, c.purpose, c)
 
-    # лимит — против расходов за всё время
+    # Расходы кампании за всё время выводятся рядом с расходами за выбранный период.
     lifetime: dict[str, float] = defaultdict(float)
     if ids:
         q = select(LlmCall.campaign_id, func.sum(LlmCall.cost)).where(LlmCall.campaign_id.in_(ids))
@@ -151,13 +151,10 @@ async def report(s: AsyncSession, user: User, days: int) -> dict[str, Any]:
 
     rows = []
     for r in _rows(by_campaign, "id"):
-        name, settings = campaigns.get(r["id"], (None, {}))
-        limit = settings.get("spend_limit_usd")
         rows.append(
             {
                 **r,
-                "name": name if r["id"] else "Вне кампаний: проверка моделей и разбор приключений",
-                "limit": limit,
+                "name": campaigns.get(r["id"]) if r["id"] else "Вне кампаний: проверка моделей и разбор приключений",
                 "spent_total": round(lifetime.get(r["id"], 0.0), 6),
             }
         )

@@ -30,12 +30,12 @@ function show(r: Room) {
 }
 
 const dormant = [/Сложность вызовов/, /Рост уровней/, /Случайности в пути/, /Время на ход в бою/, /Запретные темы/];
-const removed = [/Название кампании/, /Публичная вводная/];
+const removed = [/Название кампании/, /Публичная вводная/, /Наполнение мест/];
 
 it("в универсальной кампании не показывает настройки, которые пока ничего не делают", () => {
   show(room("universal"));
   for (const label of [...dormant, ...removed, /Окно сбора реплик/]) expect(screen.queryByText(label)).toBeNull();
-  expect(screen.getByText(/Лимит расходов/)).toBeTruthy();
+  expect(screen.queryByText(/Лимит расходов/)).toBeNull();
 });
 
 it("сохраняет доступ к настройкам старых правил", () => {
@@ -60,7 +60,7 @@ it("читает и сохраняет длительность таймера �
   fireEvent.click(screen.getByRole("button", { name: /Сохранить настройки стола/i }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/campaigns/c1", expect.objectContaining({
     method: "PATCH",
-    body: JSON.stringify({ collect_duration_sec: 45, spend_limit_usd: null, brief: {} }),
+    body: JSON.stringify({ collect_duration_sec: 45, brief: {} }),
   })));
 });
 
@@ -73,6 +73,6 @@ it("разрешает изменить таймер в начатой парт�
   fireEvent.click(screen.getByRole("button", { name: /Сохранить настройки стола/i }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/campaigns/c1", expect.objectContaining({
     method: "PATCH",
-    body: JSON.stringify({ collect_duration_sec: 75, spend_limit_usd: null, brief: {} }),
+    body: JSON.stringify({ collect_duration_sec: 75, brief: {} }),
   })));
 });

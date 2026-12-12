@@ -31,16 +31,10 @@ DEFAULT_PARTY = {"min": 3, "recommended": 4, "max": 6}  # бюджет встр�
 DEFAULT_SETTINGS = {
     "turn_timeout_sec": 300,  # ход до 5 минут, игра вживую
     "collect_window_sec": 60,  # окно сбора реплик в свободном режиме
-    "spend_limit_usd": None,  # лимит расходов задаёт Admin, по умолчанию нет
     "tts_enabled": False,
     "tts_provider": "gemini",
     "tts_voice": "Fenrir",
     "narrative_mode": "adaptive",  # режим адаптации сюжета: strict / adaptive
-    # Кампании по умолчанию строятся моделью из сгенерированного пространственного плана.
-    # Владелец может отключить эти флаги настройками кампании.
-    "location_layouts": True,
-    "location_layouts_llm": True,
-    "location_layout_templates": True,
     "narrative": {
         "mode": "adaptive",
         "policy_version": "2026-10-12",

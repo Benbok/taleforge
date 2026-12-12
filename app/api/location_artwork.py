@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import SessionDep, UserDep
 from app.core import location_artwork as service
 from app.core.campaigns import get_viewer
+from app.core.image_generation import image_backend
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}/locations/{location_id}/artwork", tags=["location-artwork"])
 
@@ -43,6 +44,7 @@ async def create_artwork(
 ):
     viewer = await get_viewer(session, user, campaign_id)
     location = await service.current_location(session, viewer, location_id)
+    generator, translator = await image_backend(session, request.app.state, "location_artwork")
     try:
         return await service.generate(
             session,
@@ -50,8 +52,8 @@ async def create_artwork(
             location,
             body.request_key,
             body.regenerate,
-            request.app.state.location_artwork_generator,
-            request.app.state.location_artwork_translator,
+            generator,
+            translator,
             request.app.state.location_artwork_media_dir,
         )
     except service.ArtworkPending as exc:

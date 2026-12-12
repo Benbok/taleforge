@@ -268,6 +268,8 @@ async def generate_scoped(
     except (Exception, asyncio.CancelledError) as exc:
         cancelled = exc if isinstance(exc, asyncio.CancelledError) else None
         reason = str(exc) if isinstance(exc, PortraitError) else "generation_error"
+        if isinstance(exc, PortraitError) and reply is None:
+            reply = exc.reply
         await session.execute(
             update(EquipmentArtwork)
             .where(
@@ -289,7 +291,7 @@ async def generate_scoped(
     if cancelled:
         raise cancelled
     if audit.error:
-        raise Conflict("Не удалось создать изображение предмета. Проверьте ComfyUI и повторите попытку.")
+        raise Conflict("Не удалось создать изображение предмета. Проверьте настройки генерации и повторите попытку.")
     return await status(session, scope, source, base, True)
 
 

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.agents import voiceover, voicing
 from app.agents.llm import LLM
 from app.agents.tts import MARKUP_RE
+from app.core.scenario_game.journal import journal_text
 from app.core.scenario_game.slides import journal_audio_for, journal_slides, slide_voice_key
 from app.core.world_generation.service import Orchestrator
 from app.db.models import Campaign, Message
@@ -124,7 +125,7 @@ class MasterService:
         finally:
             self._slide_requests.pop(message_id, None)
 
-    async def voice_message(self, message_id: str, slide: int | None = None) -> None:
+    async def voice_message(self, message_id: str, slide: int | None = None, *, force: bool = False) -> None:
         """Озвучивает опубликованный текст мастера и прикрепляет записи по мере готовности."""
         key = (message_id, slide)
         if key in self._voicing:
@@ -137,13 +138,19 @@ class MasterService:
                     return
                 data = msg.data or {}
                 if slide is None:
-                    if data.get("voice_parts"):
+                    if not force and data.get("voice_parts"):
                         return
-                    text = msg.content
+                    journal = data.get("journal")
+                    if isinstance(journal, list):
+                        text = journal_text([b for b in journal if b.get("role") != "hero"])
+                    else:
+                        text = msg.content
+                    if not text.strip():
+                        return
                 else:
                     slides = journal_slides(data)
                     recording = journal_audio_for(data, slides).get(str(slide), {})
-                    if not 0 <= slide < len(slides) or recording.get("voice"):
+                    if not 0 <= slide < len(slides) or recording.get("voice") or slides[slide].get("role") == "hero":
                         return
                     text = slides[slide]["text"]
                     slide_key = slide_voice_key(text)
@@ -169,7 +176,10 @@ class MasterService:
                 return
             tasks = voiceover.VoiceJob(synth).finish(text)
             if tasks:
-                msg.data = {**(msg.data or {}), **voiceover.data_of([], len(tasks))}
+                if force:
+                    await voiceover.start(self, msg, len(tasks))
+                else:
+                    msg.data = {**(msg.data or {}), **voiceover.data_of([], len(tasks))}
                 await voiceover.attach(self, msg, tasks)
         finally:
             self._voicing.discard(key)

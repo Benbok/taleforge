@@ -6,7 +6,7 @@ import json
 import logging
 from time import monotonic
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.agents.llm import decide_model_for, model_for, review_model_for
 from app.agents.master.action_admission import obtain_prepared_action
@@ -86,10 +86,6 @@ STRUCTURED_PURPOSES = frozenset(
 
 async def _call(service, campaign, turn, purpose, payload, *, generation_id=None):
     async with service.maker() as s:
-        spent = await s.scalar(select(func.sum(LlmCall.cost)).where(LlmCall.campaign_id == campaign.id)) or 0
-        limit = (campaign.settings or {}).get("spend_limit_usd")
-        if limit is not None and spent >= float(limit):
-            raise ValueError("Model spending limit exhausted")
         cfg = (
             await s.get(AgentConfig, master_seat(campaign).agent_config_id)
             if master_seat(campaign).agent_config_id

@@ -11,7 +11,7 @@ from app.agents import world_generator
 from app.agents.llm import ScriptedLLM
 from app.core.world_generation import storage
 from app.core.world_generation.service import Orchestrator
-from app.db.models import Campaign, LlmCall, WorldGenerationState, now
+from app.db.models import LlmCall, WorldGenerationState, now
 from app.gateway.coordination import InMemoryCoordination
 from tests.game import import_base, party, quiet, run
 from tests.test_master import rows
@@ -23,19 +23,11 @@ def _fast_retry(monkeypatch):
     monkeypatch.setattr(storage, "RETRY_AFTER", timedelta(0))
 
 
-def _campaign(client, admin, settings, *, llm_on=True):
+def _campaign(client, admin, settings):
     import_base(settings)
     campaign, _heads, _hero = party(client, admin)
     quiet(client)
-    cid = campaign["id"]
-
-    async def flag(s):
-        c = await s.get(Campaign, cid)
-        c.settings = {**(c.settings or {}), "scene_generation_llm": llm_on}
-        await s.commit()
-
-    run(settings, flag)
-    return cid
+    return campaign["id"]
 
 
 def _slots(tools) -> list[str]:
@@ -111,21 +103,12 @@ def test_call_limit_survives_restart_and_model_errors_fall_back(client, admin, s
     assert row.quality == "fallback" and row.llm_attempt_count == 1  # ошибка сети не корректируется
 
 
-def test_model_off_by_default_and_late_answer_is_dropped(client, admin, settings):
-    cid = _campaign(client, admin, settings, llm_on=False)
+def test_disabled_model_and_late_answer_is_dropped(client, admin, settings):
+    cid = _campaign(client, admin, settings)
     _room_id, ref = _room(settings, cid)
-    llm = ScriptedLLM([_named])
-    assert _prepare(settings, cid, ref, Orchestrator(InMemoryCoordination(), llm=llm)) == "ready"
-    assert llm.requests == [] and _row(settings, ref).llm_attempt_count == 0
+    assert _prepare(settings, cid, ref, Orchestrator(InMemoryCoordination())) == "ready"
+    assert _row(settings, ref).llm_attempt_count == 0
 
-    cid2 = cid
-
-    async def on(s):
-        c = await s.get(Campaign, cid2)
-        c.settings = {**(c.settings or {}), "scene_generation_llm": True}
-        await s.commit()
-
-    run(settings, on)
     _other, ref2 = _room(settings, cid, name="Сарай")
 
     def slow(messages, tools):

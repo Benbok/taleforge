@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.agents import textcalls
 from app.agents.llm import LLMError
@@ -74,11 +74,6 @@ class WhisperMixin:
                 if c is None or m is None:
                     return None  # игрок отменил шёпот
                 seat = master_seat(c)
-                limit = (c.settings or {}).get("spend_limit_usd")
-                if limit is not None:
-                    spent = (await s.scalar(select(func.sum(LlmCall.cost)).where(LlmCall.campaign_id == cid))) or 0.0
-                    if spent >= float(limit):
-                        raise LLMError("лимит расходов на модели в настройках кампании исчерпан")
                 cfg = await s.get(AgentConfig, seat.agent_config_id)
                 ctx = await open_context(s, c, self.dice_factory(), turn_id=None, seat_id=seat.id)
                 char_by_seat = {ch.seat_id: ch for ch in ctx.world.characters.values() if ch.seat_id}

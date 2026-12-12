@@ -5,6 +5,7 @@ from pydantic import Field
 from app.api.deps import SessionDep, UserDep
 from app.core.campaigns import AccessDenied, Conflict, get_viewer
 from app.core.characters import get_character, public_view
+from app.core.image_generation import image_backend
 from app.core.universal.portraits import PortraitPending, generate, read_portrait
 from app.core.universal.state import card_of, game_card_of, load_library_hero
 from app.db.models import LibraryCharacter
@@ -20,6 +21,7 @@ class PortraitIn(ClosedModel):
 
 
 async def _generate(request, session, user_id, hero, body):
+    generator, translator = await image_backend(session, request.app.state, "portrait")
     try:
         await generate(
             session,
@@ -27,9 +29,9 @@ async def _generate(request, session, user_id, hero, body):
             hero,
             body.request_key,
             body.expected_revision,
-            request.app.state.portraits,
+            generator,
             request.app.state.portrait_media_dir,
-            translator=getattr(request.app.state, "portrait_translator", None),
+            translator=translator,
         )
     except PortraitPending as exc:
         raise HTTPException(409, detail={"code": "portrait_pending", "message": str(exc)}) from exc

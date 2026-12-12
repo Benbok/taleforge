@@ -30,7 +30,7 @@ from app.core.layout import store as layout_store
 from app.core.map_projection import location_plan
 from app.core.object_policy import concealed, revealed_to
 from app.core.positions import bearing_of_cell, zone_of_cell
-from app.core.preparation import container_rows, container_view
+from app.core.preparation import container_view
 from app.core.scene_view import visible_scene
 from app.core.topology import location_exits
 from app.core.universal.map import exit_details, map_entity_type, route_is_known
@@ -236,7 +236,6 @@ async def party_map(session: AsyncSession, viewer: Viewer) -> dict[str, Any]:
     areas: list[dict] = []
     if here is not None:
         by_id = {e.id: e for e in ents}
-        boxes = await container_rows(session, cid)
         for e in ents:
             if e.id not in allowed_entities or e.location_id != here.id or is_nested(e):
                 continue
@@ -273,7 +272,7 @@ async def party_map(session: AsyncSession, viewer: Viewer) -> dict[str, Any]:
                 companion = st.get("companion")
                 if isinstance(companion, dict) and isinstance(companion.get("of"), str):
                     item["companion_of"] = companion["of"]
-            box = container_view(e, boxes) if e.kind == "object" else None
+            box = container_view(e) if e.kind == "object" else None
             if box is not None:
                 item["container"] = box
             around.append(item)

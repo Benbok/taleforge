@@ -103,7 +103,7 @@ class Orchestrator:
             plan = build_plan(reservation, profile, row.target_entity_id)
             proposal = self.provider.propose(plan, catalog)
             draft = Draft(plan, proposal, catalog)
-            if self.llm is not None and (campaign.settings or {}).get("scene_generation_llm") and plan.slots:
+            if self.llm is not None and campaign.purpose == "author_workspace" and plan.slots:
                 draft.place = await _place(s, campaign.id, row.target_entity_id, profile)
                 draft.model = await _model_of(s, campaign)
         validate(plan, proposal)
@@ -165,10 +165,19 @@ class Orchestrator:
         from app.core.layout import executor
 
         try:
-            phase = await storage.phase_of(maker, claim.ref)
             async with maker() as s:
                 row = await s.get(WorldGenerationState, claim.ref)
+                if row is None:
+                    raise storage.LeaseLost("Фаза больше не существует")
+                phase = row.phase
                 universal = row.generator_version == "universal-scene-v1"
+                if not universal and (
+                    phase in {"location_initial", "container_contents"}
+                    or (phase == "location_layout" and "mandate" in (row.reservation or {}))
+                ):
+                    campaign = await s.get(Campaign, claim.campaign_id)
+                    if campaign is None or campaign.purpose != "author_workspace":
+                        raise Blocked("retired", "Автоматическое наполнение мест отключено")
             if universal:
                 from app.agents.master.world import run_phase
 
@@ -245,6 +254,10 @@ async def _dependencies(maker, campaign_id: str, ref: str) -> list[str]:
         row = await s.get(WorldGenerationState, ref)
         if row is None or row.campaign_id != campaign_id or row.phase != "location_initial":
             return []
+        if row.generator_version != "universal-scene-v1":
+            campaign = await s.get(Campaign, campaign_id)
+            if campaign.purpose != "author_workspace":
+                return []
         deps = []
         for phase in ("location_layout", "location_geometry"):
             dep = await storage.find(s, campaign_id, row.target_entity_id, phase)

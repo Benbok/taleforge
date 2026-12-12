@@ -193,6 +193,7 @@ def test_new_port_reserves_shared_budget_and_binds_warehouse(client, admin, sett
     template = next(t for t in load_catalog() if t.id == "port_quay_warehouse")
 
     async def create(ctx):
+        ctx.campaign.purpose = "author_workspace"
         root = (await _ok(ctx, "create_location", {"name": "Port"}))["location_id"]
         out = await _ok(
             ctx, "prepare_complex", {"location_id": root, "intent": template.intent.model_dump(mode="json")}
@@ -217,7 +218,6 @@ def test_new_port_reserves_shared_budget_and_binds_warehouse(client, admin, sett
     _play(settings, cid, reserve_root_shell)
 
     async def prepare(ctx):
-        ctx.campaign.settings = {**(ctx.campaign.settings or {}), "scene_generation": True}
         row = await storage.reserve_root(ctx.session, ctx.campaign, ctx.world, ctx.world.entities[warehouse_id])
         storage.activate(row)
         return row.id
@@ -240,7 +240,11 @@ def test_new_port_reserves_shared_budget_and_binds_warehouse(client, admin, sett
         await relocate_scene(ctx, ctx.world.entities[warehouse_id], [])
         await _ok(ctx, "open_container", {"character_id": hid, "container_id": chest_id})
         out = await _ok(ctx, "search_container", {"character_id": hid, "container_id": chest_id})
-        return out["operation_ref"]
+        assert out["contents"] == [] and "operation_ref" not in out
+        row = await storage.find(ctx.session, cid, chest_id, "container_contents")
+        assert row.requested_at is None
+        storage.activate(row)
+        return row.id
 
     child_ref = _play(settings, cid, open_chest)
     assert _prepare(settings, cid, child_ref) == "ready"
@@ -309,6 +313,7 @@ def test_publication_accounts_for_existing_root_reservation(client, admin, setti
             {"item_template_id": "item.rope_hempen", "qty": 1, "location_id": root_id, "reason": "authored cargo"},
         )
         root = ctx.world.entities[root_id]
+        ctx.campaign.purpose = "author_workspace"
         initial = await storage.reserve_root(ctx.session, ctx.campaign, ctx.world, root)
         initial.status = status
         initial.lease_token = "old-claim" if status == "preparing" else None

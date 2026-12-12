@@ -151,22 +151,6 @@ def _approach(ctx, hero_id: str, here: str, end: End, p: Passage, inverse: list)
     return cells.index(grid.to_master(w, here, route[-1] if route else steps.cell_of(w, hero_id)))
 
 
-async def request_area(ctx, area: Entity, inverse: list) -> list[str]:
-    """Подготовка участка до входа: геометрия и обстановка. Возвращает ref ещё не готовых фаз."""
-    from app.core.world_generation import storage
-    from app.tools.master.places import request_preparation
-
-    refs = []
-    geo = await store.request_geometry(ctx, area)
-    if geo:
-        refs.append(geo)
-    await request_preparation(ctx, area, inverse)
-    row = await storage.find(ctx.session, ctx.campaign.id, area.id, "location_initial")
-    if row is not None and row.status in ("unprepared", "preparing") and row.requested_at is not None:
-        refs.append(row.id)
-    return refs
-
-
 async def begin(
     ctx,
     hero_ids: list[str],
@@ -188,7 +172,8 @@ async def begin(
     dest = w.entities.get(dest_id or "")
     if dest is None or (other.external and dest.id == root.id):  # «снаружи» без места: у корня нет геометрии
         raise ToolError(f"за «{p.public_name}» пока ничего нет")
-    refs = await request_area(ctx, dest, inverse)
+    geometry_ref = await store.request_geometry(ctx, dest)
+    refs = [geometry_ref] if geometry_ref else []
     return Request(tuple(hero_ids), passage_ref, root.id, here, dest.id, bp.revision, tuple(refs), lane, by_player)
 
 

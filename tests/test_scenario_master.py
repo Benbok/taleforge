@@ -912,6 +912,83 @@ def test_v2_disallows_disconnected_destinations():
         apply_resolution_v2(document, state, approach_id="$unmatched", success=False)
 
 
+def test_v2_clarification_stays_in_scene_and_action_publishes_outcome_before_transition(client, admin, root):
+    from tests.test_adventure_drafts import technical_v2_graph
+
+    document = technical_v2_graph()
+    document["adventure"]["facts"][0]["description"] = "Скрытое содержимое накладных"
+    cid, sid, u1, u2, _, _ = _setup_two_player_scenario(client, admin, root, document=document)
+    maker = client.app.state.sessionmaker
+    clock = FakeClock()
+
+    async def choose(round_number, text):
+        async with maker() as db:
+            await mark_scene_ready(db, cid, u1, round_number, now_fn=clock)
+            await mark_scene_ready(db, cid, u2, round_number, now_fn=clock)
+            row = await current_round(db, sid, round_number)
+            row.deadline_at = clock() + timedelta(seconds=30)
+            for user_id in (u1, u2):
+                await submit_proposal(db, cid, user_id, round_number, text, now_fn=clock)
+            for user_id in (u1, u2):
+                await cast_vote(db, cid, user_id, round_number, f"c_{u1}", now_fn=clock)
+            await db.commit()
+
+    _run(choose(1, "Искатели"))
+    intro = ScriptedLLM([{"tool_calls": [("submit_scenario_intro", {"intro_text": "Отряд входит."})]}])
+    initial, _ = _run(resolve_scenario_intro(maker, cid, intro, now_fn=clock))
+    state_before = copy.deepcopy(initial.state)
+
+    question = "Зачем смотреть накладные?"
+    _run(choose(2, question))
+    conversation = ScriptedLLM([
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "clarification", "dialogue_npc_id": "absent_npc", "action_summary": question,
+        })]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "clarification", "dialogue_npc_id": "npc_1", "action_summary": question,
+        })]},
+        {"tool_calls": [("submit_scenario_clarification_v2", {"text": "Так вы сможете сверить записи."})]},
+    ])
+    _run(decide_scenario_round(maker, cid, conversation, now_fn=clock))
+    still_here, next_round = _run(resolve_scenario_round(maker, cid, conversation, now_fn=clock))
+    assert still_here.state == state_before
+    assert still_here.turns_played == 0 and next_round.round_number == 3
+    assert "Скрытое содержимое накладных" not in str(conversation.requests[-1]["messages"])
+
+    async def journal(round_number):
+        async with maker() as db:
+            row = await current_round(db, sid, round_number)
+            entries = await db.scalars(select(Message).where(Message.campaign_id == cid).order_by(Message.seq.desc()))
+            message = next(m for m in entries if m.data.get("round_number") == round_number)
+            return row, message.data["journal"]
+
+    resolved, blocks = _run(journal(2))
+    assert not resolved.turn_consumed and resolved.roll_result is None
+    assert [(block["role"], block["text"]) for block in blocks] == [
+        ("hero", question), ("npc", "«Так вы сможете сверить записи.»"),
+    ]
+    assert blocks[1]["speaker_id"] == "npc_1"
+
+    _run(choose(3, "Разбиваю накладные молотком"))
+    action = ScriptedLLM([
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "approach_id": "$unmatched", "action_summary": "Портит накладные",
+        })]},
+        {"tool_calls": [("submit_scenario_resolution_v2", {
+            "outcome_text": "Записи испорчены.",
+            "outcome_npc_lines": [{"speaker": "Связной", "speaker_id": "npc_1", "text": "Берегите ящик!"}],
+            "scene": [{"role": "narration", "text": "Новая сцена у архива."}],
+        })]},
+    ])
+    _run(decide_scenario_round(maker, cid, action, now_fn=clock))
+    advanced, _ = _run(resolve_scenario_round(maker, cid, action, now_fn=clock))
+    assert advanced.state["node_id"] == "n2_retry" and advanced.turns_played == 1
+    _, blocks = _run(journal(3))
+    assert [block["text"] for block in blocks[1:4]] == [
+        "Записи испорчены.", "«Берегите ящик!»", "Новая сцена у архива.",
+    ]
+
+
 def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(client, admin, root, monkeypatch):
     from tests.test_adventure_drafts import technical_v2_graph
     from app.core.scenario_game.turns import round_view_for_user

@@ -38,14 +38,9 @@ export interface Room {
   settings: {
     turn_timeout_sec?: number;
     collect_window_sec?: number;
-    spend_limit_usd?: number | null;
     excluded_themes?: string[];
     audio_enabled?: boolean;
     sfx_enabled?: boolean;
-    scene_generation?: boolean;
-    scene_generation_llm?: boolean;
-    location_layouts?: boolean;
-    location_layouts_llm?: boolean;
     tts_enabled?: boolean;
     tts_voice?: string | null;
     tts_provider?: string;

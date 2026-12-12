@@ -59,7 +59,7 @@ def test_opening_waits_for_committed_scene_preparation(game_client, admin_g, llm
 
     async def enable(s):
         campaign = await s.get(Campaign, c["id"])
-        campaign.settings = {**campaign.settings, "scene_generation": True}
+        campaign.purpose = "author_workspace"
         await s.commit()
 
     run(settings, enable)

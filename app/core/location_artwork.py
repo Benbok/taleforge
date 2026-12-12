@@ -168,6 +168,8 @@ async def generate(session, viewer, location, request_key, regenerate, generator
         audit.error = None
     except Exception as exc:
         reason = str(exc) if isinstance(exc, PortraitError) else "generation_error"
+        if isinstance(exc, PortraitError) and reply is None:
+            reply = exc.reply
         await session.execute(
             update(LocationArtwork)
             .where(
@@ -189,7 +191,7 @@ async def generate(session, viewer, location, request_key, regenerate, generator
         message = (
             "Описание места изменилось. Попробуйте создать иллюстрацию ещё раз."
             if audit.error == "stale_location"
-            else ("Не удалось создать иллюстрацию. Прежняя картинка сохранена; проверьте ComfyUI и попробуйте ещё раз.")
+            else "Не удалось создать иллюстрацию. Прежняя картинка сохранена. Проверьте настройки генерации."
         )
         raise Conflict(message)
     return await status(session, viewer, location, True)

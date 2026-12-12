@@ -64,6 +64,17 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class ImageGenerationSettings(Base):
+    __tablename__ = "image_generation_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_image_generation_singleton"),
+        CheckConstraint("provider IN ('comfyui', 'gemini')", name="ck_image_generation_provider"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(16))
+
+
 class AgentConfig(Base):
     """Настройки агента на месте: провайдер, модель, персона. Ключи провайдеров — только в окружении."""
 

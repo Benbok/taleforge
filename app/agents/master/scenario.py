@@ -223,18 +223,34 @@ DECIDE_V2_TOOL = {
     "type": "function",
     "function": {
         "name": "submit_scenario_decision_v2",
-        "description": "Сопоставить победившую заявку с доступным способом узла, $improvised или $unmatched.",
+        "description": "Отделить уточнение в текущей сцене от заявки на действие и выбрать способ действия.",
         "parameters": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["approach_id", "action_summary"],
+            "required": ["action_summary"],
             "properties": {
+                "kind": {"type": "string", "enum": ["action", "clarification"]},
                 "approach_id": {"type": "string", "minLength": 1},
+                "dialogue_npc_id": {"type": "string", "minLength": 1},
                 "action_summary": {"type": "string", "minLength": 1},
                 "risk": {"type": ["string", "null"]},
                 "narration": {"type": ["string", "null"]},
                 "move_to_location_id": {"type": ["string", "null"]},
             },
+        },
+    },
+}
+
+CLARIFICATION_V2_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "submit_scenario_clarification_v2",
+        "description": "Ответить на вопрос о текущей сцене.",
+        "parameters": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["text"],
+            "properties": {"text": {"type": "string", "minLength": 1}},
         },
     },
 }
@@ -251,6 +267,7 @@ RESOLVE_V2_TOOL = {
             "properties": {
                 "npc_lines": NPC_LINES,
                 "outcome_text": {"type": "string", "minLength": 1},
+                "outcome_npc_lines": NPC_LINES,
                 "scene": SCENE_BLOCKS,
             },
         },
@@ -325,10 +342,14 @@ def _scene_blocks(value: Any, *, opening: bool = False) -> list[JournalBlock]:
 
 async def prepare_scenario_opening(maker, campaign_id: str, user: User, llm: LLM) -> list[JournalBlock] | None:
     """Форматирует вступление до запуска таймера и без открытой транзакции во время запроса к модели."""
+    from app.core.chat import has_ready_player_hero
+
     async with maker() as db:
         viewer = await get_viewer(db, user, campaign_id)
         scenario = await get_scenario_session(db, campaign_id)
         if not viewer.can_control_session or scenario is None or scenario.status != "lobby":
+            return None
+        if not await has_ready_player_hero(db, campaign_id):
             return None
         document = await load_scenario_document(db, scenario)
         source = opening_narration(document)
@@ -514,8 +535,8 @@ def _validate_decision_args_v2(
 ) -> dict[str, Any]:
     approach_id = str(args.get("approach_id") or "").strip()
     action_summary = str(args.get("action_summary") or "").strip()
-    if not approach_id or not action_summary:
-        raise ScenarioMasterError("решение мастера v2 требует approach_id и action_summary")
+    if not action_summary:
+        raise ScenarioMasterError("решение мастера v2 требует action_summary")
 
     narration = str(args.get("narration") or "").strip()
     move_to = args.get("move_to_location_id") or None
@@ -525,6 +546,17 @@ def _validate_decision_args_v2(
     _, node = v2_active_node(document, scenario.state or {})
     if node is None or node.get("kind") != "scene":
         raise ScenarioMasterError("активный узел не является игровой сценой")
+
+    npc_id = args.get("dialogue_npc_id")
+    if args.get("kind") == "clarification":
+        if approach_id or move_to:
+            raise ScenarioMasterError("для уточнения оставь только action_summary и, при обращении к NPC, dialogue_npc_id")
+        if npc_id and not _current_npc(context, npc_id):
+            raise ScenarioMasterError("для диалога укажи присутствующего в текущей сцене NPC")
+        return {"kind": "clarification", "action_summary": action_summary, "dialogue_npc_id": npc_id}
+
+    if not approach_id or npc_id:
+        raise ScenarioMasterError("для заявки на действие укажи approach_id без dialogue_npc_id")
 
     if approach_id == "$unmatched":
         try:
@@ -667,6 +699,14 @@ def _npc_blocks(npc_lines: Any) -> list[JournalBlock]:
                 block["speaker_id"] = speaker_id
             blocks.append(block)
     return blocks
+
+
+def _current_npc(context: dict[str, Any], npc_id: str | None) -> dict[str, Any] | None:
+    return next(
+        (npc for location in context.get("accessible_locations", []) if location["is_current"]
+         for npc in location["npcs"] if npc["id"] == npc_id),
+        None,
+    )
 
 
 def _resolution_journal(
@@ -881,6 +921,64 @@ async def decide_scenario_round(
         return next_or_updated
 
 
+async def _resolve_v2_clarification(
+    maker, campaign_id: str, round_number: int, context: dict, decision: dict,
+    llm: LLM, *, model: str, temperature: float, api_base: str | None, now_fn: Callable[[], Any],
+) -> tuple[ScenarioSession | None, ScenarioRound | None]:
+    npc_id = decision.get("dialogue_npc_id")
+    npc = _current_npc(context, npc_id)
+    if npc_id and npc is None:
+        text = "В этой сцене некому ответить на этот вопрос."
+    else:
+        situation = context["situation"]
+        location = next((loc for loc in context["accessible_locations"] if loc["is_current"]), {})
+        prompt = _render_prompt(
+            "scenario_clarification_v2.j2",
+            question=context["winning_proposal"]["text"],
+            location=location.get("title", "Текущая сцена"),
+            description=location.get("description", ""),
+            features=location.get("features", []),
+            objects=location.get("objects", []),
+            facts=[fact for fact in situation["existing_facts"] if fact["visibility"] == "public"],
+            clues=situation["revealed_clues"],
+            recent_scenes=context["recent_scenes"],
+            npc_title=npc["title"] if npc else None,
+            npc_role=npc["role"] if npc else None,
+        )
+
+        def validate_reply(args: dict[str, Any]) -> str:
+            text = args["text"].strip()
+            if not text:
+                raise ScenarioMasterError("ответ на уточнение должен содержать текст")
+            return text
+
+        try:
+            text = await _request_validated_master_tool(
+                llm, prompt, CLARIFICATION_V2_TOOL, validate_reply,
+                model=model, temperature=temperature, api_base=api_base,
+            )
+        except ScenarioMasterError as exc:
+            log.warning("сценарий %s, окно %s: ответ на уточнение недоступен: %s", campaign_id, round_number, exc)
+            text = "Я ничего больше не могу сказать об этом." if npc else "Пока об этом ничего больше не известно."
+
+    if npc:
+        blocks = _npc_blocks([{"speaker": npc["title"], "speaker_id": npc["id"], "text": text}])
+    else:
+        blocks = [{"role": "narration", "text": text}]
+    async with maker() as db:
+        try:
+            scenario, next_round, _ = await finish_round_resolution(
+                db, campaign_id, round_number, consume_turn=False, journal=blocks,
+                resolution_data={"kind": "clarification", "summary": text, "narration": journal_text(blocks)},
+                now_fn=now_fn,
+            )
+        except Conflict:
+            await db.rollback()
+            return None, None
+        await db.commit()
+        return scenario, next_round
+
+
 async def resolve_scenario_round(
     maker: async_sessionmaker[AsyncSession],
     campaign_id: str,
@@ -915,6 +1013,12 @@ async def resolve_scenario_round(
     dialogue_npc_id = decision.get("dialogue_npc_id")
 
     if is_v2(document):
+        if decision.get("kind") == "clarification":
+            return await _resolve_v2_clarification(
+                maker, campaign_id, round_number, context, decision, llm,
+                model=model, temperature=temperature, api_base=api_base, now_fn=now_fn,
+            )
+
         approach_id = str(decision.get("approach_id") or "$unmatched")
         if approach_id == "$unmatched" or decision.get("v2_outcome") == "failure":
             v2_success = False
@@ -980,21 +1084,23 @@ async def resolve_scenario_round(
             args = {"outcome_text": fallback_outcome}
 
         outcome_text = str(args.get("outcome_text") or "").strip()
-        scene = _scene_blocks(args.get("scene"))
-        blocks = present_npc_lines(scene or _npc_blocks(args.get("npc_lines")), document, new_state)
+        outcome_block: JournalBlock = {"role": "narration", "text": outcome_text}
+        blocks = [outcome_block, *present_npc_lines(_npc_blocks(args.get("outcome_npc_lines")), document, base_state)]
         if outcome_meta.get("ending_id"):
-            blocks = [{"role": "narration", "text": outcome_text}, {
+            blocks.append({
                 "role": "narration",
                 "text": f"{next_node['title']}. {next_node['description']}",
-            }]
+            })
         else:
-            if not scene or not blocks:
-                blocks = [{"role": "narration", "text": outcome_text}, {
-                    "role": "narration",
-                    "text": next_node["description"],
-                }]
-            if next_npc_lines and not any(b.get("role") == "npc" for b in blocks):
-                blocks.extend(next_npc_lines)
+            scene = present_npc_lines(_scene_blocks(args.get("scene")), document, new_state)
+            if scene and scene[0] == outcome_block:
+                scene = scene[1:]
+            if not scene:
+                scene = [{"role": "narration", "text": next_node["description"]}]
+                scene.extend(present_npc_lines(_npc_blocks(args.get("npc_lines")), document, new_state))
+            if not any(block["role"] == "npc" for block in scene):
+                scene.extend(next_npc_lines)
+            blocks.extend(scene)
             blocks.append(scene_goal_prompt(document, new_state, blocks, None, previous_state=base_state))
 
         new_history = list(new_state.get("history") or [])

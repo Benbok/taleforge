@@ -36,7 +36,7 @@ CAMPAIGN_FIELDS = (
     "name", "ruleset_id", "ruleset_version", "pack_id", "pack_version", "difficulty", "party_size_recommended",
     "public_intro", "content_chain",
 )  # fmt: skip
-SETTING_FLAGS = ("narrative_mode", "scene_generation", "scene_generation_llm", "location_layouts")
+SETTING_FLAGS = ("narrative_mode",)
 
 
 class SnapshotError(Exception):

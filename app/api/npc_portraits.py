@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import SessionDep, UserDep
 from app.core import npc_portraits as service
 from app.core.campaigns import NotFound, get_viewer
+from app.core.image_generation import image_backend
 
 router = APIRouter(prefix="/api/campaigns/{campaign_id}/npcs/{npc_id}/portraits", tags=["npc-portraits"])
 
@@ -51,6 +52,7 @@ async def generate(
     campaign_id: str, npc_id: str, body: GenerateIn, session: SessionDep, user: UserDep, request: Request
 ):
     viewer, source = await context(session, user, campaign_id, npc_id)
+    generator, translator = await image_backend(session, request.app.state, "npc_portrait")
     try:
         return await service.generate(
             session,
@@ -58,8 +60,8 @@ async def generate(
             npc_id,
             source,
             body.request_key,
-            request.app.state.npc_portrait_generator,
-            request.app.state.npc_portrait_translator,
+            generator,
+            translator,
             request.app.state.npc_portrait_media_dir,
         )
     except service.PortraitPending as exc:

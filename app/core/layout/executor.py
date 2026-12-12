@@ -13,7 +13,6 @@ from dataclasses import asdict, replace
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
 
 from app.core.layout import geometry, store
 from app.core.layout.contracts import Blueprint, LayoutError
@@ -41,7 +40,7 @@ async def run(maker, dice_factory, claim: storage.Claim, phase: str, provider, l
 
 async def _draft(maker, claim: storage.Claim, provider, llm=None) -> tuple[Blueprint, str, list[str], storage.Claim]:
     """Замысел резерва → blueprint. Ручной замысел ведущего — как в поставке 1. Мандат каркаса — сначала модель
-    (если включена и расходы позволяют), затем лестница детерминированных замыслов. Ни один не лёг — ``blocked``."""
+    (если включена), затем лестница детерминированных замыслов. Ни один не лёг — ``blocked``."""
     from app.core import plot_anchors
     from app.core.layout import spatial
     from app.core.world_generation.service import _model_of
@@ -51,9 +50,8 @@ async def _draft(maker, claim: storage.Claim, provider, llm=None) -> tuple[Bluep
         res = dict(row.reservation or {})
         waiting = [b.anchor_id for b in await plot_anchors.reserved_for(s, claim.campaign_id, row.target_entity_id)]
         campaign = await s.get(Campaign, claim.campaign_id)
-        wants = llm is not None and "mandate" in res and bool((campaign.settings or {}).get("location_layouts_llm"))
+        wants = llm is not None and "mandate" in res and campaign.purpose == "author_workspace"
         model = await _model_of(s, campaign) if wants else None
-        over = wants and await _over_spend(s, campaign)
     kw = {"seed": int(res["seed"]), "root_id": res["root_id"], "plot_id": res.get("plot_id")}
     notes: list[str] = []
     diagnostics: list[str] = []
@@ -84,9 +82,7 @@ async def _draft(maker, claim: storage.Claim, provider, llm=None) -> tuple[Bluep
                 )
         elif isinstance(selection, dict):
             diagnostics.append(f"template_rejected:{selection.get('reason', 'no_candidate')}")
-        if over:
-            notes.append("fallback:spend_limit")
-        elif model is not None:
+        if model is not None:
             intent, reason, claim = await _ask_model(maker, claim, llm, model, mandate, provider, kw)
             if intent is not None:
                 return _with_anchors(provider.propose(intent, **kw), waiting), "normal", notes + diagnostics, claim
@@ -114,14 +110,6 @@ async def _draft(maker, claim: storage.Claim, provider, llm=None) -> tuple[Bluep
                 notes.append("fallback:layout")
             return _with_anchors(bp, waiting), quality, notes + diagnostics, claim
     raise Blocked("layout_unsatisfiable", "; ".join(errors[:6]))
-
-
-async def _over_spend(s, campaign) -> bool:
-    limit = (campaign.settings or {}).get("spend_limit_usd")
-    if limit is None:
-        return False
-    spent = await s.scalar(select(func.sum(LlmCall.cost)).where(LlmCall.campaign_id == campaign.id))
-    return float(spent or 0.0) >= float(limit)
 
 
 async def _ask_model(maker, claim, llm, model, mandate, provider, kw) -> tuple[LayoutIntent | None, str, Claim]:
@@ -227,9 +215,10 @@ async def _publish_layout(
                 residents.append(en.id)
     passages = {p.passage_ref: {"state": p.state, "hidden": p.hidden} for p in bp.passages}
     root.state = {**(root.state or {}), "blueprint": bp.to_json(), "areas": ids, "passages": passages}
-    from app.core.world_generation.storage import reserve_complex
+    if ctx.campaign.purpose == "author_workspace":
+        from app.core.world_generation.storage import reserve_complex
 
-    await reserve_complex(ctx, root, bp)
+        await reserve_complex(ctx, root, bp)
     rows_ = {}
     for area in bp.areas:
         g = await store.reserve_geometry(ctx.session, ctx.campaign.id, root, ctx.world.entities[ids[area.area_ref]], bp)

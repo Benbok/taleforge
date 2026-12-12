@@ -974,18 +974,6 @@
       "title": "Public Intro",
       "type": "string"
      },
-     "spend_limit_usd": {
-      "anyOf": [
-       {
-        "minimum": 0.0,
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Spend Limit Usd"
-     },
      "test_mode": {
       "default": false,
       "description": "тестовая кампания: видны черновые записи пакета",
@@ -1410,39 +1398,6 @@
       ],
       "title": "Leveling"
      },
-     "location_layout_templates": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Location Layout Templates"
-     },
-     "location_layouts": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Location Layouts"
-     },
-     "location_layouts_llm": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Location Layouts Llm"
-     },
      "name": {
       "anyOf": [
        {
@@ -1522,28 +1477,6 @@
       ],
       "title": "Roll Duration Sec"
      },
-     "scene_generation": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Scene Generation"
-     },
-     "scene_generation_llm": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Scene Generation Llm"
-     },
      "sfx_enabled": {
       "anyOf": [
        {
@@ -1554,18 +1487,6 @@
        }
       ],
       "title": "Sfx Enabled"
-     },
-     "spend_limit_usd": {
-      "anyOf": [
-       {
-        "minimum": 0.0,
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Spend Limit Usd"
      },
      "tts_enabled": {
       "anyOf": [
@@ -5401,6 +5322,98 @@
      "companions"
     ],
     "title": "HeroPublic",
+    "type": "object"
+   },
+   "ImageGenerationCheckOut": {
+    "properties": {
+     "latency_ms": {
+      "title": "Latency Ms",
+      "type": "integer"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "preview": {
+      "title": "Preview",
+      "type": "string"
+     },
+     "provider": {
+      "enum": [
+       "comfyui",
+       "gemini"
+      ],
+      "title": "Provider",
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "model",
+     "latency_ms",
+     "preview"
+    ],
+    "title": "ImageGenerationCheckOut",
+    "type": "object"
+   },
+   "ImageGenerationIn": {
+    "properties": {
+     "provider": {
+      "enum": [
+       "comfyui",
+       "gemini"
+      ],
+      "title": "Provider",
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider"
+    ],
+    "title": "ImageGenerationIn",
+    "type": "object"
+   },
+   "ImageGenerationOut": {
+    "properties": {
+     "gemini_configured": {
+      "title": "Gemini Configured",
+      "type": "boolean"
+     },
+     "gemini_model": {
+      "title": "Gemini Model",
+      "type": "string"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "enum": [
+         "comfyui",
+         "gemini"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Provider"
+     },
+     "server_provider": {
+      "enum": [
+       "comfyui",
+       "gemini"
+      ],
+      "title": "Server Provider",
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "server_provider",
+     "gemini_configured",
+     "gemini_model"
+    ],
+    "title": "ImageGenerationOut",
     "type": "object"
    },
    "ImportIn": {
@@ -11394,7 +11407,7 @@
     "additionalProperties": false,
     "properties": {
      "collect_duration_sec": {
-      "default": 60,
+      "default": 120,
       "maximum": 3600.0,
       "minimum": 1.0,
       "title": "Collect Duration Sec",
@@ -11442,11 +11455,17 @@
       "type": "integer"
      },
      "turn_limit": {
-      "default": 30,
-      "maximum": 500.0,
-      "minimum": 1.0,
-      "title": "Turn Limit",
-      "type": "integer"
+      "anyOf": [
+       {
+        "maximum": 500.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Limit"
      },
      "voting_duration_sec": {
       "default": 60,
@@ -11489,6 +11508,11 @@
       "title": "Roll Duration Sec",
       "type": "integer"
      },
+     "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+     },
      "session_id": {
       "title": "Session Id",
       "type": "string"
@@ -11502,8 +11526,15 @@
       "type": "string"
      },
      "turn_limit": {
-      "title": "Turn Limit",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Limit"
      },
      "turns_played": {
       "title": "Turns Played",
@@ -11526,7 +11557,6 @@
      "draft_revision",
      "status",
      "settings_locked",
-     "turn_limit",
      "collect_duration_sec",
      "voting_duration_sec",
      "roll_duration_sec",
@@ -11792,6 +11822,28 @@
    "ScenarioPublicView": {
     "additionalProperties": false,
     "properties": {
+     "branch_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Branch Id"
+     },
+     "branch_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Branch Title"
+     },
      "campaign_id": {
       "title": "Campaign Id",
       "type": "string"
@@ -11842,6 +11894,17 @@
       ],
       "title": "Location"
      },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
      "npcs": {
       "items": {
        "additionalProperties": true,
@@ -11849,6 +11912,17 @@
       },
       "title": "Npcs",
       "type": "array"
+     },
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Objective"
      },
      "passages": {
       "items": {
@@ -11892,6 +11966,11 @@
       "title": "Roll Duration Sec",
       "type": "integer"
      },
+     "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+     },
      "session_id": {
       "title": "Session Id",
       "type": "string"
@@ -11917,8 +11996,26 @@
       "type": "string"
      },
      "turn_limit": {
-      "title": "Turn Limit",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Limit"
+     },
+     "turn_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Number"
      },
      "turns_played": {
       "title": "Turns Played",
@@ -11937,7 +12034,6 @@
      "draft_revision",
      "status",
      "settings_locked",
-     "turn_limit",
      "collect_duration_sec",
      "voting_duration_sec",
      "roll_duration_sec",
@@ -12086,6 +12182,30 @@
    "ScenarioStatePayload": {
     "additionalProperties": false,
     "properties": {
+     "branch_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Branch Id"
+     },
+     "branch_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Branch Title"
+     },
      "can_roll": {
       "title": "Can Roll",
       "type": "boolean"
@@ -12200,12 +12320,36 @@
        }
       ]
      },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Node Id"
+     },
      "npcs": {
       "items": {
        "$ref": "#/components/schemas/ScenarioNpcView"
       },
       "title": "Npcs",
       "type": "array"
+     },
+     "objective": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Objective"
      },
      "participants_count": {
       "title": "Participants Count",
@@ -12308,6 +12452,11 @@
       "title": "Scene Ready Count",
       "type": "integer"
      },
+     "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+     },
      "selected_card_id": {
       "anyOf": [
        {
@@ -12357,8 +12506,28 @@
       "type": "integer"
      },
      "turn_limit": {
-      "title": "Turn Limit",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Turn Limit"
+     },
+     "turn_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Turn Number"
      },
      "turns_played": {
       "title": "Turns Played",
@@ -12381,7 +12550,6 @@
      "server_now",
      "deadline_at",
      "turns_played",
-     "turn_limit",
      "collect_duration_sec",
      "voting_duration_sec",
      "roll_duration_sec",
@@ -12434,6 +12602,11 @@
       "title": "Roll Duration Sec",
       "type": "integer"
      },
+     "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+     },
      "session_id": {
       "title": "Session Id",
       "type": "string"
@@ -12447,8 +12620,15 @@
       "type": "string"
      },
      "turn_limit": {
-      "title": "Turn Limit",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Limit"
      },
      "turns_played": {
       "title": "Turns Played",
@@ -12466,7 +12646,6 @@
      "draft_revision",
      "status",
      "settings_locked",
-     "turn_limit",
      "collect_duration_sec",
      "voting_duration_sec",
      "roll_duration_sec",
@@ -12497,6 +12676,11 @@
       "title": "Roll Duration Sec",
       "type": "integer"
      },
+     "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+     },
      "session_id": {
       "title": "Session Id",
       "type": "string"
@@ -12510,8 +12694,15 @@
       "type": "string"
      },
      "turn_limit": {
-      "title": "Turn Limit",
-      "type": "integer"
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn Limit"
      },
      "turns_played": {
       "title": "Turns Played",
@@ -12533,7 +12724,8 @@
      "collect_duration_sec",
      "voting_duration_sec",
      "roll_duration_sec",
-     "turns_played"
+     "turns_played",
+     "schema_version"
     ],
     "title": "ScenarioSummaryOut",
     "type": "object"
@@ -15384,6 +15576,122 @@
     ]
    }
   },
+  "/api/admin/image-generation": {
+   "get": {
+    "operationId": "get_image_generation_api_admin_image_generation_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageGenerationOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Get Image Generation",
+    "tags": [
+     "admin"
+    ]
+   },
+   "put": {
+    "operationId": "update_image_generation_api_admin_image_generation_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImageGenerationIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageGenerationOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Image Generation",
+    "tags": [
+     "admin"
+    ]
+   }
+  },
+  "/api/admin/image-generation/check": {
+   "post": {
+    "operationId": "check_image_generation_api_admin_image_generation_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImageGenerationIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageGenerationCheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Check Image Generation",
+    "tags": [
+     "admin"
+    ]
+   }
+  },
   "/api/admin/modules": {
    "get": {
     "operationId": "list_modules_api_admin_modules_get",
@@ -17530,6 +17838,61 @@
      }
     ],
     "summary": "Project Adventure Document",
+    "tags": [
+     "author"
+    ]
+   },
+   "put": {
+    "operationId": "update_project_adventure_document_api_author_projects__project_id__adventure_document_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DraftWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftDetail"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Project Adventure Document",
     "tags": [
      "author"
     ]
@@ -22744,6 +23107,16 @@
         }
        ],
        "title": "Slide"
+      }
+     },
+     {
+      "in": "query",
+      "name": "force",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Force",
+       "type": "boolean"
       }
      }
     ],

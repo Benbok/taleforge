@@ -8,6 +8,7 @@ import CabinetLink from "./CabinetLink";
 import ChatFeed from "./ChatFeed";
 import ProposalDictation from "./ProposalDictation";
 import ScenarioJournal from "./ScenarioJournal";
+import ScenarioParty from "./ScenarioParty";
 import ScenarioQuestProgress from "./ScenarioQuestProgress";
 import SceneSlides from "./SceneSlides";
 import SessionControls from "./SessionControls";
@@ -62,6 +63,7 @@ export default function ScenarioChat({
   const messages = useGame((s) => s.messages);
 
   const [draftText, setDraftText] = useState("");
+  const [stageFullscreen, setStageFullscreen] = useState(false);
   const [viewMode, setViewMode] = useState<"stage" | "history" | "journal">("stage");
   const lastRoundRef = useRef<number>(0);
 
@@ -184,9 +186,19 @@ export default function ScenarioChat({
   const otherClues = scenario?.revealed_clues.filter((clue) => !questClues.has(clue.id)) ?? [];
 
   return (
-    <div className="flex h-dvh flex-col bg-bg">
-      <Header><BackButton fallback="/" /></Header>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3">
+    <div
+      className={`flex flex-col bg-bg ${
+        stageFullscreen ? "h-dvh overflow-hidden" : "min-h-dvh lg:h-dvh lg:overflow-hidden"
+      }`}
+    >
+      <div className={stageFullscreen ? "hidden" : undefined}>
+        <Header><BackButton fallback="/" /></Header>
+      </div>
+      <div
+        className={`flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-4 py-3 ${
+          stageFullscreen ? "hidden" : "flex"
+        }`}
+      >
         <div>
           <p className="text-xs text-patina">
             {isLegacy
@@ -220,6 +232,7 @@ export default function ScenarioChat({
             </span>
           )}
           <CabinetLink campaignId={campaignId} canManage={canManage} />
+          <ScenarioParty key={campaignId} campaignId={campaignId} name={scenario?.party_name} />
           {!isLegacy && (
             <div className="inline-flex rounded-xl border border-line bg-raised p-0.5 text-xs" role="group" aria-label="Режим просмотра">
               <button
@@ -250,9 +263,20 @@ export default function ScenarioChat({
       </div>
       <ConnectionBanner />
 
-      <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-3 lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-5 lg:p-5">
-        <aside id="scenario-scene-info" className="flex min-h-0 min-w-0 max-h-[34dvh] flex-col gap-3 overflow-y-auto lg:row-span-2 lg:max-h-full"
-          aria-label="Сведения сцены">
+      <div
+        className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 ${
+          stageFullscreen
+            ? "grid-rows-[minmax(0,1fr)_auto] gap-2 p-2 sm:gap-3 sm:p-4"
+            : "gap-3 p-3 lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-5 lg:p-5"
+        }`}
+      >
+        <aside
+          id="scenario-scene-info"
+          className={`row-start-3 min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1 lg:row-span-2 lg:min-h-0 lg:overflow-y-auto ${
+            stageFullscreen ? "hidden" : "flex"
+          }`}
+          aria-label="Сведения сцены"
+        >
           {questProgress && <ScenarioQuestProgress progress={questProgress} />}
 
           {scenario?.situation && (
@@ -379,11 +403,21 @@ export default function ScenarioChat({
           )}
         </aside>
 
-        <main className="row-start-2 flex min-h-0 min-w-0 flex-col gap-3 lg:col-start-2 lg:row-start-1">
+        <main
+          className={`row-start-1 flex min-w-0 flex-col gap-3 ${
+            stageFullscreen ? "min-h-0" : "min-h-[48dvh] lg:col-start-2 lg:row-start-1 lg:min-h-0"
+          }`}
+        >
           {viewMode === "journal" && !isLegacy ? (
             <ScenarioJournal campaignId={campaignId} />
           ) : viewMode === "stage" && !isLegacy && currentSceneMessage ? (
-            <SceneSlides campaignId={campaignId} message={currentSceneMessage} heroes={heroes} />
+            <SceneSlides
+              campaignId={campaignId}
+              message={currentSceneMessage}
+              heroes={heroes}
+              fullscreen={stageFullscreen}
+              onToggleFullscreen={() => setStageFullscreen((v) => !v)}
+            />
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface">
               <ChatFeed campaignId={campaignId} sceneJournal={!isLegacy} activePrompt={activePrompt} />
@@ -414,8 +448,15 @@ export default function ScenarioChat({
           )}
         </main>
           {isActive && scenario && viewMode !== "journal" && (
-            <section id="scenario-turn-panel" aria-label="Панель хода группы"
-              className="card row-start-3 max-h-[36dvh] min-w-0 space-y-4 overflow-y-auto p-4 sm:p-5 lg:col-start-2 lg:row-start-2">
+            <section
+              id="scenario-turn-panel"
+              aria-label="Панель хода группы"
+              className={`card row-start-2 min-w-0 space-y-4 ${
+                stageFullscreen
+                  ? "max-h-[40dvh] overflow-y-auto p-3 sm:p-5"
+                  : "p-4 sm:p-5 lg:col-start-2 lg:row-start-2 lg:max-h-[36dvh] lg:overflow-y-auto"
+              }`}
+            >
               {panelPrompt && (
                 <div className="border-l-2 border-accent pl-3">
                   <p className="text-xs font-semibold text-accent">Мастер · игрокам</p>

@@ -19,10 +19,9 @@ from app.core.world_generation.policy import build_plan, child_seed, root_reserv
 from app.core.world_generation.profiles import MINIMAL, ProfileError, eligible, load_profile, parse_profile
 from app.core.world_generation.service import Orchestrator
 from app.core.world_generation.validation import validate
-from app.db.models import Campaign, Character, Entity, Event, NarrativeFact, WorldGenerationState, now
+from app.db.models import Campaign, Entity, Event, NarrativeFact, WorldGenerationState, now
 from app.db.session import make_engine, make_sessionmaker
 from app.gateway.coordination import InMemoryCoordination
-from app.tools.registry import execute
 from tests.game import import_base, party, quiet, run
 from tests.test_map import _ok, _play
 from tests.test_master import DONE, act, admin_g, dice, game_client, llm, rows  # noqa: F401 — фикстуры хода
@@ -68,8 +67,12 @@ def _room(settings, cid, name="Склад", profile="scene_profile.warehouse"):
 
     async def build(ctx):
         room = (await _ok(ctx, "create_location", {"name": name, "make_current": True}))["location_id"]
-        out = await _ok(ctx, "resolve_location", {"location_id": room, "profile_id": profile})
-        return room, out["operation_ref"]
+        ctx.campaign.purpose = "author_workspace"
+        location = ctx.world.entities[room]
+        location.state = {**location.state, "scene_profile": profile}
+        row = await storage.reserve_root(ctx.session, ctx.campaign, ctx.world, location)
+        storage.activate(row)
+        return room, row.id
 
     return _play(settings, cid, build)
 
@@ -337,137 +340,6 @@ def test_recovery_prepares_only_requested_phases(client, admin, settings):
     _with_maker(settings, lambda maker: Orchestrator(InMemoryCoordination()).run_due(maker))
     for child in rows(settings, WGS, WGS.phase == "container_contents"):
         assert child.status == "unprepared" and child.requested_at is None  # закрытое неисследованное не трогаем
-
-
-# --- исследование контейнера ---
-
-
-def test_search_container_charges_once_and_reads_ready_contents(client, admin, settings, monkeypatch):
-    import_base(settings)
-    campaign, _heads, hero = party(client, admin)
-    quiet(client)
-    cid, hid = campaign["id"], hero["id"]
-    room, ref = _room(settings, cid)
-
-    async def move_in(ctx):
-        await _ok(ctx, "move", {"character_ids": [hid], "location_id": room})
-
-    _play(settings, cid, move_in)
-    assert _prepare(settings, cid, ref) == "ready"
-    chest = next(o["id"] for o in _row(settings, ref).result_manifest["objects"] if o["slot_ref"].startswith("cont"))
-    child = run(settings, lambda s: s.scalar(select(WGS).where(WGS.target_entity_id == chest)))
-
-    from app.tools.master import generation
-
-    charged = []
-    real_charge = generation.economy.charge
-
-    def counting(ctx, hero_id, kind, bonus=False):
-        charged.append((hero_id, kind))
-        return real_charge(ctx, hero_id, kind, bonus)
-
-    monkeypatch.setattr(generation.economy, "charge", counting)
-
-    async def first(ctx):
-        await _ok(ctx, "open_container", {"character_id": hid, "container_id": chest})
-        peek = await _ok(ctx, "inspect_container", {"character_id": hid, "container_id": chest})
-        assert peek["contents"] is None and peek["note"] == "не исследован"
-        loose = await _ok(ctx, "place_item", {"item_template_id": "item.torch", "reason": "лежит на полу"})
-        stored = await execute(
-            ctx, "store_object", {"character_id": hid, "container_id": chest, "object_id": loose["entity_id"]}
-        )
-        assert not stored["ok"] and "не исследовано" in stored["error"]
-        a = await execute(ctx, "search_container", {"character_id": hid, "container_id": chest}, key="s:1")
-        assert a["ok"] and a["result"] == {"container_id": chest, "accepted": True, "operation_ref": child.id}
-        assert a["status"]["status"] == "pending" and child.id in ctx.operation_refs and hid in ctx.closed
-        b = await execute(ctx, "search_container", {"character_id": hid, "container_id": chest}, key="s:2")
-        assert b["result"] == a["result"]  # тот же герой, новый ключ: исходная квитанция
-
-        other = Character(
-            campaign_id=cid,
-            name="Другой",
-            status="approved",
-            location_id=room,
-            sheet=dict(ctx.world.characters[hid].sheet),
-        )
-        ctx.session.add(other)
-        await ctx.session.flush()
-        ctx.world.characters[other.id] = other
-        c = await _ok(ctx, "search_container", {"character_id": other.id, "container_id": chest})
-        assert c["status"] == "pending" and c["operation_ref"] == child.id
-        return other.id
-
-    _play(settings, cid, first)
-    assert charged == [(hid, "search")]
-    assert _prepare(settings, cid, child.id) == "ready"
-    items = {o["id"] for o in _row(settings, child.id).result_manifest["objects"]}
-
-    async def ready(ctx):
-        seen = await _ok(ctx, "search_container", {"character_id": hid, "container_id": chest})
-        assert seen["status"] == "ready" and {x["id"] for x in seen["contents"]} == items
-        peek = await _ok(ctx, "inspect_container", {"character_id": hid, "container_id": chest})
-        assert {x["id"] for x in peek["contents"]} == items
-        for item in items:
-            await _ok(ctx, "retrieve_object", {"character_id": hid, "container_id": chest, "object_id": item})
-        again = await _ok(ctx, "search_container", {"character_id": hid, "container_id": chest})
-        assert again["contents"] == []  # вынесли — новой добычи нет
-
-    _play(settings, cid, ready)
-    assert charged == [(hid, "search")]
-    assert _prepare(settings, cid, child.id) == "ready"
-    assert {e.id for e in _generated(settings, child.id)} == items
-
-
-def test_move_requests_preparation_only_with_campaign_flag(client, admin, settings):
-    import_base(settings)
-    campaign, _heads, hero = party(client, admin)
-    quiet(client)
-    cid, hid = campaign["id"], hero["id"]
-
-    async def go(ctx):
-        cellar = (await _ok(ctx, "create_location", {"name": "Погреб"}))["location_id"]
-        off = await _ok(ctx, "move", {"character_ids": [hid], "location_id": cellar})
-        assert "operation_ref" not in off
-        hall = (await _ok(ctx, "create_location", {"name": "Зал"}))["location_id"]
-        assert await storage.find(ctx.session, cid, hall, "location_initial") is None  # навигатор не активируется
-        ctx.campaign.settings = {**(ctx.campaign.settings or {}), "scene_generation": True}
-        on = await execute(ctx, "move", {"character_ids": [hid], "location_id": hall})
-        assert on["ok"] and on["result"]["preparation"]["accepted"] and on["status"]["status"] == "pending"
-        back = await _ok(ctx, "move", {"character_ids": [hid], "location_id": cellar})
-        again = await _ok(ctx, "move", {"character_ids": [hid], "location_id": hall})
-        assert "operation_ref" in back and "operation_ref" not in again
-        row = await storage.find(ctx.session, cid, hall, "location_initial")
-        assert row.profile_ref == "minimal"  # без профиля шаблона и ведущего
-        return row.id
-
-    ref = _play(settings, cid, go)
-    assert _prepare(settings, cid, ref) == "ready"
-    assert _row(settings, ref).result_manifest["objects"] == []
-
-
-def test_new_current_location_is_prepared_without_move(client, admin, settings):
-    """Мастер создаёт место сразу текущим — отряд уже там, отдельного ``move`` не будет."""
-    import_base(settings)
-    campaign, _heads, _hero = party(client, admin)
-    quiet(client)
-    cid = campaign["id"]
-
-    async def go(ctx):
-        off = await _ok(ctx, "create_location", {"name": "Пустырь", "make_current": True})
-        assert "operation_ref" not in off  # без флага кампании — как раньше
-        ctx.campaign.settings = {**(ctx.campaign.settings or {}), "scene_generation": True}
-        aside = (await _ok(ctx, "create_location", {"name": "Маяк"}))["location_id"]
-        assert await storage.find(ctx.session, cid, aside, "location_initial") is None  # не текущее — не готовится
-        docks = await _ok(
-            ctx, "create_location", {"name": "Доки", "template_id": "location.port", "make_current": True}
-        )
-        assert docks["preparation"]["accepted"]
-        return docks["operation_ref"]
-
-    ref = _play(settings, cid, go)
-    assert _prepare(settings, cid, ref) == "ready"
-    assert _row(settings, ref).profile_ref == "scene_profile.warehouse"  # профиль по шаблону места
-    assert _generated(settings, ref)
 
 
 def test_commit_result_with_used_fact_refs(client, admin, settings):
