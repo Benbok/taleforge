@@ -271,17 +271,18 @@ def test_v2_disallows_disconnected_moves_and_checks_retry_history():
     document["world"]["locations"].append({**document["world"]["locations"][0], "id": "disconnected"})
     state, _ = apply_intro_transition_v2(document, build_initial_state(document), team_name="Test", round_number=1)
     context = {"party": {"heroes": [{"character_id": "hero", "name": "Test"}]},
-               "winning_proposal": {"character_id": "hero"}}
+               "winning_proposal": {"character_id": "hero", "text": "Check Retry"}}
 
     with pytest.raises(ScenarioMasterError, match="disconnected"):
         _validate_decision_args_v2(
-            {"approach_id": "ap_check", "action_summary": "Check", "move_to_location_id": "disconnected"},
+            {"kind": "action", "action_quote": "Check", "approach_id": "ap_check",
+             "action_summary": "Check", "move_to_location_id": "disconnected"},
             document, SimpleNamespace(state=state), None, context,
         )
 
     for approach_id, available in (("$unmatched", False), ("ap_check", True)):
         next_state, _ = apply_resolution_v2(document, state, approach_id=approach_id, success=False)
-        retry = {"approach_id": "ap_retry", "action_summary": "Retry"}
+        retry = {"kind": "action", "action_quote": "Retry", "approach_id": "ap_retry", "action_summary": "Retry"}
         if available:
             assert _validate_decision_args_v2(retry, document, SimpleNamespace(state=next_state), None, context)[
                 "difficulty"
@@ -330,8 +331,8 @@ def test_v2_remote_approach_moves_before_resolving_its_outcome():
     node["location_ids"].append("side_room")
     node["approaches"][1]["location_ids"] = ["side_room"]
     state, _ = apply_intro_transition_v2(document, build_initial_state(document), team_name="Test", round_number=1)
-    args = {"approach_id": "inspect_chest", "action_summary": "Inspect"}
-    context = {"winning_proposal": {}}
+    args = {"kind": "action", "action_quote": "Inspect", "approach_id": "inspect_chest", "action_summary": "Inspect"}
+    context = {"winning_proposal": {"text": "Inspect"}}
     with pytest.raises(ScenarioMasterError, match="n2_archive_detour"):
         _validate_decision_args_v2(args, document, SimpleNamespace(state=state), None, context)
     assert any("n2_archive_detour" in issue["message"] for issue in validate_adventure(document))
@@ -350,6 +351,10 @@ def test_v2_clarification_stays_in_scene_and_action_publishes_outcome_before_tra
 
     document = technical_v2_graph()
     document["adventure"]["facts"][0]["description"] = "Скрытое содержимое накладных"
+    scene = document["adventure"]["turns"][1]["nodes"][0]
+    scene["interaction_context"] = "В контракте указана оплата 50 монет."
+    scene["author_notes"] = "Тайный заказчик — архивариус."
+    scene["approaches"][0]["activation"] = "Сверить записи, не просто прочитать договор."
     cid, sid, u1, u2, _, _ = _setup_two_player_scenario(client, admin, root, document=document)
     maker = client.app.state.sessionmaker
     clock = FakeClock()
@@ -387,6 +392,8 @@ def test_v2_clarification_stays_in_scene_and_action_publishes_outcome_before_tra
     assert still_here.state == state_before
     assert still_here.turns_played == 0 and next_round.round_number == 3
     assert "Скрытое содержимое накладных" not in str(conversation.requests[-1]["messages"])
+    assert scene["approaches"][0]["activation"] in str(conversation.requests[0]["messages"])
+    assert scene["author_notes"] not in str(conversation.requests[-1]["messages"])
 
     async def journal(round_number):
         async with maker() as db:
@@ -402,9 +409,35 @@ def test_v2_clarification_stays_in_scene_and_action_publishes_outcome_before_tra
     ]
     assert blocks[1]["speaker_id"] == "npc_1"
 
-    _run(choose(3, "Разбиваю накладные молотком"))
+    request = "Я хочу ознакомиться с контрактом"
+    _run(choose(3, request))
+    reading = ScriptedLLM([
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "action", "approach_id": "$unmatched", "action_summary": "Уходит",
+            "action_quote": "Отправляюсь в архив",
+        })]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "clarification", "action_summary": request,
+        })]},
+        {"tool_calls": [("submit_scenario_clarification_v2", {"text": "Оплата — 50 монет."})]},
+    ])
+    _run(decide_scenario_round(maker, cid, reading, now_fn=clock))
+    after_reading, following = _run(resolve_scenario_round(maker, cid, reading, now_fn=clock))
+    assert after_reading is not None and following is not None
+    assert after_reading.state == state_before and after_reading.turns_played == 0
+    assert following.round_number == 4
+    recorded, blocks = _run(journal(3))
+    assert recorded is not None
+    assert not recorded.turn_consumed and recorded.roll_result is None
+    assert blocks[-1]["text"] == "Оплата — 50 монет."
+    assert scene["interaction_context"] in str(reading.requests[-1]["messages"])
+    assert question in str(reading.requests[-1]["messages"])
+    assert "Так вы сможете сверить записи" in str(reading.requests[-1]["messages"])
+
+    _run(choose(4, "Разбиваю накладные молотком"))
     action = ScriptedLLM([
         {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "action", "action_quote": "Разбиваю накладные",
             "approach_id": "$unmatched", "action_summary": "Портит накладные",
         })]},
         {"tool_calls": [("submit_scenario_resolution_v2", {
@@ -416,7 +449,7 @@ def test_v2_clarification_stays_in_scene_and_action_publishes_outcome_before_tra
     _run(decide_scenario_round(maker, cid, action, now_fn=clock))
     advanced, _ = _run(resolve_scenario_round(maker, cid, action, now_fn=clock))
     assert advanced.state["node_id"] == "n2_retry" and advanced.turns_played == 1
-    _, blocks = _run(journal(3))
+    _, blocks = _run(journal(4))
     assert [block["text"] for block in blocks[1:4]] == [
         "Записи испорчены.", "«Берегите ящик!»", "Новая сцена у архива.",
     ]
@@ -499,7 +532,10 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
     _run(check_preserved())
 
     # Retry decide succeeds: server enforces exact authored difficulty=11 from JSON (model doesn't pass difficulty).
-    method = {"approach_id": "ap_check", "action_summary": "Проверить"}
+    method = {
+        "kind": "action", "action_quote": "Смазать механизм",
+        "approach_id": "ap_check", "action_summary": "Проверить",
+    }
     items = [
         {"item_id": "priming_oil"},
         {"item_id": "item_1", "transfer_to_character_id": h2},
@@ -553,7 +589,7 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
             await mark_scene_ready(db, campaign_id, u2, 4, now_fn=clock)
             r4_row = await current_round(db, scenario_id, 4)
             r4_row.deadline_at = clock() + timedelta(seconds=30)
-            await submit_proposal(db, campaign_id, u1, 4, "Станцевать на месте", now_fn=clock)
+            await submit_proposal(db, campaign_id, u1, 4, "Взломать замок танцем", now_fn=clock)
             await submit_proposal(db, campaign_id, u2, 4, "Станцевать", now_fn=clock)
             await cast_vote(db, campaign_id, u1, 4, f"c_{u1}", now_fn=clock)
             await cast_vote(db, campaign_id, u2, 4, f"c_{u1}", now_fn=clock)
@@ -563,7 +599,8 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
     llm_unm = ScriptedLLM([
         {"tool_calls": [("submit_scenario_decision_v2", {
             "approach_id": "$unmatched",
-            "action_summary": "Странный танец",
+            "kind": "action", "action_quote": "Взломать замок танцем",
+            "action_summary": "Взломать замок танцем",
         })]},
         {"tool_calls": [("submit_scenario_resolution_v2", {"outcome_text": "Попытка не срабатывает."})]},
     ])

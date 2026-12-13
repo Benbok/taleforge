@@ -2,6 +2,7 @@ import type { ChatMessage, HeroPublic, JournalBlock, SeatState } from "../lib/ty
 import Avatar from "../components/Avatar";
 import RichText from "./RichText";
 import RollCardView from "./RollCardView";
+import ScenarioDiceCard from "./ScenarioDiceCard";
 import InvestmentOffer from "./InvestmentOffer";
 import VoiceClip from "./VoiceClip";
 import { useTurnVoice } from "./useTurnVoice";
@@ -56,7 +57,7 @@ function ReplyStatus({ m, mine }: { m: ChatMessage; mine: boolean }) {
   );
 }
 
-/** Голос текста мастера делается по кнопке: текст виден сразу, запись игрок заказывает сам. */
+/** Для новых сценарных сцен голос стартует сам; историю можно озвучить вручную. */
 function NarrationVoice({ m }: { m: ChatMessage }) {
   const campaignId = useGame((st) => st.snapshot?.campaign.id);
   const isAdmin = useSession((s) => Boolean(s.user && s.user.platform_role !== "player"));
@@ -76,6 +77,7 @@ function NarrationVoice({ m }: { m: ChatMessage }) {
     isPendingParts,
     allFailed,
     requestError,
+    voiceError,
     autoPlay,
     markPlaybackStarted,
     triggerVoice,
@@ -108,14 +110,17 @@ function NarrationVoice({ m }: { m: ChatMessage }) {
   // Кнопка у любого готового ответа мастера без записи, пока включён канал «Текст мастера»: озвучить можно и старое.
   if (!voiceEnabled || !m.created_at) return null;
   return (
-    <button
-      type="button"
-      className="rounded-lg border border-line-soft px-2.5 py-1 font-mono text-[11px] text-accent hover:bg-accent/10 disabled:opacity-60"
-      disabled={waiting || revoicing}
-      onClick={() => void triggerVoice(revoicing)}
-    >
-      {revoicing ? "Переозвучиваем…" : waiting ? "Озвучиваем…" : requestError || allFailed ? "Не вышло, ещё раз" : "🔊 Озвучить"}
-    </button>
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="rounded-lg border border-line-soft px-2.5 py-1 font-mono text-[11px] text-accent hover:bg-accent/10 disabled:opacity-60"
+        disabled={waiting || revoicing}
+        onClick={() => void triggerVoice(revoicing)}
+      >
+        {revoicing ? "Переозвучиваем…" : waiting ? "Озвучиваем…" : requestError || allFailed ? "Не вышло, ещё раз" : "🔊 Озвучить"}
+      </button>
+      {voiceError && !waiting && !revoicing && <span role="alert" className="text-xs text-warn">{voiceError}</span>}
+    </div>
   );
 }
 
@@ -136,11 +141,7 @@ export default function MessageView({ m, who, activePrompt }: {
       const blocks = journal.length > 1 ? journal.filter((block) => block !== activePrompt) : journal;
       return (
         <article aria-label="Запись сцены" className="tf-pop flex min-w-0 flex-col gap-4">
-          {m.data?.roll && (
-            <p className="font-mono text-xs text-patina">
-              Бросок d20: {m.data.roll.total} против {m.data.roll.difficulty} · {m.data.roll.success ? "Успех" : "Провал"}
-            </p>
-          )}
+          {m.data?.roll && <ScenarioDiceCard roll={m.data.roll} />}
           {blocks.map((block, index) => {
             const speaker = block.role === "master" ? "Мастер · игрокам"
               : "speaker" in block ? block.speaker : "Мастер · повествование";

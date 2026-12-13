@@ -1,6 +1,6 @@
 // Клиент пространства автора. Только REST и собственные ключи запросов: игровой сокет и stores сюда не входят.
 import { api } from "./api";
-import type { AuthorProjectRename, ProjectDetail, ProjectSummary, ProjectView } from "./api.gen";
+import type { AuthorProjectRename, NodeFieldChange, ProjectDetail, ProjectSummary, ProjectView } from "./api.gen";
 
 export type AdventureAssistantSource =
   | { kind: "preview"; document: Record<string, unknown> }
@@ -14,7 +14,7 @@ export type AdventureAssistantHistoryEntry = {
 };
 
 export type AdventureNodeFieldChange = {
-  field: "title" | "description" | "objective" | "npc_line";
+  field: NodeFieldChange["field"];
   npc_id: string | null;
   npc_title: string | null;
   line_index: number | null;

@@ -81,7 +81,7 @@ export default function MasterVoiceSettings({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-xl font-bold text-ink">Озвучка мастера</h2>
-          <p className="text-xs text-muted">Один голос для вступления и всех ответов мастера. Запись создаётся по кнопке «Озвучить» в чате.</p>
+          <p className="text-xs text-muted">Вступление и новые ходы озвучиваются автоматически. Записи из истории можно прослушать вручную.</p>
         </div>
         <ActionButton
           className="btn-outline-copper"

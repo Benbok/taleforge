@@ -124,6 +124,7 @@ const FIELD_LABELS: Record<AdventureNodeFieldChange["field"], string> = {
   title: "Заголовок",
   description: "Описание",
   objective: "Задача сцены",
+  author_notes: "Заметки мастеру",
   npc_line: "Реплика NPC",
 };
 
@@ -139,6 +140,7 @@ function readNodeFieldValue(node: StoryNodeV2, change: AdventureNodeFieldChange)
   if (change.field === "title") return node.title;
   if (change.field === "description") return node.description;
   if (change.field === "objective") return node.kind === "scene" ? node.objective : null;
+  if (change.field === "author_notes") return node.kind === "scene" ? (node.author_notes ?? "") : null;
   if (node.kind === "ending") return null;
   if (change.line_index !== null) {
     const line = node.npc_lines[change.line_index];
@@ -197,6 +199,9 @@ function applyProposalChanges(
         errorText: "Поле «Задача сцены» доступно только для узла типа «Сцена».",
       };
     }
+    if (change.field === "author_notes" && targetNode.kind !== "scene") {
+      return { ok: false, reason: "invalid", conflicts: [], errorText: "Заметки мастеру доступны только в сцене." };
+    }
     if (change.field === "npc_line" && (
       targetNode.kind === "ending" ||
       !change.npc_id ||
@@ -244,6 +249,9 @@ function applyProposalChanges(
       appliedChanges.push({ ...change, before: currentBefore, after: nextValue, appliedLineIndex: null });
     } else if (change.field === "objective" && updatedNode.kind === "scene") {
       updatedNode = { ...updatedNode, objective: nextValue };
+      appliedChanges.push({ ...change, before: currentBefore, after: nextValue, appliedLineIndex: null });
+    } else if (change.field === "author_notes" && updatedNode.kind === "scene") {
+      updatedNode = { ...updatedNode, author_notes: nextValue };
       appliedChanges.push({ ...change, before: currentBefore, after: nextValue, appliedLineIndex: null });
     } else if (change.field === "npc_line" && updatedNode.kind !== "ending" && change.npc_id) {
       const lines = [...updatedNode.npc_lines];
@@ -296,6 +304,9 @@ function revertAppliedProposal(
     if (item.field === "objective" && (targetNode.kind !== "scene" || targetNode.objective !== item.after)) {
       return { ok: false, errorText: "Поле «Задача сцены» уже редактировалось после применения, отмена заблокирована." };
     }
+    if (item.field === "author_notes" && readNodeFieldValue(targetNode, item) !== item.after) {
+      return { ok: false, errorText: "Заметки мастеру уже редактировались после применения, отмена заблокирована." };
+    }
     if (item.field === "npc_line") {
       if (targetNode.kind === "ending" || item.appliedLineIndex === null) {
         return { ok: false, errorText: "Реплика NPC изменилась после применения, отмена заблокирована." };
@@ -317,6 +328,8 @@ function revertAppliedProposal(
       updatedNode = { ...updatedNode, description: item.before };
     } else if (item.field === "objective" && updatedNode.kind === "scene") {
       updatedNode = { ...updatedNode, objective: item.before };
+    } else if (item.field === "author_notes" && updatedNode.kind === "scene") {
+      updatedNode = { ...updatedNode, author_notes: item.before || undefined };
     } else if (item.field === "npc_line" && updatedNode.kind !== "ending" && item.appliedLineIndex !== null) {
       if (item.insertedLine) {
         indicesToRemove.push(item.appliedLineIndex);

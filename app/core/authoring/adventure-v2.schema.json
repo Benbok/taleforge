@@ -382,7 +382,7 @@
       }
     },
     "approach": {
-      "description": "Авторский способ действия. Формулируйте как тактическое намерение («Отвлечь стражника»), а не частный трюк; отдельный approach нужен только при иных requires, check, эффектах или переходе. При check=null on_failure обязан быть [].",
+      "description": "Авторский способ действия. Формулируйте как тактическое намерение («Отвлечь стражника»), а не частный трюк; отдельный approach нужен только при иных requires, check, эффектах или переходе. При check=null on_failure обязан быть []. activation явно отделяет попытку продвинуть граф от свободного разговора и чтения.",
       "type": "object",
       "additionalProperties": false,
       "required": [ "id", "title", "description", "location_ids", "requires", "on_success", "on_failure" ],
@@ -390,6 +390,11 @@
         "id": { "$ref": "#/$defs/identifier" },
         "title": { "type": "string", "minLength": 1 },
         "description": { "type": "string", "minLength": 1 },
+        "activation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Необязательный явный триггер заявки: какое намерение считается попыткой этого способа и что в него не входит (вопросы, осмотр, разговор с NPC). Помогает не запускать проверку и переход на свободном взаимодействии. Если не задан, мастер использует description как описание намерения."
+        },
         "location_ids": {
           "description": "Локации, где способ возможен; обязаны быть подмножеством location_ids узла. Если отряд в другой достижимой комнате, мастеру следует указать move_to_location_id.",
           "type": "array",
@@ -510,6 +515,11 @@
         "kind": { "enum": [ "scene" ] },
         "title": { "type": "string", "minLength": 1 },
         "description": { "type": "string", "minLength": 1 },
+        "interaction_context": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Необязательный безопасный контекст текущей сцены для свободных вопросов и осмотра: что можно показать по запросу, включая знания NPC и доступные документы. Без секретов: скрытые факты, нераскрытые улики и будущие повороты сюда не писать. Действует только в текущей сцене; в opening не используется."
+        },
         "branch_id": { "$ref": "#/$defs/nullable_identifier" },
         "shared": { "type": "boolean" },
         "location_ids": {

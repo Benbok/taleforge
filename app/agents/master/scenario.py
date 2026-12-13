@@ -130,13 +130,17 @@ DECIDE_V2_TOOL = {
     "type": "function",
     "function": {
         "name": "submit_scenario_decision_v2",
-        "description": "Отделить уточнение или невозможное действие от заявки на действие и выбрать способ.",
+        "description": "Отличить взаимодействие внутри сцены от явной сюжетной попытки и невозможного действия.",
         "parameters": {
             "type": "object",
             "additionalProperties": False,
-            "required": ["action_summary"],
+            "required": ["kind", "action_summary"],
             "properties": {
                 "kind": {"type": "string", "enum": ["action", "clarification", "impossible"]},
+                "action_quote": {
+                    "type": "string", "minLength": 1,
+                    "description": "Только для action: дословная часть победившей заявки с попыткой действия.",
+                },
                 "approach_id": {"type": "string", "minLength": 1},
                 "dialogue_npc_id": {"type": "string", "minLength": 1},
                 "action_summary": {"type": "string", "minLength": 1},
@@ -331,6 +335,8 @@ def _validate_decision_args_v2(
         raise ScenarioMasterError("активный узел не является игровой сценой")
 
     npc_id = args.get("dialogue_npc_id")
+    if args.get("kind") != "action" and "action_quote" in args:
+        raise ScenarioMasterError("action_quote допустима только для сюжетной попытки")
     if args.get("kind") == "impossible":
         if approach_id or move_to or used_items or npc_id:
             raise ScenarioMasterError("для невозможного действия допустимы только action_summary и narration")
@@ -344,8 +350,13 @@ def _validate_decision_args_v2(
             raise ScenarioMasterError("для диалога укажи присутствующего в текущей сцене NPC")
         return {"kind": "clarification", "action_summary": action_summary, "dialogue_npc_id": npc_id}
 
-    if not approach_id or npc_id:
-        raise ScenarioMasterError("для заявки на действие укажи approach_id без dialogue_npc_id")
+    if args.get("kind") != "action" or not approach_id or npc_id:
+        raise ScenarioMasterError("для сюжетной попытки укажи kind=action и approach_id без dialogue_npc_id")
+    quote = (args.get("action_quote") or "").strip()
+    if not quote or quote not in context["winning_proposal"]["text"]:
+        raise ScenarioMasterError(
+            "Приведи в action_quote дословную попытку из заявки. Если её нет, выбери clarification."
+        )
 
     unmatched = approach_id == "$unmatched"
     if unmatched:
@@ -372,6 +383,7 @@ def _validate_decision_args_v2(
 
     action = {
         "approach_id": approach_id,
+        "action_quote": quote,
         "action_summary": action_summary,
         "move_to_location_id": move_to,
         "narration": narration or None,
@@ -474,14 +486,14 @@ def _current_npc(context: dict[str, Any], npc_id: str | None) -> dict[str, Any] 
 
 async def _recent_scene_outcomes(db: AsyncSession, round_row: ScenarioRound) -> list[str]:
     narration = ScenarioRound.resolution["narration"].as_string()
-    scenes = await db.scalars(
-        select(narration).where(
+    scenes = await db.execute(
+        select(ScenarioRound.selected_text, narration).where(
             ScenarioRound.session_id == round_row.session_id,
             ScenarioRound.round_number < round_row.round_number,
             narration.is_not(None),
-        ).order_by(ScenarioRound.round_number.desc()).limit(2)
+        ).order_by(ScenarioRound.round_number.desc()).limit(8)
     )
-    return [text[-1500:] for text in reversed(scenes.all())]
+    return [f"Игроки: {(proposal or '')[:500]}\nМастер: {text[-1500:]}" for proposal, text in reversed(scenes.all())]
 
 
 async def decide_scenario_round(
@@ -559,6 +571,8 @@ async def _resolve_v2_clarification(
         prompt = _render_prompt(
             "scenario_clarification_v2.j2",
             question=context["winning_proposal"]["text"],
+            scene=situation["description"],
+            interaction_context=situation["interaction_context"],
             location=location.get("title", "Текущая сцена"),
             description=location.get("description", ""),
             features=location.get("features", []),

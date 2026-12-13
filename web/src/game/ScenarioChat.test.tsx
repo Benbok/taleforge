@@ -120,11 +120,39 @@ describe("ScenarioChat", () => {
     }
     useGame.getState().reset();
     useSession.setState({ user: null });
+    vi.useRealTimers();
   });
 
   beforeEach(() => {
     useGame.getState().reset();
     useSession.setState({ user: null });
+  });
+
+  it("shows one phase countdown and switches to amber at ten seconds", () => {
+    vi.useFakeTimers();
+    const scenario = baseScenario({ deadline_at: new Date(Date.now() + 11_000).toISOString() });
+    setupStore(scenario);
+    render(<MemoryRouter><ScenarioChat campaignId="c1" /></MemoryRouter>);
+
+    const timer = screen.getByRole("timer", { name: "До конца сбора заявок" });
+    expect(timer.textContent).toBe("00:11");
+    expect(timer.classList.contains("text-warn")).toBe(false);
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(timer.textContent).toBe("00:10");
+    expect(timer.classList.contains("text-warn")).toBe(true);
+
+    for (const [phase, label] of [["voting", "До конца голосования"], ["awaiting_roll", "До автоброска"]] as const) {
+      act(() => useGame.setState({ scenario: { ...scenario, phase } }));
+      expect(screen.getAllByRole("timer")).toHaveLength(1);
+      expect(screen.getByRole("timer", { name: label }).textContent).toBe("00:10");
+    }
+
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.queryByRole("timer")).toBeNull();
+    expect(screen.getByText("Время вышло")).toBeTruthy();
+    act(() => useGame.setState({ scenario: { ...scenario, phase: "deciding", deadline_at: null } }));
+    expect(screen.queryByRole("timer")).toBeNull();
+    expect(screen.getByText("Решение мастера")).toBeTruthy();
   });
 
   it("opens the session party, switches to another player's hero and keeps the draft on close", async () => {
@@ -302,7 +330,43 @@ describe("ScenarioChat", () => {
     expect(send).not.toHaveBeenCalledWith("scenario.draft.save", { round_number: 2, text: expect.anything() });
   });
 
-  it("voices the full turn text with a single control in SceneSlides, hides revoice from players, and keeps playback per-user", async () => {
+  it("shows the server's d20 result during resolution", () => {
+    setupStore(baseScenario({ phase: "resolving", roll_result: {
+      natural: 8, modifier: -2, total: 6, difficulty: 12, success: false, trait: "wis", auto_rolled: true,
+    } }));
+    render(<MemoryRouter><ScenarioChat campaignId="c1" /></MemoryRouter>);
+    const card = within(screen.getByRole("region", { name: "Результат броска d20" }));
+    expect(card.getByText("8")).toBeTruthy();
+    expect(card.getByText("−2")).toBeTruthy();
+    expect(card.getByText("Провал")).toBeTruthy();
+    expect(card.getByText("Автобросок")).toBeTruthy();
+  });
+
+  it("automatically plays the enabled voice of a freshly published turn", async () => {
+    const play = vi.fn(async () => {});
+    vi.stubGlobal("Audio", class { play = play; pause = vi.fn(); });
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL() { return "blob:turn-fresh"; }
+    });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/voice/turn-fresh")
+      ? new Response("audio", { headers: { "Content-Type": "audio/ogg" } })
+      : Response.json({ settings: { tts_enabled: true } })));
+    setupStore(baseScenario());
+    render(<MemoryRouter><ScenarioChat campaignId="c1" /></MemoryRouter>);
+    const text = { id: "fresh-turn", seq: 7, kind: "narration", seat_id: null, author: null,
+      content: "Факел гаснет.", created_at: new Date().toISOString(), whisper: false,
+      data: { journal: [{ role: "narration", text: "Факел гаснет." }] } } as const;
+    const receive = (payload: unknown) => act(() => useGame.getState().apply({
+      type: "message.new", seq: 7, campaign_id: "c1", payload: payload as never,
+    }));
+    receive(text);
+    expect(screen.getByText("Факел гаснет.")).toBeTruthy();
+    expect(play).not.toHaveBeenCalled();
+    receive({ ...text, data: { ...text.data, voices: [{ id: "turn-fresh", mime: "audio/ogg", duration: 2 }], voice_parts: 1 } });
+    await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  });
+
+  it("voices the full turn text on demand for replayed history, hides revoice from players, and keeps playback per-user", async () => {
     useSession.setState({ user: { id: "u_player", name: "Игрок", platform_role: "player" } as never });
     const playMock = vi.fn(async () => {});
     vi.stubGlobal("Audio", class {
@@ -323,7 +387,7 @@ describe("ScenarioChat", () => {
     vi.stubGlobal("fetch", fetch);
     const openingMsg = {
       id: "opening", seq: 2, kind: "narration" as const, seat_id: null, author: null, content: "Звякнула цепь.\n\nСторож Илар: Проходите, путники.\n\nКак записать ваш отряд?",
-      whisper: false, created_at: null, fresh: true, data: {
+      whisper: false, created_at: null, fresh: false, data: {
         journal: [
           { role: "narration", text: "Звякнула цепь." },
           { role: "npc", speaker: "Сторож Илар", text: "Проходите, путники." },
@@ -347,22 +411,21 @@ describe("ScenarioChat", () => {
     const voiceBtns = await stage.findAllByRole("button", { name: "Озвучить весь ход" });
     expect(voiceBtns).toHaveLength(1);
 
-    // Another user receives fresh voices from server WITHOUT having clicked Озвучить -> must NOT auto-play!
-    act(() =>
-      useGame.setState({
-        messages: [
-          {
-            ...openingMsg,
-            fresh: true,
-            data: {
-              ...(openingMsg.data as object),
-              voices: [{ id: "clip_other", mime: "audio/ogg", duration: 4 }],
-              voice_parts: 1,
-            } as never,
-          },
-        ],
-      }),
-    );
+    // An audio update for a historical message must not start playback.
+    const { fresh: _fresh, ...published } = openingMsg;
+    act(() => useGame.getState().apply({
+      type: "message.new", campaign_id: "c1", seq: published.seq,
+      payload: {
+        ...published,
+        state: null,
+        data: {
+          ...(published.data as object),
+          voices: [{ id: "clip_other", mime: "audio/ogg", duration: 4 }],
+          voice_parts: 1,
+        },
+      },
+    }));
+    expect(useGame.getState().messages[0].fresh).toBe(false);
     expect(stage.getByText("Озвучка хода")).toBeTruthy();
     expect(playMock).not.toHaveBeenCalled();
     // Player role must NOT see Переозвучить button

@@ -13,6 +13,41 @@ from tests.test_api import invite, register
 URL = "/api/author/adventure-assistant/messages"
 
 
+def test_assistant_can_ground_first_npc_line_with_explicit_zero_index(client, admin):
+    doc = technical_v2_graph()
+    doc["adventure"]["turns"][1]["nodes"][0]["npc_lines"] = []
+    client.app.state.studio_llm = ScriptedLLM([{"tool_calls": [("propose_node_edits", {
+        "message": "Добавляю первую реплику.", "changes": [
+            {"field": "npc_line", "npc_id": "npc_1", "line_index": 0, "after": "Вот условия договора."},
+        ],
+    })]}])
+    res = client.post(URL, headers=admin, json={
+        "source": {"kind": "preview", "document": doc}, "node_id": "n1", "message": "Добавь реплику.",
+    })
+    assert res.status_code == 200, res.text
+    change = res.json()["proposal"]["changes"][0]
+    assert change["line_index"] is None and change["before"] == ""
+
+
+def test_assistant_can_propose_a_private_conditional_instruction(client, admin):
+    doc = technical_v2_graph()
+    doc["adventure"]["turns"][1]["nodes"][0]["author_notes"] = "Не раскрывать тайну заранее."
+    notes = "Не раскрывать тайну заранее. Если спросят об условиях, связной объясняет договор."
+    llm = ScriptedLLM([{"tool_calls": [("propose_node_edits", {
+        "message": "Предлагаю указание мастеру.", "changes": [{"field": "author_notes", "after": notes}],
+    })]}])
+    client.app.state.studio_llm = llm
+    res = client.post(URL, headers=admin, json={
+        "source": {"kind": "preview", "document": doc}, "node_id": "n1", "message": "Объяснить, если спросят.",
+    })
+    assert res.status_code == 200, res.text
+    change = res.json()["proposal"]["changes"][0]
+    assert (change["field"], change["before"], change["after"]) == (
+        "author_notes", "Не раскрывать тайну заранее.", notes,
+    )
+    assert json.loads(llm.requests[0]["messages"][1]["content"])["node"]["author_notes"] == change["before"]
+
+
 def _failing_llm():
     class FailingLLM(ScriptedLLM):
         async def complete(self, messages, **kwargs):

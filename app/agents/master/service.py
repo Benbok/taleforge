@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.agents import voiceover, voicing
 from app.agents.llm import LLM
-from app.agents.tts import MARKUP_RE
+from app.agents.tts import MARKUP_RE, TTSRateLimited
 from app.core.scenario_game.journal import journal_text
 from app.core.scenario_game.slides import journal_audio_for, journal_slides, slide_voice_key
 from app.core.world_generation.service import Orchestrator
@@ -33,6 +33,7 @@ from app.gateway.coordination import Coordination, InMemoryCoordination
 from app.rules.dice import Dice
 
 log = logging.getLogger(__name__)
+GEMINI_WHOLE_TURN_CHARS = 1800
 
 
 class MasterService:
@@ -89,6 +90,9 @@ class MasterService:
         provider = settings["tts_provider"]
         engine = self.tts.get_engine(provider)
         return voicing.Channel(provider, settings["tts_voice"]) if engine.enabled else None
+
+    def schedule_message_audio(self, message_id: str, *, force: bool = False) -> None:
+        self._spawn(self.voice_message(message_id, force=force))
 
     def schedule_slide_audio(self, message_id: str, slide: int) -> None:
         """Общая очередь игроков для одного ответа мастера."""
@@ -169,18 +173,23 @@ class MasterService:
             if slide is not None:
                 try:
                     clip = await synth(text)
+                except TTSRateLimited:
+                    clip = None
                 except Exception:
                     log.warning("Не удалось озвучить слайд", exc_info=True)
                     clip = None
                 await voiceover.attach_slide(self, msg, slide_key, clip)
                 return
-            tasks = voiceover.VoiceJob(synth).finish(text)
-            if tasks:
-                if force:
+            # Текст уже опубликован, поэтому короткий ход можно отправить одним запросом к Gemini.
+            whole = voice.provider == voicing.CLOUD and len(text) <= GEMINI_WHOLE_TURN_CHARS
+            job = voiceover.VoiceJob(synth)
+            tasks = job.finish(text, whole=whole)
+            try:
+                if tasks:
                     await voiceover.start(self, msg, len(tasks))
-                else:
-                    msg.data = {**(msg.data or {}), **voiceover.data_of([], len(tasks))}
-                await voiceover.attach(self, msg, tasks)
+                    await voiceover.attach(self, msg, tasks)
+            finally:
+                job.cancel()
         finally:
             self._voicing.discard(key)
 

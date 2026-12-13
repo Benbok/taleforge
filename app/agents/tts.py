@@ -6,6 +6,7 @@ import logging
 import re
 import wave
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import httpx
@@ -104,6 +105,10 @@ class TTSEngine(abc.ABC):
             return None
 
 
+class TTSRateLimited(Exception):
+    """Провайдер временно ограничил запросы на синтез."""
+
+
 class GeminiTTS(TTSEngine):
     def __init__(
         self,
@@ -118,6 +123,7 @@ class GeminiTTS(TTSEngine):
         self.voice = voice
         self.timeout = timeout
         self._transport = transport
+        self._retry_at = 0.0
 
     @property
     def enabled(self) -> bool:
@@ -127,6 +133,8 @@ class GeminiTTS(TTSEngine):
         clean = clean_narration_text(text)
         if not clean:
             return None
+        if monotonic() < self._retry_at:
+            raise TTSRateLimited
 
         resolved_voice = voice_name or self.voice
         url = f"{GEMINI_API_URL.format(model=self.model)}?key={self.api_key}"
@@ -143,6 +151,12 @@ class GeminiTTS(TTSEngine):
         try:
             async with httpx.AsyncClient(timeout=self.timeout, transport=self._transport) as client:
                 res = await client.post(url, json=payload)
+                if res.status_code == 429:
+                    retry_after = res.headers.get("Retry-After", "")
+                    delay = int(retry_after) if retry_after.isascii() and retry_after.isdecimal() else 60
+                    self._retry_at = max(self._retry_at, monotonic() + delay)
+                    log.warning("Gemini TTS ошибка 429: %s", res.text[:500])
+                    raise TTSRateLimited
                 if res.status_code != 200:
                     log.warning("Gemini TTS ошибка %s: %s", res.status_code, res.text[:500])
                     return None
@@ -171,6 +185,8 @@ class GeminiTTS(TTSEngine):
                 else:
                     duration = wav_duration(raw_bytes)
                     return raw_bytes, "audio/wav", duration
+        except TTSRateLimited:
+            raise
         except Exception as e:
             log.warning("сбой при вызове Gemini TTS: %s", e)
             return None

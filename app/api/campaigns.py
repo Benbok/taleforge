@@ -63,7 +63,7 @@ from app.db.models import (
     now,
 )
 from app.gateway.events import envelope, publish_message
-from app.gateway.scenario_events import publish_scenario_state
+from app.gateway.scenario_events import publish_scenario_message, publish_scenario_state
 
 router = APIRouter(prefix="/api", tags=["campaigns"])
 REMOVED_CAMPAIGN_SETTINGS = REMOVED_LOCATION_FLAGS | {"llm_optimization", "spend_limit_usd"}
@@ -820,7 +820,7 @@ async def control_session(
     bus = request.app.state.bus
     await publish_message(bus, msg)
     for extra_msg in scenario_msgs:
-        await publish_message(bus, extra_msg)
+        await publish_scenario_message(bus, master, v.campaign, extra_msg)
     await bus.publish(campaign_id, envelope(event, campaign_id, {"status": v.campaign.status}), None)
     await publish_scenario_state(request.app.state.sessionmaker, bus, request.app.state.hub, campaign_id)
     if action in ("pause", "end"):

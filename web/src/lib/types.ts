@@ -112,6 +112,7 @@ export interface ChatMessage {
         voice?: VoiceData;
         voices?: VoiceData[];
         voice_parts?: number;
+        voice_error?: "rate_limited";
         journal?: JournalBlock[];
         slides?: JournalBlock[];
         journal_audio?: Record<string, { voice?: VoiceData; failed?: boolean }>;

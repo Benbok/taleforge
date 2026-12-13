@@ -37,13 +37,20 @@ async def publish_scenario_state(maker, bus, hub, campaign_id: str) -> None:
             )
 
 
+async def publish_scenario_message(bus, master, campaign: Campaign, msg: Message, names=None) -> None:
+    await publish_message(bus, msg, names)
+    if msg.kind == "narration" and (msg.data or {}).get("journal") and master.narration_voice(campaign) is not None:
+        master.schedule_message_audio(msg.id)
+
+
 async def drive_and_publish_scenario(app, campaign_id: str) -> None:
     """Run the AI master step for a scenario round and publish new feed messages + state."""
     maker = app.state.sessionmaker
     bus = app.state.bus
     hub = app.state.hub
-    llm = app.state.master.llm
-    lock = app.state.master.turn_lock(campaign_id)
+    master = app.state.master
+    llm = master.llm
+    lock = master.turn_lock(campaign_id)
 
     async with lock:
         async with maker() as session:
@@ -63,8 +70,10 @@ async def drive_and_publish_scenario(app, campaign_id: str) -> None:
 
         async with maker() as session:
             campaign = await session.get(Campaign, campaign_id)
+            if campaign is None:
+                return
             scenario = await get_scenario_session(session, campaign_id)
-            names = {s.user_id: s.user.name for s in campaign.seats if s.user is not None} if campaign else {}
+            names = {s.user_id: s.user.name for s in campaign.seats if s.user is not None}
             new_msgs = list(
                 (
                     await session.scalars(
@@ -77,7 +86,7 @@ async def drive_and_publish_scenario(app, campaign_id: str) -> None:
             finished = scenario is not None and scenario.status == "finished"
 
     for msg in new_msgs:
-        await publish_message(bus, msg, names)
+        await publish_scenario_message(bus, master, campaign, msg, names)
     if finished:
         await bus.publish(campaign_id, envelope("session.ended", campaign_id, {"status": "ended"}), None)
     await publish_scenario_state(maker, bus, hub, campaign_id)

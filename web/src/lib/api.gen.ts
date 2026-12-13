@@ -5331,7 +5331,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "title" | "description" | "objective" | "npc_line";
+            field: "title" | "description" | "objective" | "author_notes" | "npc_line";
             /** Line Index */
             line_index?: number | null;
             /** Npc Id */

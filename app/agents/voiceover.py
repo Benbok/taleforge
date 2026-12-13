@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 
 from sqlalchemy.exc import OperationalError
 
+from app.agents.tts import TTSRateLimited
 from app.db.models import Message
 from app.gateway.events import publish_message
 
@@ -65,10 +66,12 @@ class VoiceJob:
         self.tasks: dict[str, asyncio.Task] = {}
         self.gate = asyncio.Semaphore(PARALLEL)
 
-    async def _one(self, part: str) -> dict | None:
+    async def _one(self, part: str) -> dict | TTSRateLimited | None:
         async with self.gate:
             try:
                 return await self.synth(part)
+            except TTSRateLimited as exc:
+                return exc
             except Exception:  # noqa: BLE001 — без одной записи текст всё равно в чате
                 log.warning("озвучка части не удалась", exc_info=True)
                 return None
@@ -82,8 +85,8 @@ class VoiceJob:
         for part in split(self.clean(self.raw))[:-1]:  # последняя часть ещё дописывается
             self._start(part)
 
-    def finish(self, text: str) -> list[asyncio.Task]:
-        parts = split(text)
+    def finish(self, text: str, *, whole: bool = False) -> list[asyncio.Task]:
+        parts = [text] if whole and text.strip() else split(text)
         for p in parts:
             self._start(p)
         for p, t in self.tasks.items():
@@ -120,8 +123,11 @@ async def _save(svc, msg: Message, data: dict, *, slide_key: str | None = None) 
                     if slide_key is not None:
                         patch = {"journal_audio": {**(current.get("journal_audio") or {}), slide_key: data}}
                     updated = {**current, **patch}
-                    if slide_key is None and "voices" in patch and not patch["voices"]:
-                        updated.pop("voice", None)
+                    if "voices" in patch:
+                        if not patch["voices"]:
+                            updated.pop("voice", None)
+                        if "voice_error" not in patch:
+                            updated.pop("voice_error", None)
                     row.data = updated
                     row.data = updated
                     await s.commit()
@@ -151,14 +157,21 @@ async def attach(svc, msg: Message, tasks: list[asyncio.Task]) -> None:
     data = dict(msg.data or {})
     voices = list(data.get("voices") or [])
     parts = int(data.get("voice_parts") or len(voices) + len(tasks))
+    rate_limited = False
     try:
         for t in tasks:
             voice = await t
-            if voice:
+            if isinstance(voice, TTSRateLimited):
+                rate_limited = True
+                parts -= 1
+            elif voice:
                 voices.append(voice)
             else:
                 parts -= 1
-            await _save(svc, msg, data_of(voices, parts))
+            patch = data_of(voices, parts)
+            if rate_limited:
+                patch["voice_error"] = "rate_limited"
+            await _save(svc, msg, patch)
     finally:
         for t in tasks:
             t.cancel()

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AdventurePreviewPage from "../../pages/AdventurePreviewPage";
 import { useAdventurePreview } from "../../stores/adventurePreview";
 import AdventureImport from "./AdventureImport";
+import AdventureGraphEditor from "./AdventureGraphEditor";
 import { useAdventureAssistantStore } from "./AdventureAssistant";
 import {
   ADVENTURE_ASSISTANT_HOST,
@@ -357,6 +358,10 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
                   before: "Исходная задача",
                   after: "Уточнённая цель от ИИ",
                 },
+                ...(assistantCalls === 2 ? [{
+                  field: "author_notes", npc_id: null, npc_title: null, line_index: null,
+                  before: "", after: "Если спросят об условиях, связной объясняет договор.",
+                }] : []),
               ],
             },
           }),
@@ -454,7 +459,8 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
     expect(await screen.findByText("Уточнённая цель от ИИ")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Редактировать" }));
+    expect(screen.getByText("Заметки мастеру")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Редактировать" })[0]);
     fireEvent.change(screen.getByLabelText("Редактировать: Задача сцены"), {
       target: { value: "Авторски уточнённая цель" },
     });
@@ -468,11 +474,13 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     fireEvent.click(screen.getByRole("button", { name: "Сохранить черновик" }));
     await waitFor(() => expect(screen.getByText("Черновик сохранён.")).toBeTruthy());
     expect(screen.getAllByText("Правки узла: Сцена 1 (n1)")).toHaveLength(2);
+    expect(storedDoc.adventure.turns[1].nodes[0].author_notes).toBe("Если спросят об условиях, связной объясняет договор.");
 
     // Undo succeeds when untouched
     fireEvent.click(screen.getByRole("button", { name: "Отменить применение" }));
     expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Исходная задача");
     expect(screen.getByText("Отменено")).toBeTruthy();
+    expect(useAdventurePreview.getState().document?.adventure.turns[1].nodes[0].author_notes).toBeUndefined();
 
     // Send another suggestion, apply it, then edit field manually -> undo is blocked
     fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Повтори задачу" } });
@@ -624,4 +632,36 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     const savedNode = storedDoc.adventure.turns[1].nodes[0];
     expect(savedNode.kind === "scene" ? savedNode.objective : null).toBe("Задача от ИИ");
   });
+});
+
+it("edits interaction context and approach activation without inventing blank values", () => {
+  const document = sampleV2();
+  const onChange = vi.fn();
+  render(<AdventureGraphEditor document={document} onChange={onChange} />);
+
+  fireEvent.click(screen.getByRole("button", { name: /\[Сцена\] Сцена 1/i }));
+  fireEvent.change(screen.getByLabelText(/Контекст для свободных вопросов/), {
+    target: { value: "Можно показать журнал у стены." },
+  });
+  let next = onChange.mock.calls.at(-1)?.[0] as AdventureDocumentV2;
+  let scene = next.adventure.turns[1].nodes[0];
+  expect(scene.kind === "scene" ? scene.interaction_context : null).toBe("Можно показать журнал у стены.");
+
+  fireEvent.change(screen.getByLabelText(/Контекст для свободных вопросов/), { target: { value: "   " } });
+  next = onChange.mock.calls.at(-1)?.[0] as AdventureDocumentV2;
+  scene = next.adventure.turns[1].nodes[0];
+  expect(scene.kind === "scene" ? scene.interaction_context : "missing").toBeUndefined();
+
+  fireEvent.click(screen.getByRole("tab", { name: /Подходы и выходы/ }));
+  fireEvent.change(screen.getByLabelText("Триггер заявки подхода 1"), {
+    target: { value: "Считается попытка уговорить стража." },
+  });
+  next = onChange.mock.calls.at(-1)?.[0] as AdventureDocumentV2;
+  scene = next.adventure.turns[1].nodes[0];
+  expect(scene.kind === "scene" ? scene.approaches[0].activation : null).toBe("Считается попытка уговорить стража.");
+
+  fireEvent.change(screen.getByLabelText("Триггер заявки подхода 1"), { target: { value: "   " } });
+  next = onChange.mock.calls.at(-1)?.[0] as AdventureDocumentV2;
+  scene = next.adventure.turns[1].nodes[0];
+  expect(scene.kind === "scene" ? scene.approaches[0].activation : "missing").toBeUndefined();
 });

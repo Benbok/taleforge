@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.agents.llm import ScriptedLLM
-from app.db.models import Character, ScenarioRound, ScenarioSession, Seat, User
+from app.db.models import Campaign, Character, Message, ScenarioRound, ScenarioSession, Seat, User
 from app.gateway import ws as ws_mod
 from app.main import create_app
 from app.rules.dice import Dice
@@ -153,6 +153,8 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
                     (
                         "submit_scenario_decision_v2",
                         {
+                            "kind": "action",
+                            "action_quote": "Убедить Корнеля",
                             "approach_id": "convince_kornel",
                             "action_summary": "Убедить Корнеля открыть решётку",
                             "risk": "Потеря времени",
@@ -309,6 +311,30 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             assert next_of(ws2, "error")["payload"]["code"] == "scenario_rejected"
 
             # Winner p1 rolls -> master resolves -> new narration message in feed + round 3 collecting!
+            class TurnTTS:
+                enabled = True
+
+                def __init__(self):
+                    self.parts = []
+
+                def get_engine(self, provider):
+                    return self
+
+                async def voice_for_narration(self, media_dir, campaign_id, text, **kwargs):
+                    clip = {"id": f"turn-clip-{len(self.parts) + 1}"}
+                    self.parts.append(clip)
+                    return clip
+
+            master = client.app.state.master
+            master.tts = TurnTTS()
+
+            async def enable_turn_voice():
+                async with client.app.state.sessionmaker() as db:
+                    campaign = await db.get(Campaign, cid)
+                    campaign.settings = {**campaign.settings, "tts_enabled": True}
+                    await db.commit()
+
+            _run(enable_turn_voice())
             ws1.send_json({"type": "scenario.roll.request", "payload": {"round_number": 2}})
             feed_msg = next_of(ws1, "message.new")["payload"]
             assert "Корнель отпирает замок решётки." in feed_msg["content"]
@@ -316,6 +342,16 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             assert feed_msg["data"]["journal"][-1]["action"] == "propose"
             assert "Освободите храповик туманного колокола" in feed_msg["data"]["journal"][-1]["text"]
             wait_phase(ws1, "presenting", min_round=3)
+
+            async def recorded_turn():
+                await asyncio.gather(*list(master._background))
+                async with client.app.state.sessionmaker() as db:
+                    return (await db.get(Message, feed_msg["id"])).data
+
+            assert client.portal is not None
+            voice_data = client.portal.call(recorded_turn)
+            assert voice_data["voices"] == master.tts.parts
+            assert voice_data["voice_parts"] == len(master.tts.parts) > 0
             next_round_st1, _ = start_collection(3)
             assert next_round_st1["round_number"] == 3
             assert next_round_st1["turns_played"] == 1

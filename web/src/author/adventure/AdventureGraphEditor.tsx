@@ -1686,6 +1686,28 @@ export default function AdventureGraphEditor({
                     />
                   </label>
 
+                  {activeNode.kind === "scene" && (
+                    <label className="grid gap-1 text-xs text-muted">
+                      Контекст для свободных вопросов (interaction_context)
+                      <textarea
+                        rows={3}
+                        value={activeNode.interaction_context ?? ""}
+                        placeholder="Что можно безопасно показать по запросу: обстановка, знания NPC этой сцены, доступные документы. Без секретов и спойлеров."
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          updateNode(activeNode.id, (n) =>
+                            n.kind === "scene" ? { ...n, interaction_context: value.trim() ? value : undefined } : n,
+                          );
+                        }}
+                        className="field px-2.5 py-1.5 text-sm"
+                      />
+                      <span className="text-[11px] text-muted">
+                        Необязательно. Помогает ассистенту отвечать на вопросы и осмотр без продвижения графа; не
+                        заменяет улики и скрытые факты.
+                      </span>
+                    </label>
+                  )}
+
                   {activeNode.kind !== "opening" && (
                     <label className="grid gap-1 text-xs text-muted">
                       Ветка
@@ -2195,6 +2217,35 @@ export default function AdventureGraphEditor({
                               }
                               className="field px-2 py-1 text-xs"
                             />
+                          </label>
+
+                          <label className="grid gap-1 text-muted">
+                            Явный триггер заявки (activation)
+                            <textarea
+                              rows={2}
+                              placeholder="Какая заявка считается попыткой этого подхода, а что — лишь вопросом, осмотром или разговором. Пусто — мастер опирается на описание."
+                              aria-label={`Триггер заявки подхода ${apIdx + 1}`}
+                              value={ap.activation ?? ""}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                updateNode(activeNode.id, (n) =>
+                                  n.kind === "scene"
+                                    ? {
+                                        ...n,
+                                        approaches: n.approaches.map((item) =>
+                                          item.id === ap.id
+                                            ? { ...item, activation: value.trim() ? value : undefined }
+                                            : item,
+                                        ),
+                                      }
+                                    : n,
+                                );
+                              }}
+                              className="field px-2 py-1 text-xs"
+                            />
+                            <span className="text-[11px] text-muted">
+                              Необязательно. Отделяет попытку продвинуть сюжет от свободного чтения и разговора с NPC.
+                            </span>
                           </label>
 
                           {(incomingFailureOptions.length > 0 || ap.retry_of) && (

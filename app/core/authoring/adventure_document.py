@@ -14,7 +14,7 @@ MAX_DIFFICULTY = 40
 RESERVED_APPROACH_IDS = ("$improvised", "$unmatched")
 ALLOWED_NODE_EDIT_FIELDS: dict[str, tuple[str, ...]] = {
     "opening": ("title", "description", "npc_line"),
-    "scene": ("title", "description", "objective", "npc_line"),
+    "scene": ("title", "description", "objective", "author_notes", "npc_line"),
     "ending": ("title", "description"),
 }
 
@@ -29,11 +29,23 @@ def validator(schema_version: int = 2) -> Draft202012Validator:
 
 def _schema_issues(document: dict[str, Any], version: int) -> list[dict[str, str]]:
     issues = []
+    seen: set[tuple[str, str]] = set()
     for error in validator(version).iter_errors(document):
-        path = "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in error.absolute_path)
-        issues.append({"path": path.lstrip(".") or "(корень)", "message": error.message})
-        if len(issues) == 50:
-            break
+        targets = [error]
+        # anyOf for node kinds hides field-level minLength/pattern errors at the node path; surface the fields.
+        if error.validator == "anyOf" and error.context:
+            field_errors = [item for item in error.context if item.validator in ("minLength", "pattern")]
+            if field_errors:
+                targets = field_errors
+        for target in targets:
+            path = "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in target.absolute_path)
+            issue = {"path": path.lstrip(".") or "(корень)", "message": target.message}
+            key = (issue["path"], issue["message"])
+            if key not in seen:
+                seen.add(key)
+                issues.append(issue)
+            if len(issues) == 50:
+                return issues
     return issues
 
 
@@ -98,10 +110,17 @@ def build_v2_node_context(document: dict[str, Any], node_id: str) -> dict[str, A
         node_view["npc_lines"] = list(node.get("npc_lines") or [])
     elif node_kind == "scene":
         node_view["objective"] = node.get("objective", "")
+        node_view["interaction_context"] = node.get("interaction_context", "")
+        node_view["author_notes"] = node.get("author_notes", "")
         node_view["npc_ids"] = list(node.get("npc_ids") or [])
         node_view["npc_lines"] = list(node.get("npc_lines") or [])
         node_view["approaches"] = [
-            {"id": ap["id"], "title": ap.get("title", ""), "description": ap.get("description", "")}
+            {
+                "id": ap["id"],
+                "title": ap.get("title", ""),
+                "description": ap.get("description", ""),
+                "activation": ap.get("activation", ""),
+            }
             for ap in node.get("approaches") or []
         ]
 
@@ -413,6 +432,11 @@ def validate_references_v2(world: dict[str, Any], adventure: dict[str, Any]) -> 
         if not MIN_DIFFICULTY <= check["difficulty"] <= MAX_DIFFICULTY:
             rc.issue(f"{path}.difficulty", f"Сложность должна быть от {MIN_DIFFICULTY} до {MAX_DIFFICULTY}")
 
+    def check_optional_text(node: dict[str, Any], field: str, path: str) -> None:
+        value = node.get(field)
+        if value is not None and not value.strip():
+            rc.issue(path, "Поле не должно быть пустым или состоять из пробелов")
+
     nodes: dict[str, dict[str, Any]] = {}
     node_paths: dict[str, str] = {}
     turn_of: dict[str, int] = {}
@@ -474,6 +498,7 @@ def validate_references_v2(world: dict[str, Any], adventure: dict[str, Any]) -> 
                         rc.issue(l_path, f"NPC «{line['npc_id']}» не входит в npc_ids узла «{nid}»")
             elif kind == "scene":
                 scene_nodes[nid] = node
+                check_optional_text(node, "interaction_context", f"{n_path}.interaction_context")
                 rc.refs(locations, node["location_ids"], f"{n_path}.location_ids")
                 rc.refs(npcs, node["npc_ids"], f"{n_path}.npc_ids")
                 rc.refs(clues, node["clue_ids"], f"{n_path}.clue_ids")
@@ -490,6 +515,7 @@ def validate_references_v2(world: dict[str, Any], adventure: dict[str, Any]) -> 
                 node_approaches[nid] = ap_map
                 for a_idx, action in enumerate(node["approaches"]):
                     a_path = f"{n_path}.approaches[{a_idx}]"
+                    check_optional_text(action, "activation", f"{a_path}.activation")
                     if action["id"] in RESERVED_APPROACH_IDS:
                         rc.issue(f"{a_path}.id", f"Идентификатор «{action['id']}» зарезервирован")
                     rc.refs(permitted, action["location_ids"], f"{a_path}.location_ids")

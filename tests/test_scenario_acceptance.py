@@ -36,18 +36,28 @@ def test_v2_original_adventure_two_playthroughs_with_edit_retry_and_reconnect(se
         # --- Game 1 (short path: Turn 0 -> Turn 1 -> Turn 2 -> Turn 3 ending) ---
         {"tool_calls": [("submit_scenario_opening", {"blocks": [{"role": "narration", "text": opening_text}]})]},
         {"tool_calls": [("submit_scenario_intro", {"intro_text": "Отряд «Маячные» подходит к пристани."})]},
-        {"tool_calls": [("submit_scenario_decision_v2", {"approach_id": "convince_kornel", "action_summary": "Убедить Корнеля"})]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "action", "action_quote": "Уговорить Корнеля",
+            "approach_id": "convince_kornel", "action_summary": "Убедить Корнеля"})]},
         {"tool_calls": [("submit_scenario_resolution_v2", {"outcome_text": "Корнель отпирает решётку к колоколу."})]},
-        {"tool_calls": [("submit_scenario_decision_v2", {"approach_id": "align_ratchet", "action_summary": "Выровнять храповик"})]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "action", "action_quote": "Выровнять храповик",
+            "approach_id": "align_ratchet", "action_summary": "Выровнять храповик"})]},
         {"tool_calls": [("submit_scenario_resolution_v2", {"outcome_text": "Колокол гремит, путь к фонарю открыт."})]},
         # --- Game 2 (failure + retry + branch switch + reconnect: Turn 0 -> Turn 1 -> Turn 2 -> Turn 3 -> Turn 4 ending) ---
         {"tool_calls": [("submit_scenario_opening", {"blocks": [{"role": "narration", "text": opening_text}]})]},
         {"tool_calls": [("submit_scenario_intro", {"intro_text": "Отряд «Шторм» подходит к пристани."})]},
-        {"tool_calls": [("submit_scenario_decision_v2", {"approach_id": "convince_kornel", "action_summary": "Убедить Корнеля"})]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "action", "action_quote": "Уговорить Корнеля",
+            "approach_id": "convince_kornel", "action_summary": "Убедить Корнеля"})]},
         {"tool_calls": [("submit_scenario_resolution_v2", {"outcome_text": "Корнель захлопывает замок и зовёт Миру."})]},
-        {"tool_calls": [("submit_scenario_decision_v2", {"approach_id": "press_kornel_again", "action_summary": "Дожать Корнеля"})]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "action", "action_quote": "Повторно надавить на Корнеля",
+            "approach_id": "press_kornel_again", "action_summary": "Дожать Корнеля"})]},
         {"tool_calls": [("submit_scenario_resolution_v2", {"outcome_text": "Корнель упрямится, вы пробираетесь наверх через люк."})]},
-        {"tool_calls": [("submit_scenario_decision_v2", {"approach_id": "$improvised", "action_summary": "Счистить смолу"})]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "action", "action_quote": "Счистить смолу",
+            "approach_id": "$improvised", "action_summary": "Счистить смолу"})]},
         {"tool_calls": [("submit_scenario_resolution_v2", {"outcome_text": "Шестерня встаёт на место, фонарь вспыхивает!"})]},
     ])
 

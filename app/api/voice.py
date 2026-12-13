@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import String, cast, select
 
 from app.agents.stt import MAX_AUDIO_BYTES, SpeechToText, STTError
-from app.agents.tts import TTSManager
+from app.agents.tts import TTSManager, TTSRateLimited
 from app.api.deps import SessionDep, UserDep
 from app.core import voice
 from app.core.campaigns import AccessDenied, Conflict, NotFound, get_viewer, is_admin, stand_in_seats
@@ -140,7 +140,7 @@ async def voice_message(
         response.status_code = 200
         return {"status": "voiced"}
     else:
-        master._spawn(master.voice_message(message_id, force=force))
+        master.schedule_message_audio(message_id, force=force)
     return {"status": "started"}
 
 
@@ -169,7 +169,10 @@ async def tts_test(request: Request, user: UserDep, provider: str = "gemini", vo
         raise HTTPException(400, "Провайдер выключен или не настроен в .env")
 
     text_ru = f"Приветствую! Это проверка синтеза речи. Выбранный провайдер: {provider}. Надеюсь, звучит отлично!"
-    res = await engine.synthesize(text_ru, voice_name=voice if provider in ("gemini", "voicestudio") else None)
+    try:
+        res = await engine.synthesize(text_ru, voice_name=voice if provider in ("gemini", "voicestudio") else None)
+    except TTSRateLimited as exc:
+        raise HTTPException(429, "Достигнут лимит запросов Gemini на озвучку") from exc
     if not res:
         raise HTTPException(500, "Ошибка синтеза речи")
 

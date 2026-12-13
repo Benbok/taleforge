@@ -28,7 +28,14 @@ ASSISTANT_PROMPT = """Ты редактор-ассистент авторско�
    - title (заголовок узла),
    - description (описание узла),
    - objective (задача сцены — только если kind == "scene"),
+   - author_notes (закрытые указания мастеру — только для сцены; сохраняй прежние указания вне правки),
    - npc_line (авторская реплика существующего NPC из node.npc_ids выбранного узла).
+   Если у NPC ещё нет реплики, не указывай line_index. Для замены используй индекс строки этого NPC.
+   Условное поведение («если игроки спросят, NPC отвечает…») записывай только в author_notes:
+   description и npc_line могут прозвучать при входе в сцену без вопроса игрока.
+   Свободные вопросы, осмотр и разговоры с NPC покрывает scene.interaction_context, а явный триггер продвижения —
+   approach.activation. Эти поля автор заполняет вручную; не предлагай их менять через changes и не переноси в
+   description скрытые факты, улики или будущие повороты.
 2. Не предлагай менять другие узлы, переходы (transitions), способы действий (approaches), сложности проверок,
    состав NPC, предметы, улики, локации или структуру графа — эти правки автор делает вручную.
 3. Если автор просит обсудить идею, задать вопросы или предложить варианты словами без готовой замены,
@@ -92,8 +99,11 @@ class AdventureAssistantRequest(Contract):
         return cleaned
 
 
+NodeEditField = Literal["title", "description", "objective", "author_notes", "npc_line"]
+
+
 class NodeFieldChange(Contract):
-    field: Literal["title", "description", "objective", "npc_line"]
+    field: NodeEditField
     npc_id: str | None = None
     npc_title: str | None = None
     line_index: int | None = None
@@ -116,7 +126,7 @@ class AdventureAssistantReply(Contract):
 
 class _ModelFieldReplacement(Contract):
     node_id: str | None = Field(default=None, min_length=1, max_length=128)
-    field: Literal["title", "description", "objective", "npc_line"]
+    field: NodeEditField
     npc_id: str | None = Field(default=None, min_length=1, max_length=128)
     line_index: int | None = Field(default=None, ge=0, le=50)
     after: str = Field(min_length=1, max_length=8000)
@@ -231,10 +241,14 @@ def _validate_and_ground_proposal(
             npc_id = change.npc_id
             if not npc_id or npc_id not in node_npc_ids or npc_id not in world_npcs:
                 raise ValueError(f"npc_id {npc_id!r} is not an existing participant of node {node_id!r}")
-            if change.line_index is not None:
+            if change.line_index == len(node_lines) and not any(line.get("npc_id") == npc_id for line in node_lines):
+                # A model may encode insertion as the next index instead of omitting it.
+                line_index: int | None = None
+                before = ""
+            elif change.line_index is not None:
                 if change.line_index >= len(node_lines) or node_lines[change.line_index].get("npc_id") != npc_id:
                     raise ValueError(f"line_index {change.line_index} does not belong to npc {npc_id!r}")
-                line_index: int | None = change.line_index
+                line_index = change.line_index
                 before = str(node_lines[line_index].get("text") or "")
             else:
                 match = next(((idx, item) for idx, item in enumerate(node_lines) if item.get("npc_id") == npc_id), None)

@@ -7,6 +7,7 @@ import { useGame } from "../stores/game";
 import CabinetLink from "./CabinetLink";
 import ChatFeed from "./ChatFeed";
 import ProposalDictation from "./ProposalDictation";
+import ScenarioDiceCard from "./ScenarioDiceCard";
 import ScenarioJournal from "./ScenarioJournal";
 import ScenarioParty from "./ScenarioParty";
 import ScenarioQuestProgress from "./ScenarioQuestProgress";
@@ -22,6 +23,12 @@ const PHASE_LABELS: Record<string, string> = {
   awaiting_roll: "Ожидание броска",
   resolving: "Подведение итога",
   completed: "Ход завершён",
+};
+
+const DEADLINE_LABELS: Record<string, string> = {
+  collecting: "До конца сбора заявок",
+  voting: "До конца голосования",
+  awaiting_roll: "До автоброска",
 };
 
 const TRAIT_LABELS: Record<string, string> = {
@@ -46,6 +53,40 @@ function useCountdown(deadlineAt: string | null | undefined, offsetMs: number): 
   const target = Date.parse(deadlineAt);
   if (!Number.isFinite(target)) return null;
   return Math.max(0, Math.ceil((target - (nowMs + offsetMs)) / 1000));
+}
+
+function ScenarioPhaseBar({ phase, intro, secondsLeft }: { phase: string; intro: boolean; secondsLeft: number | null }) {
+  const title = intro && phase === "collecting" ? "Знакомство и название"
+    : intro && phase === "voting" ? "Выбор названия" : (PHASE_LABELS[phase] ?? phase);
+  const deadlineLabel = DEADLINE_LABELS[phase];
+  const remaining = deadlineLabel ? secondsLeft : null;
+  return (
+    <div className="sticky top-0 z-30 border-b border-line bg-bg px-3 py-1.5 sm:px-5 lg:static">
+      <section aria-label="Текущая фаза хода" className="flex min-h-12 items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-1.5">
+        <div className="min-w-0">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-patina">{title}</p>
+          {remaining !== null && <p className="text-xs text-muted">
+            {remaining === 0 ? "Время вышло" : deadlineLabel}
+          </p>}
+        </div>
+        {remaining !== null && remaining > 0 && (
+          <div className="flex shrink-0 items-center gap-2.5">
+            <span role="timer" aria-label={deadlineLabel} className={`font-mono text-2xl leading-none font-semibold tabular-nums ${
+              remaining <= 10 ? "text-warn" : "text-ink"
+            }`}>
+              {`${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`}
+            </span>
+            <span className="grid h-8 w-7 place-items-center border-x border-accent/30 text-accent" aria-hidden="true">
+              <svg viewBox="0 0 20 28" className="h-6 w-4" fill="none">
+                <path d="M3 3h14M3 25h14M5 3v5c0 2 2 4 5 6-3 2-5 4-5 6v5m10-22v5c0 2-2 4-5 6 3 2 5 4 5 6v5" stroke="currentColor" />
+                <path d="m6 23 4-4 4 4z" fill="currentColor" />
+              </svg>
+            </span>
+          </div>
+        )}
+      </section>
+    </div>
+  );
 }
 
 export default function ScenarioChat({
@@ -129,6 +170,13 @@ export default function ScenarioChat({
   const presenting = phase === "presenting";
   const currentSceneMessage = useMemo(() => {
     if (isLegacy) return null;
+    if (phase === "awaiting_roll" || phase === "resolving") {
+      for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i];
+        if (message.data?.round_number === roundNumber &&
+            message.data.journal?.some((block) => block.role === "master" && block.action === "roll")) return message;
+      }
+    }
     if (sceneId) {
       const exact = messages.find((m) => m.id === sceneId);
       if (exact) return exact;
@@ -139,7 +187,7 @@ export default function ScenarioChat({
       }
     }
     return null;
-  }, [isLegacy, messages, sceneId]);
+  }, [isLegacy, messages, phase, roundNumber, sceneId]);
   const promptAction = phase === "awaiting_roll" ? "roll"
     : phase === "collecting" || presenting ? (isIntro ? "name" : "propose") : null;
   const activePromptEntry = useMemo(() => {
@@ -210,16 +258,6 @@ export default function ScenarioChat({
               {isIntro ? "Вступление · Ход 0" : `Ход ${displayTurn}`}
             </span>
           )}
-          {scenario && isActive && (
-            <span className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 font-mono text-xs text-accent">
-              {scenario.phase === "collecting" && isIntro
-                ? "Знакомство и название"
-                : scenario.phase === "voting" && isIntro
-                  ? "Выбор названия"
-                  : (PHASE_LABELS[scenario.phase] ?? scenario.phase)}
-              {secondsLeft !== null ? ` · ${secondsLeft}с` : ""}
-            </span>
-          )}
           <CabinetLink campaignId={campaignId} canManage={canManage} />
           <ScenarioParty key={campaignId} campaignId={campaignId} name={scenario?.party_name} />
           {!isLegacy && (
@@ -251,6 +289,7 @@ export default function ScenarioChat({
         </div>
       </div>
       <ConnectionBanner />
+      {scenario && isActive && <ScenarioPhaseBar phase={scenario.phase} intro={isIntro} secondsLeft={secondsLeft} />}
 
       <div
         className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 ${
@@ -454,12 +493,9 @@ export default function ScenarioChat({
               )}
               {(scenario.phase === "collecting" || presenting) && (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                    <span>
-                      {isIntro ? "Название команды" : "Предложения группы"} · {scenario.submitted_count} из {scenario.participants_count}
-                    </span>
-                    {secondsLeft !== null && !presenting && <span className="font-mono">Осталось: {secondsLeft} с</span>}
-                  </div>
+                  <p className="text-xs text-muted">
+                    {isIntro ? "Название команды" : "Предложения группы"} · {scenario.submitted_count} из {scenario.participants_count}
+                  </p>
                   {!scenario.is_participant ? (
                     <p className="text-sm text-muted">Вы присоединитесь со следующего хода.</p>
                   ) : scenario.my_entry?.submitted ? (
@@ -513,12 +549,7 @@ export default function ScenarioChat({
 
               {scenario.phase === "voting" && (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                    <span>
-                      {isIntro ? "Голосование за название команды" : "Голосование"} · Проголосовали {scenario.voted_count} из {scenario.participants_count}
-                    </span>
-                    {secondsLeft !== null && <span className="font-mono">Осталось: {secondsLeft} с</span>}
-                  </div>
+                  <p className="text-xs text-muted">Проголосовали {scenario.voted_count} из {scenario.participants_count}</p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {scenario.cards.map((card) => {
                       const chosen = scenario.my_entry?.vote_card_id === card.card_id;
@@ -576,10 +607,7 @@ export default function ScenarioChat({
 
               {scenario.phase === "awaiting_roll" && (
                 <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                    <span>Проверка перед броском</span>
-                    {secondsLeft !== null && <span className="font-mono">Автобросок через: {secondsLeft} с</span>}
-                  </div>
+                  <ScenarioDiceCard difficulty={scenario.decision?.difficulty} actor={scenario.decision?.actor_name} />
                   {scenario.decision && (
                     <div className="rounded-xl border border-line bg-raised p-3 text-sm">
                       <p className="font-semibold text-ink">{scenario.decision.action_summary}</p>
@@ -587,9 +615,7 @@ export default function ScenarioChat({
                         <p className="mt-1 text-xs text-ink-2">{scenario.decision.narration}</p>
                       )}
                       <p className="mt-1 text-xs text-patina">
-                        Герой: {scenario.decision.actor_name ?? "группа"} ·{" "}
-                        {TRAIT_LABELS[scenario.decision.trait ?? ""] ?? scenario.decision.trait} · Сложность{" "}
-                        {scenario.decision.difficulty}
+                        {TRAIT_LABELS[scenario.decision.trait ?? ""] ?? scenario.decision.trait}
                       </p>
                       {scenario.decision.risk && (
                         <p className="mt-1 text-xs text-warn">Риск: {scenario.decision.risk}</p>
@@ -611,13 +637,7 @@ export default function ScenarioChat({
               {scenario.phase === "resolving" && (
                 <div className="space-y-1.5 text-sm text-ink-2">
                   <p className="font-semibold text-ink">Мастер подводит итог…</p>
-                  {scenario.roll_result && (
-                    <p className="font-mono text-xs text-patina">
-                      Бросок d20: {scenario.roll_result.natural} + ({scenario.roll_result.modifier}) ={" "}
-                      {scenario.roll_result.total} против {scenario.roll_result.difficulty} —{" "}
-                      {scenario.roll_result.success ? "Успех" : "Провал"}
-                    </p>
-                  )}
+                  {scenario.roll_result && <ScenarioDiceCard roll={scenario.roll_result} />}
                 </div>
               )}
             </section>

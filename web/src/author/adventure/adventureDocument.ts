@@ -16,6 +16,7 @@ export type EffectV2 = {
 };
 
 export type ApproachV2 = Entry & {
+  activation?: string;
   location_ids: string[];
   requires: Condition;
   check?: { trait: string; difficulty: number } | null;
@@ -70,6 +71,7 @@ export type SceneNodeV2 = Entry & {
   clue_ids: string[];
   object_ids: string[];
   objective: string;
+  interaction_context?: string;
   approaches: ApproachV2[];
   fallback?: FallbackV2 | null;
   unmatched: UnmatchedV2;
@@ -313,6 +315,10 @@ function checkReferencesV2({ world, adventure }: AdventureDocumentV2): SchemaIss
     }
   }
 
+  function checkOptionalText(value: string | undefined, path: string) {
+    if (value !== undefined && !value.trim()) rc.issue(path, "поле не должно быть пустым или состоять из пробелов");
+  }
+
   const nodes = new Map<string, StoryNodeV2>();
   const nodePaths = new Map<string, string>();
   const turnOf = new Map<string, number>();
@@ -366,6 +372,7 @@ function checkReferencesV2({ world, adventure }: AdventureDocumentV2): SchemaIss
         });
       } else if (node.kind === "scene") {
         sceneNodes.set(node.id, node);
+        checkOptionalText(node.interaction_context, `${nPath}.interaction_context`);
         rc.references(locations, node.location_ids, `${nPath}.location_ids`);
         rc.references(npcs, node.npc_ids, `${nPath}.npc_ids`);
         rc.references(clues, node.clue_ids, `${nPath}.clue_ids`);
@@ -383,6 +390,7 @@ function checkReferencesV2({ world, adventure }: AdventureDocumentV2): SchemaIss
         nodeApproaches.set(node.id, apMap);
         node.approaches.forEach((action, aIdx) => {
           const aPath = `${nPath}.approaches[${aIdx}]`;
+          checkOptionalText(action.activation, `${aPath}.activation`);
           if (RESERVED_APPROACH_IDS.has(action.id)) rc.issue(`${aPath}.id`, `идентификатор «${action.id}» зарезервирован`);
           action.location_ids.forEach((lid, k) => {
             if (!node.location_ids.includes(lid)) rc.issue(`${aPath}.location_ids[${k}]`, `локация «${lid}» не входит в узел «${node.id}»`);

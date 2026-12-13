@@ -18,11 +18,14 @@ export function useTurnVoice(
   const [revoicing, setRevoicing] = useState(false);
   const [requestError, setRequestError] = useState(false);
   const baselineRef = useRef<string | null>(null);
+  const requestedData = useRef<ChatMessage["data"]>(undefined);
 
   const allFailed = voiceParts === 0 && clips.length === 0;
   const hasPlayer = clips.length > 0 || (voiceParts !== undefined && voiceParts > 0);
   const isPendingParts = voiceParts !== undefined && voiceParts > 0 && clips.length < voiceParts;
-  const waiting = (asked || revoicing) && !hasPlayer && !allFailed && !requestError;
+  const awaitingUpdate = asked && data === requestedData.current;
+  const waiting = (asked || revoicing) && !hasPlayer && (awaitingUpdate || !allFailed) && !requestError;
+  const voiceError = data?.voice_error === "rate_limited" ? "Достигнут лимит запросов Gemini на озвучку" : null;
 
   const clipSignature = clips.map((c) => c.id).join(",");
 
@@ -42,11 +45,11 @@ export function useTurnVoice(
   }, [revoicing, allFailed, clips.length, clipSignature]);
 
   useEffect(() => {
-    if (!allFailed || !asked) return;
+    if (!allFailed || !asked || awaitingUpdate) return;
     setAsked(false);
     setRevoicing(false);
     setRequestError(true);
-  }, [allFailed, asked]);
+  }, [allFailed, asked, awaitingUpdate]);
 
   useEffect(() => {
     if (!waiting && !revoicing) return;
@@ -66,6 +69,7 @@ export function useTurnVoice(
   const triggerVoice = useCallback(
     async (force = false) => {
       if (!campaignId || !enabled) return;
+      requestedData.current = data;
       setAsked(true);
       setRequestError(false);
       if (force) {
@@ -84,7 +88,7 @@ export function useTurnVoice(
         setRequestError(true);
       }
     },
-    [campaignId, enabled, message.id, clipSignature],
+    [campaignId, enabled, message.id, clipSignature, data],
   );
 
   return {
@@ -96,8 +100,8 @@ export function useTurnVoice(
     isPendingParts,
     allFailed,
     requestError,
-    // Запускаем автопроигрывание только у пользователя, который сам нажал «Озвучить» или «Переозвучить».
-    autoPlay: asked,
+    voiceError,
+    autoPlay: enabled && (asked || Boolean(message.fresh && data?.journal?.length)),
     markPlaybackStarted,
     triggerVoice,
   };

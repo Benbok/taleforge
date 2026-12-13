@@ -222,7 +222,9 @@ export const useGame = create<GameState>((set, get) => ({
         return;
       }
       case "message.new": {
-        const m: ChatMessage = { ...asMessages([e.payload])[0], fresh: true };
+        // Дополнение уже виденного сообщения (например, озвучкой) не делает историю новой.
+        const previous = get().messages.find((m) => m.id === e.payload.id);
+        const m: ChatMessage = { ...asMessages([e.payload])[0], fresh: previous ? previous.fresh : true };
         const mine = get().snapshot?.me?.seat_id;
         const also = standInFor(get());
         set((s) => {

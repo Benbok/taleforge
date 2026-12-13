@@ -147,3 +147,36 @@ it("accepts original and technical v2 graphs and rejects v2 schema and graph err
   if (retryNode.kind === "scene") retryNode.approaches[0].check!.difficulty = 11;
   expect(readAdventure(JSON.stringify(badRetry)).issues[0]?.path).toContain("difficulty");
 });
+
+it("round-trips optional interaction context and activation and rejects blank values", () => {
+  const doc = structuredClone(technicalV2());
+  const scene = doc.adventure.turns[1].nodes[0];
+  if (scene.kind !== "scene") throw new Error("expected scene");
+  scene.interaction_context = "По запросу можно показать запертую дверь и журнал у стены.";
+  scene.approaches[0].activation = "Считается попытка уговорить стража. Не считается осмотр поста.";
+
+  const first = readAdventure(JSON.stringify(doc));
+  expect(first.issues).toEqual([]);
+  const restored = JSON.parse(JSON.stringify(first.document));
+  expect(restored.adventure.turns[1].nodes[0].interaction_context).toBe(scene.interaction_context);
+  expect(restored.adventure.turns[1].nodes[0].approaches[0].activation).toBe(scene.approaches[0].activation);
+  expect(readAdventure(JSON.stringify(restored)).issues).toEqual([]);
+
+  const blank = structuredClone(doc);
+  const blankScene = blank.adventure.turns[1].nodes[0];
+  if (blankScene.kind !== "scene") throw new Error("expected scene");
+  blankScene.interaction_context = "   ";
+  blankScene.approaches[0].activation = "  ";
+  const blankIssues = readAdventure(JSON.stringify(blank)).issues;
+  expect(blankIssues.some((issue) => issue.path.endsWith(".interaction_context"))).toBe(true);
+  expect(blankIssues.some((issue) => issue.path.endsWith(".activation"))).toBe(true);
+
+  const empty = structuredClone(doc);
+  const emptyScene = empty.adventure.turns[1].nodes[0];
+  if (emptyScene.kind !== "scene") throw new Error("expected scene");
+  emptyScene.interaction_context = "";
+  emptyScene.approaches[0].activation = "";
+  const emptyIssues = readAdventure(JSON.stringify(empty)).issues;
+  expect(emptyIssues.some((issue) => issue.path.endsWith(".interaction_context"))).toBe(true);
+  expect(emptyIssues.some((issue) => issue.path.endsWith(".activation"))).toBe(true);
+});

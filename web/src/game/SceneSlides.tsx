@@ -6,6 +6,7 @@ import type { Room } from "../lib/campaign";
 import type { ChatMessage, HeroPublic, JournalBlock } from "../lib/types";
 import { useSession } from "../stores/session";
 import RichText from "./RichText";
+import ScenarioDiceCard from "./ScenarioDiceCard";
 import VoiceClip from "./VoiceClip";
 import { useTurnVoice } from "./useTurnVoice";
 
@@ -96,6 +97,7 @@ export default function SceneSlides({
       />
       <div ref={boxRef} className="min-h-0 flex-1 overflow-y-auto bg-linear-to-b from-raised/35 to-surface px-4 py-5 sm:px-7 sm:py-6">
         <div className={`mx-auto flex w-full flex-col gap-4 ${fullscreen ? "max-w-[54rem]" : "max-w-[48rem]"}`}>
+          {message.data?.roll && <ScenarioDiceCard roll={message.data.roll} />}
           {beats.map((beat) => {
             const { block } = beat;
             const isNpc = block.role === "npc";
@@ -196,6 +198,7 @@ function StageControlsBar({
     isPendingParts,
     allFailed,
     requestError,
+    voiceError,
     autoPlay,
     markPlaybackStarted,
     triggerVoice,
@@ -259,7 +262,7 @@ function StageControlsBar({
               </button>
               {!waiting && !revoicing && (requestError || allFailed) && (
                 <span role="alert" className="text-xs text-warn">
-                  Ошибка озвучки
+                  {voiceError ?? "Ошибка озвучки"}
                 </span>
               )}
             </div>
