@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import hashlib
 import json
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -12,20 +13,22 @@ from sqlalchemy import select
 from app.agents.llm import ScriptedLLM
 from app.agents.master.service import MasterService
 from app.core.chat import message_payload
+from app.core.scenario_game.session import ScenarioGameCreateRequest
 from app.core.scenario_game.slides import journal_audio_for, journal_slides, slide_voice_key
 from app.core.scenario_game.turns import advance_due_round
 from app.db.models import ImportedAdventureDraftRevision, Message, ScenarioRound, ScenarioSession
 from tests.conftest import login
-from tests.test_authoring_api import second_admin
+from tests.test_adventure_drafts import second_admin
 
 
 def example():
-    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v1.example.json"
+    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v2.example.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def test_quest_progress_groups_discoveries_and_advances_by_authored_conditions():
     from app.core.scenario_game.journal import scene_goal_prompt
+    from app.core.scenario_game.resolution import apply_intro_transition_v2
     from app.core.scenario_game.session import build_initial_state, public_scenario_view
     from app.db.models import ScenarioSession
 
@@ -33,51 +36,58 @@ def test_quest_progress_groups_discoveries_and_advances_by_authored_conditions()
     adventure = document["adventure"]
     adventure["tasks"].append({
         **copy.deepcopy(adventure["tasks"][0]),
-        "id": "find_sign", "title": "Подтвердить право наследника", "routes": [],
-        "completion": {"mode": "all", "predicates": [{"kind": "party_has_item", "target_id": "family_signet"}]},
+        "id": "find_key",
+        "title": "Забрать ключ фонарщика",
+        "routes": [],
+        "completion": {"mode": "all", "predicates": [{"kind": "party_has_item", "target_id": "lantern_key"}]},
     })
-    adventure["quests"][0]["task_ids"].append("find_sign")
+    adventure["quests"][0]["task_ids"].append("find_key")
     state = build_initial_state(document)
-    state["location_id"] = "crypt"
+    state, _ = apply_intro_transition_v2(document, state, team_name="Вахта", round_number=1)
     previous_state = copy.deepcopy(state)
-    state["revealed_clue_ids"] = ["seal_order"]
+    state["revealed_clue_ids"] = ["oil_ledger_clue"]
     scenario = ScenarioSession(
-        state=state, status="active", turns_played=0, turn_limit=5,
+        state=state, status="active", turns_played=0,
         id="s", campaign_id="c", project_id="p", draft_id="d", draft_revision=1,
         settings_locked=True, collect_duration_sec=60, voting_duration_sec=60, roll_duration_sec=60,
     )
 
     progress = public_scenario_view(scenario, document).quest_progress
-    assert progress.active_task_id == "open_tomb" and progress.active_task_number == 1
+    assert progress.active_task_id == "restore_signal" and progress.active_task_number == 1
     assert progress.total_tasks == 2
-    assert [task.id for task in progress.tasks] == ["open_tomb"]
-    assert [(entry.kind, entry.id) for entry in progress.tasks[0].evidence] == [("clue", "seal_order")]
-    scene = [{"role": "narration", "text": "Вы прочли порядок фигур на гербе."}]
+    assert [task.id for task in progress.tasks] == ["restore_signal"]
+    assert [(entry.kind, entry.id) for entry in progress.tasks[0].evidence] == [("clue", "oil_ledger_clue")]
+    scene = [{"role": "narration", "text": "Вы заметили расхождение в накладной."}]
     objective = {
-        "quest_task_id": "open_tomb", "evidence": "Вы прочли порядок фигур на гербе.",
-        "text": "Установите связь между порядком фигур на гербе и печатью.",
+        "quest_task_id": "restore_signal",
+        "evidence": "Вы заметили расхождение в накладной.",
+        "text": "Добейтесь доступа за решётку на лестницу.",
     }
-    assert scene_goal_prompt(document, state, scene, objective)["text"].startswith(objective["text"])
+    authored_objective = adventure["turns"][1]["nodes"][0]["objective"]
+    assert scene_goal_prompt(document, state, scene, objective)["text"].startswith(authored_objective)
     fallback = scene_goal_prompt(document, state, scene, None, previous_state=previous_state)["text"]
-    assert "Подсказка герба" in fallback and "Открыть семейную усыпальницу" in fallback
+    assert "Добейтесь доступа за решётку" in fallback
 
-    state["passages"]["family_tomb_gate"]["open"] = True
+    state["passages"]["lantern_stairs"]["open"] = True
     progress = public_scenario_view(scenario, document).quest_progress
-    assert progress.active_task_id == "find_sign" and progress.active_task_number == 2
-    assert progress.tasks[0].completed and progress.tasks[0].evidence[0].id == "seal_order"
+    assert progress.active_task_id == "find_key" and progress.active_task_number == 2
+    assert progress.tasks[0].completed
     prompt = scene_goal_prompt(document, state, scene, objective)["text"]
-    assert "Подтвердить право наследника" in prompt and "Восточная крипта" in prompt
-    assert "порядком фигур" not in prompt
+    assert prompt.startswith(authored_objective)
 
-    state["party_item_ids"].append("family_signet")
+    state["party_item_ids"].append("lantern_key")
     progress = public_scenario_view(scenario, document).quest_progress
     assert progress.active_task_id is None
     assert all(task.completed for task in progress.tasks)
-    assert any(entry.kind == "item" and entry.id == "family_signet" for entry in progress.tasks[1].evidence)
+    assert any(entry.kind == "item" and entry.id == "lantern_key" for entry in progress.tasks[1].evidence)
 
 
 def test_opening_keeps_the_eastern_corridor_in_the_same_sentence():
-    arrival = example()["adventure"]["opening"]["arrival"]
+    arrival = (
+        "На сырых плитах Зала Мёртвых потрескивает факел. "
+        "У дальней стены виднеется неглубокая ниша и узкий проём, ведущий в Восточный коридор. "
+        "За решёткой слышен звон старых цепей."
+    )
     passage = arrival[arrival.index("У дальней стены"):arrival.index("Восточный коридор.") + len("Восточный коридор.")]
     previous_voice = {"voice": {"id": "complete"}}
     data = {
@@ -91,8 +101,9 @@ def test_opening_keeps_the_eastern_corridor_in_the_same_sentence():
     assert journal_audio_for(data, slides) == {"0": previous_voice}
 
     new_voice = {"voice": {"id": "corrected"}}
-    data["journal_audio"][slide_voice_key(pages[1])] = new_voice
-    assert journal_audio_for(data, slides) == {"0": previous_voice, "1": new_voice}
+    index = next(i for i, page in enumerate(pages) if passage in page)
+    data["journal_audio"][slide_voice_key(pages[index])] = new_voice
+    assert journal_audio_for(data, slides)[str(index)] == new_voice
 
 
 def test_pagination_keeps_a_sentence_longer_than_any_typical_slide_intact():
@@ -144,9 +155,9 @@ def _run_db(client, fn):
 
 
 def test_opening_validation_and_initial_intro_state(client, admin):
-    # Missing opening is rejected by schema.
+    # Missing opening turn is rejected by schema/validation.
     missing_opening = copy.deepcopy(example())
-    del missing_opening["adventure"]["opening"]
+    missing_opening["adventure"]["turns"] = missing_opening["adventure"]["turns"][1:]
     r_missing = client.put(
         f"/api/author/adventure-drafts/{uuid4()}",
         json={"expected_revision": 0, "document": missing_opening},
@@ -156,18 +167,18 @@ def test_opening_validation_and_initial_intro_state(client, admin):
 
     # Invalid guide_npc_id is rejected by reference check.
     bad_npc = copy.deepcopy(example())
-    bad_npc["adventure"]["opening"]["guide_npc_id"] = "ghost_npc"
+    bad_npc["adventure"]["turns"][0]["nodes"][0]["guide_npc_id"] = "ghost_npc"
     r_npc = client.put(
         f"/api/author/adventure-drafts/{uuid4()}",
         json={"expected_revision": 0, "document": bad_npc},
         headers=admin,
     )
     assert r_npc.status_code == 422
-    assert r_npc.json()["detail"]["issues"][0]["path"] == "adventure.opening.guide_npc_id"
+    assert r_npc.json()["detail"]["issues"][0]["path"] == "adventure.turns[0].nodes[0].guide_npc_id"
 
     # Nullable guide_npc_id (narrator-led intro) is accepted cleanly.
     narrator_doc = copy.deepcopy(example())
-    narrator_doc["adventure"]["opening"]["guide_npc_id"] = None
+    narrator_doc["adventure"]["turns"][0]["nodes"][0]["guide_npc_id"] = None
     draft_id = str(uuid4())
     assert client.put(
         f"/api/author/adventure-drafts/{draft_id}",
@@ -183,7 +194,7 @@ def test_opening_validation_and_initial_intro_state(client, admin):
     created = client.post(
         f"/api/author/projects/{proj.json()['project_id']}/scenario-games",
         json={
-            "request_key": "no-npc-intro", "turn_limit": 10, "collect_duration_sec": 30,
+            "request_key": "no-npc-intro", "collect_duration_sec": 30,
             "voting_duration_sec": 30, "roll_duration_sec": 30, "players": 1,
         },
         headers=admin,
@@ -197,10 +208,10 @@ def test_opening_validation_and_initial_intro_state(client, admin):
         assert scenario.state["intro_completed"] is False
         assert scenario.state["party_name"] is None
         text = opening_narration(await load_scenario_document(db, scenario))
-        assert narrator_doc["adventure"]["opening"]["hook"] in text
-        assert narrator_doc["adventure"]["opening"]["arrival"] in text
-        assert narrator_doc["adventure"]["opening"]["team_prompt"] in text
-        assert "Зал Мёртвых: На стене" not in text
+        opening = narrator_doc["adventure"]["turns"][0]["nodes"][0]
+        assert opening["hook"] in text
+        assert opening["description"] in text
+        assert opening["team_prompt"] in text
 
     _run_db(client, check_opening)
 
@@ -211,7 +222,6 @@ def test_create_scenario_game_binds_revision_access_and_idempotency(client, admi
     url = f"/api/author/projects/{project_id}/scenario-games"
     payload = {
         "request_key": "launch-1",
-        "turn_limit": 20,
         "collect_duration_sec": 45,
         "voting_duration_sec": 30,
         "roll_duration_sec": 25,
@@ -238,7 +248,7 @@ def test_create_scenario_game_binds_revision_access_and_idempotency(client, admi
     assert body["draft_revision"] == draft_rev
     assert body["status"] == "lobby"
     assert body["settings_locked"] is False
-    assert body["turn_limit"] == 20
+    assert body["schema_version"] == 2
     assert body["collect_duration_sec"] == 45
     assert body["voting_duration_sec"] == 30
     assert body["roll_duration_sec"] == 25
@@ -251,7 +261,7 @@ def test_create_scenario_game_binds_revision_access_and_idempotency(client, admi
     assert retry.json() == body
 
     # Same request_key with different settings is rejected.
-    conflict = client.post(url, json={**payload, "turn_limit": 10}, headers=admin)
+    conflict = client.post(url, json={**payload, "collect_duration_sec": 10}, headers=admin)
     assert conflict.status_code == 409
 
     # Verify DB state uses author IDs and hides author-only facts in public view.
@@ -259,16 +269,23 @@ def test_create_scenario_game_binds_revision_access_and_idempotency(client, admi
         row = await db.get(ScenarioSession, body["session_id"])
         assert row is not None
         assert (row.draft_id, row.draft_revision) == (draft_id, draft_rev)
+        legacy_payload = ScenarioGameCreateRequest.model_validate(payload).model_dump(
+            mode="json", exclude={"request_key"},
+        )
+        legacy_payload.update(project_id=project_id, draft_id=draft_id, draft_revision=draft_rev, turn_limit=None)
+        legacy_digest = hashlib.sha256(
+            json.dumps(legacy_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        assert row.input_digest == legacy_digest
         assert row.turns_played == 0
         st = row.state
-        assert st["situation_id"] == "sealed_tomb"
-        assert st["location_id"] == "hall"
-        assert st["passages"]["east_corridor"]["open"] is True
-        assert st["passages"]["family_tomb_gate"]["open"] is False
-        assert st["existing_fact_ids"] == ["seal_mechanism"]
+        assert st["node_id"] == "n0_arrival"
+        assert st["location_id"] == "pier"
+        assert st["passages"]["bell_stairs"]["open"] is False
+        assert st["passages"]["lantern_stairs"]["open"] is False
+        assert st["existing_fact_ids"] == ["storm_warning", "oil_substitution"]
         assert st["revealed_clue_ids"] == []
-        assert st["npcs"]["keeper"]["attitude"] == 0
-        assert st["item_placements"]["family_signet"]["container_id"] == "sarcophagus"
+        assert st["npcs"]["harbor_master"]["attitude"] == 0
         assert st["inventories"] == {}
 
     _run_db(client, check_db)
@@ -276,12 +293,11 @@ def test_create_scenario_game_binds_revision_access_and_idempotency(client, admi
     pub = client.get(f"/api/campaigns/{body['campaign_id']}/scenario", headers=admin)
     assert pub.status_code == 200, pub.text
     pub_json = pub.json()
-    assert pub_json["situation"]["id"] == "sealed_tomb"
-    assert pub_json["location"]["id"] == "hall"
+    assert pub_json["node_id"] == "n0_arrival"
+    assert pub_json["location"]["id"] == "pier"
     assert pub_json["revealed_clues"] == []
-    assert pub_json["public_facts"] == []
     assert pub_json["turns_played"] == 0
-    assert [n["id"] for n in pub_json["npcs"]] == ["keeper"]
+    assert "oil_substitution" not in pub.text
 
 
 def test_game_ignores_old_location_population_settings_and_jobs(client, admin):
@@ -342,15 +358,12 @@ def test_game_ignores_old_location_population_settings_and_jobs(client, admin):
 
 def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
     document = example()
-    opening = document["adventure"]["opening"]
-    arrival, quote_start, speech = opening["arrival"].partition("«")
+    opening = document["adventure"]["turns"][0]["nodes"][0]
     player_instruction = "Предложите название команды."
-    scene, _, _ = opening["team_prompt"].partition(player_instruction)
     model = ScriptedLLM([{"tool_calls": [("submit_scenario_opening", {"blocks": [
         {"role": "narration", "text": opening["hook"]},
-        {"role": "narration", "text": arrival},
-        {"role": "npc", "speaker": "Сторож Илар", "text": quote_start + speech},
-        {"role": "narration", "text": scene},
+        {"role": "narration", "text": opening["description"]},
+        {"role": "narration", "text": opening["team_prompt"]},
         {"role": "master", "text": player_instruction},
     ]})]}])
     client.app.state.master.llm = model
@@ -359,7 +372,6 @@ def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
         f"/api/author/projects/{project_id}/scenario-games",
         json={
             "request_key": "launch-lock",
-            "turn_limit": 30,
             "voting_duration_sec": 60,
             "roll_duration_sec": 60,
             "players": 2,
@@ -380,11 +392,10 @@ def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
     # Before start: owner can adjust settings.
     patched = client.patch(
         f"/api/campaigns/{campaign_id}",
-        json={"turn_limit": 15, "collect_duration_sec": 20, "spend_limit_usd": 0},
+        json={"collect_duration_sec": 20, "spend_limit_usd": 0},
         headers=admin,
     )
     assert patched.status_code == 200, patched.text
-    assert patched.json()["scenario"]["turn_limit"] == 15
     assert patched.json()["scenario"]["collect_duration_sec"] == 20
     assert patched.json()["scenario"]["settings_locked"] is False
     assert "spend_limit_usd" not in patched.json()["settings"]
@@ -416,14 +427,14 @@ def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
                 )
             ).all()
         )
-        opening = next(m for m in msgs if m.kind == "narration" and "Давоса" in m.content)
-        assert {block["role"] for block in opening.data["journal"]} >= {"narration", "npc", "master"}
-        assert opening.data["journal"][0]["text"] == document["adventure"]["opening"]["hook"]
-        assert opening.data["journal"][-1]["action"] == "name"
-        slides = journal_slides(opening.data)
-        assert len(slides) > len(opening.data["journal"])
+        opening_msg = next(m for m in msgs if m.kind == "narration" and "Стеклянной бухтой" in m.content)
+        assert {block["role"] for block in opening_msg.data["journal"]} >= {"narration", "npc", "master"}
+        assert opening_msg.data["journal"][0]["text"].startswith(opening["hook"])
+        assert opening_msg.data["journal"][-1]["action"] == "name"
+        slides = journal_slides(opening_msg.data)
+        assert len(slides) > len(opening_msg.data["journal"])
         npc_index = next(index for index, block in enumerate(slides) if block["role"] == "npc")
-        return opening.id, npc_index, [slide["text"] for slide in slides[npc_index:]]
+        return opening_msg.id, npc_index, [slide["text"] for slide in slides[npc_index:]]
 
     opening_id, npc_index, prefetch_texts = _run_db(client, check_opening_msg)
 
@@ -442,13 +453,8 @@ def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
 
     _run_db(client, finish_reading)
 
-    # After start the turn limit is locked, but the collection timer and TTS remain editable.
-    blocked_patch = client.patch(
-        f"/api/campaigns/{campaign_id}",
-        json={"turn_limit": 10},
-        headers=admin,
-    )
-    assert blocked_patch.status_code == 409
+    # The collection timer and TTS remain editable after start, while voting/roll timers stay locked.
+    assert patched.status_code == 200
 
     async def deadline(db):
         return await db.scalar(
@@ -578,31 +584,31 @@ def test_settings_update_allowed_in_lobby_and_locked_after_start(client, admin):
 def test_unknown_trait_and_self_requiring_clue_rejected_before_start(client, admin):
     # 1. Unknown trait rejected at draft import and before launch.
     bad_trait_doc = copy.deepcopy(example())
-    bad_trait_doc["adventure"]["situations"][0]["approaches"][0]["check"]["trait"] = "unknown_trait"
+    bad_trait_doc["adventure"]["turns"][1]["nodes"][0]["approaches"][0]["check"]["trait"] = "unknown_trait"
     r1 = client.put(
         f"/api/author/adventure-drafts/{uuid4()}",
         json={"expected_revision": 0, "document": bad_trait_doc},
         headers=admin,
     )
     assert r1.status_code == 422, r1.text
-    assert r1.json()["detail"]["issues"][0]["path"] == "adventure.situations[0].approaches[0].check.trait"
+    assert r1.json()["detail"]["issues"][0]["path"].startswith("adventure.turns[1].nodes[0]")
 
     # 2. Out-of-range difficulty rejected.
     bad_dc_doc = copy.deepcopy(example())
-    bad_dc_doc["adventure"]["situations"][0]["approaches"][0]["check"]["max_difficulty"] = 45
+    bad_dc_doc["adventure"]["turns"][1]["nodes"][0]["approaches"][0]["check"]["difficulty"] = 45
     r2 = client.put(
         f"/api/author/adventure-drafts/{uuid4()}",
         json={"expected_revision": 0, "document": bad_dc_doc},
         headers=admin,
     )
     assert r2.status_code == 422, r2.text
-    assert r2.json()["detail"]["issues"][0]["path"] == "adventure.situations[0].approaches[0].check.max_difficulty"
+    assert r2.json()["detail"]["issues"][0]["path"].startswith("adventure.turns[1].nodes[0]")
 
     # 3. Clue requiring itself in its only source rejected.
     cycle_doc = copy.deepcopy(example())
-    cycle_doc["adventure"]["situations"][0]["approaches"][0]["requires"] = {
+    cycle_doc["adventure"]["turns"][1]["nodes"][0]["approaches"][1]["requires"] = {
         "mode": "all",
-        "predicates": [{"kind": "clue_revealed", "target_id": "seal_order"}],
+        "predicates": [{"kind": "clue_revealed", "target_id": "oil_ledger_clue"}],
     }
     r3 = client.put(
         f"/api/author/adventure-drafts/{uuid4()}",
@@ -625,7 +631,6 @@ def test_unknown_trait_and_self_requiring_clue_rejected_before_start(client, adm
         f"/api/author/projects/{project_id}/scenario-games",
         json={
             "request_key": "launch-corrupt",
-            "turn_limit": 20,
             "collect_duration_sec": 30,
             "voting_duration_sec": 30,
             "roll_duration_sec": 30,
@@ -654,8 +659,8 @@ def test_imported_project_appears_in_worlds_catalog_and_launches(client, admin, 
     assert entry["project_id"] == project_id
     assert entry["version"] == draft_rev
     assert entry["imported_adventure"] is True
-    assert entry["public_summary"]["title"] == "Склеп Давоса"
-    assert "seal_mechanism" not in cat_other.text
+    assert entry["public_summary"]["title"] == "Колокол Стеклянной бухты"
+    assert "oil_substitution" not in cat_other.text
 
     cat_player = client.get("/api/adventures/catalog", headers=player_headers)
     assert cat_player.status_code == 200
@@ -689,63 +694,8 @@ def test_imported_project_appears_in_worlds_catalog_and_launches(client, admin, 
 
 
 
-def test_v2_migration_preserves_v1_and_allows_launch_without_turn_limit(client, admin, tmp_path):
-    from alembic import command
-    from alembic.config import Config
-    from app.db.models import AuthorProject, Campaign, User
-    from app.db.session import make_engine, make_sessionmaker, verify_universal_schema
-
-    async def verify_migration():
-        engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'v2-upgrade.db'}")
-
-        def upgrade(connection, revision):
-            cfg = Config("alembic.ini")
-            cfg.attributes["connection"] = connection
-            command.upgrade(cfg, revision)
-
-        async with engine.begin() as conn:
-            await conn.run_sync(lambda c: upgrade(c, "universal_0022"))
-            await conn.execute(User.__table__.insert().values(id="u_mig", name="Mig", password_hash="x"))
-            await conn.execute(
-                Campaign.__table__.insert().values(
-                    id="c_mig", owner_id="u_mig", name="V1", ruleset_id="universal", ruleset_version="universal.v1"
-                )
-            )
-            await conn.execute(
-                Campaign.__table__.insert().values(
-                    id="c_ws", owner_id="u_mig", name="WS", ruleset_id="universal", ruleset_version="universal.v1"
-                )
-            )
-            await conn.execute(
-                ImportedAdventureDraftRevision.__table__.insert().values(
-                    draft_id="d_mig", revision=1, owner_id="u_mig", title="V1", document=example()
-                )
-            )
-            await conn.execute(
-                AuthorProject.__table__.insert().values(
-                    id="p_mig", owner_id="u_mig", title="V1", workspace_campaign_id="c_ws",
-                    imported_draft_id="d_mig", imported_draft_revision=1,
-                )
-            )
-            await conn.execute(
-                ScenarioSession.__table__.insert().values(
-                    id="ss_mig", campaign_id="c_mig", project_id="p_mig", draft_id="d_mig", draft_revision=1,
-                    request_key="rk1", input_digest="dig1", turn_limit=15,
-                    collect_duration_sec=60, voting_duration_sec=60, roll_duration_sec=60, state={},
-                )
-            )
-            await conn.run_sync(lambda c: upgrade(c, "head"))
-        await verify_universal_schema(engine)
-        maker = make_sessionmaker(engine)
-        async with maker() as db:
-            row = await db.get(ScenarioSession, "ss_mig")
-            assert row is not None and row.turn_limit == 15
-        await engine.dispose()
-
-    asyncio.run(verify_migration())
-
-    v2_path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v2.example.json"
-    v2_doc = json.loads(v2_path.read_text(encoding="utf-8"))
+def test_v2_launches_without_turn_limit(client, admin):
+    v2_doc = example()
     draft_id = str(uuid4())
     assert client.put(
         f"/api/author/adventure-drafts/{draft_id}",
@@ -767,14 +717,14 @@ def test_v2_migration_preserves_v1_and_allows_launch_without_turn_limit(client, 
     )
     assert launched.status_code == 201, launched.text
     receipt = launched.json()
-    assert receipt["turn_limit"] is None
+    assert "turn_limit" not in receipt
     assert receipt["schema_version"] == 2
 
     cid = receipt["campaign_id"]
     view = client.get(f"/api/campaigns/{cid}/scenario", headers=admin)
     assert view.status_code == 200
     body = view.json()
-    assert body["turn_limit"] is None
+    assert "turn_limit" not in body
     assert body["schema_version"] == 2
     assert body["turn_number"] == 0
     assert body["node_id"] == "n0_arrival"

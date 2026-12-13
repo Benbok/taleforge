@@ -62,10 +62,12 @@ async def latest(session: SessionDep, owner_id: str, draft_id: str) -> Revision 
 
 
 async def lock_draft(session: SessionDep, owner_id: str, draft_id: str) -> None:
-    # Imports and promotion share the permanent first row as their transaction lock.
+    # The oldest surviving revision stays fixed as new revisions are appended.
+    owned = (Revision.draft_id == draft_id, Revision.owner_id == owner_id)
+    oldest = select(func.min(Revision.revision)).where(*owned).scalar_subquery()
     await session.execute(
         update(Revision)
-        .where(Revision.draft_id == draft_id, Revision.revision == 1, Revision.owner_id == owner_id)
+        .where(*owned, Revision.revision == oldest)
         .values(title=Revision.title)
         .execution_options(synchronize_session=False)
     )
@@ -90,13 +92,17 @@ async def list_drafts(session: SessionDep, user: UserDep) -> list[DraftSummary]:
         .subquery()
     )
     rows = await session.execute(
-        select(Revision.draft_id, Revision.revision, Revision.title)
+        select(Revision.draft_id, Revision.revision, Revision.title, Revision.document)
         .join(latest_revisions, (latest_revisions.c.draft_id == Revision.draft_id)
               & (latest_revisions.c.number == Revision.revision))
         .where(Revision.owner_id == owner_id)
         .order_by(Revision.created_at.desc(), Revision.draft_id)
     )
-    return [DraftSummary(id=row.draft_id, revision=row.revision, title=row.title) for row in rows]
+    return [
+        DraftSummary(id=row.draft_id, revision=row.revision, title=row.title)
+        for row in rows
+        if isinstance(row.document, dict) and row.document.get("schema_version") == 2
+    ]
 
 
 @router.get("/{draft_id}", response_model=DraftDetail)
@@ -169,6 +175,8 @@ async def promote_draft(
         raise NotFound("черновик приключения не найден")
     if current.revision != body.expected_revision:
         raise Conflict("Черновик изменился. Откройте актуальную ревизию перед переводом в проект")
+    if issues := validate_adventure(current.document):
+        raise HTTPException(422, detail={"message": "Ошибка проверки приключения", "issues": issues})
     existing = await promoted_project(session, owner_id, key)
     if existing is not None:
         return PromotedAdventureProject(project_id=existing.id)

@@ -19,7 +19,6 @@ from app.core.authoring.adventure_document import validate_adventure
 from app.core.authoring.projects import is_listed, require_project
 from app.core.campaigns import AccessDenied, Conflict, NotFound, create_world, is_admin
 from app.core.scenario_game.graph_v2 import (
-    is_v2,
     v2_active_node,
     v2_authored_npc_blocks,
     v2_branch_title,
@@ -88,7 +87,6 @@ async def scenario_log(session: AsyncSession, scenario: ScenarioSession) -> list
 
 class ScenarioGameCreateRequest(_Contract):
     request_key: str = Field(min_length=1, max_length=128)
-    turn_limit: int | None = Field(default=None, ge=1, le=500, strict=True)
     collect_duration_sec: int = Field(default=120, ge=1, le=3600, strict=True)
     voting_duration_sec: int = Field(default=60, ge=1, le=3600, strict=True)
     roll_duration_sec: int = Field(default=60, ge=1, le=3600, strict=True)
@@ -99,7 +97,6 @@ class ScenarioGameCreateRequest(_Contract):
 
 
 class ScenarioSettingsPatch(_Contract):
-    turn_limit: int | None = Field(default=None, ge=1, le=500, strict=True)
     collect_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
     voting_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
     roll_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
@@ -113,12 +110,11 @@ class ScenarioGameReceipt(_Contract):
     draft_revision: int
     status: str
     settings_locked: bool
-    turn_limit: int | None = None
     collect_duration_sec: int
     voting_duration_sec: int
     roll_duration_sec: int
     turns_played: int
-    schema_version: int = 1
+    schema_version: int = 2
     url: str
 
 
@@ -129,12 +125,11 @@ class ScenarioSummary(_Contract):
     draft_revision: int
     status: str
     settings_locked: bool
-    turn_limit: int | None = None
     collect_duration_sec: int
     voting_duration_sec: int
     roll_duration_sec: int
     turns_played: int
-    schema_version: int = 1
+    schema_version: int = 2
 
 
 class ScenarioPublicView(_Contract):
@@ -145,12 +140,11 @@ class ScenarioPublicView(_Contract):
     draft_revision: int
     status: str
     settings_locked: bool
-    turn_limit: int | None = None
     collect_duration_sec: int
     voting_duration_sec: int
     roll_duration_sec: int
     turns_played: int
-    schema_version: int = 1
+    schema_version: int = 2
     turn_number: int | None = None
     node_id: str | None = None
     branch_id: str | None = None
@@ -172,7 +166,7 @@ def _request_digest(project_id: str, draft_id: str, draft_revision: int, body: S
         "project_id": project_id,
         "draft_id": draft_id,
         "draft_revision": draft_revision,
-        "turn_limit": body.turn_limit,
+        "turn_limit": None,  # Preserve request digests stored by existing JSON v2 sessions.
         "collect_duration_sec": body.collect_duration_sec,
         "voting_duration_sec": body.voting_duration_sec,
         "roll_duration_sec": body.roll_duration_sec,
@@ -194,12 +188,11 @@ def _receipt(row: ScenarioSession) -> ScenarioGameReceipt:
         draft_revision=row.draft_revision,
         status=row.status,
         settings_locked=row.settings_locked,
-        turn_limit=row.turn_limit,
         collect_duration_sec=row.collect_duration_sec,
         voting_duration_sec=row.voting_duration_sec,
         roll_duration_sec=row.roll_duration_sec,
         turns_played=row.turns_played,
-        schema_version=int((row.state or {}).get("schema_version") or 1),
+        schema_version=2,
         url=f"/c/{row.campaign_id}",
     )
 
@@ -212,29 +205,23 @@ def summary_of(row: ScenarioSession) -> ScenarioSummary:
         draft_revision=row.draft_revision,
         status=row.status,
         settings_locked=row.settings_locked,
-        turn_limit=row.turn_limit,
         collect_duration_sec=row.collect_duration_sec,
         voting_duration_sec=row.voting_duration_sec,
         roll_duration_sec=row.roll_duration_sec,
         turns_played=row.turns_played,
-        schema_version=int((row.state or {}).get("schema_version") or 1),
+        schema_version=2,
     )
 
 
 def build_initial_state(document: dict[str, Any]) -> dict[str, Any]:
-    """Build initial shared party state from the validated adventure document using author IDs."""
+    """Build initial shared party state from the validated v2 adventure document using author IDs."""
     world = document["world"]
     adventure = document["adventure"]
     start = adventure["initial_state"]
     party_items = list(start["party_item_ids"])
     party_item_set = set(party_items)
-    v2 = is_v2(document)
-    opening_node = v2_opening_node(document) if v2 else None
-    location_fields = (
-        {"schema_version": 2, "node_id": opening_node["id"], "turn_number": 0}
-        if opening_node is not None
-        else {"schema_version": 1, "situation_id": start["situation_id"]}
-    )
+    opening_node = v2_opening_node(document)
+    location_fields = {"schema_version": 2, "node_id": opening_node["id"], "turn_number": 0}
     return {
         **location_fields,
         "location_id": start["location_id"],
@@ -293,7 +280,6 @@ def _playable_document(source: dict[str, Any]) -> dict[str, Any]:
 
 def scenario_settings_dict(row: ScenarioSession) -> dict[str, Any]:
     return {
-        "turn_limit": row.turn_limit,
         "collect_duration_sec": row.collect_duration_sec,
         "voting_duration_sec": row.voting_duration_sec,
         "roll_duration_sec": row.roll_duration_sec,
@@ -368,9 +354,7 @@ async def create_scenario_game(
 
     adventure = document["adventure"]
     title = (body.name or adventure["title"] or project.title)[:128]
-    effective_turn_limit = None if is_v2(document) else (30 if body.turn_limit is None else body.turn_limit)
     scenario_cfg = {
-        "turn_limit": effective_turn_limit,
         "collect_duration_sec": body.collect_duration_sec,
         "voting_duration_sec": body.voting_duration_sec,
         "roll_duration_sec": body.roll_duration_sec,
@@ -407,7 +391,6 @@ async def create_scenario_game(
         input_digest=digest,
         status="lobby",
         settings_locked=False,
-        turn_limit=effective_turn_limit,
         collect_duration_sec=body.collect_duration_sec,
         voting_duration_sec=body.voting_duration_sec,
         roll_duration_sec=body.roll_duration_sec,
@@ -432,12 +415,10 @@ async def apply_settings_patch(
     campaign: Campaign,
     patch: ScenarioSettingsPatch,
 ) -> bool:
-    fixed_fields = ("turn_limit", "voting_duration_sec", "roll_duration_sec")
+    fixed_fields = ("voting_duration_sec", "roll_duration_sec")
     locked = scenario.settings_locked or scenario.status != "lobby" or campaign.status != "lobby"
     if locked and any(getattr(patch, field) is not None for field in fixed_fields):
         raise Conflict("настройки партии зафиксированы после старта")
-    if (scenario.state or {}).get("schema_version") == 2 and patch.turn_limit is not None:
-        raise Conflict("лимит ходов не используется для сценария v2")
     if patch.collect_duration_sec is not None and (scenario.status == "finished" or campaign.status == "ended"):
         raise Conflict("партия завершена")
 
@@ -467,29 +448,17 @@ async def apply_settings_patch(
 
 def opening_narration(document: dict[str, Any]) -> str:
     """Deterministic opening message presenting the authored hook, immersive arrival, and team-naming prompt."""
-    if is_v2(document):
-        opening = v2_opening_node(document)
-        parts = [
-            opening["hook"].strip(),
-            opening["description"].strip(),
-            opening["team_prompt"].strip(),
-        ]
-        return "\n\n".join(part for part in parts if part)
-    opening = document["adventure"]["opening"]
+    opening = v2_opening_node(document)
     parts = [
         opening["hook"].strip(),
-        opening["arrival"].strip(),
+        opening["description"].strip(),
         opening["team_prompt"].strip(),
     ]
     return "\n\n".join(part for part in parts if part)
 
 
 def opening_guide(document: dict[str, Any]) -> str | None:
-    guide_id = (
-        v2_opening_node(document).get("guide_npc_id")
-        if is_v2(document)
-        else document["adventure"]["opening"].get("guide_npc_id")
-    )
+    guide_id = v2_opening_node(document).get("guide_npc_id")
     return next((npc["title"] for npc in document["world"]["npcs"] if npc["id"] == guide_id), None)
 
 
@@ -542,12 +511,11 @@ async def start_scenario_session(
             blocks = opening_blocks
         else:
             blocks = opening_fallback(opening_narration(document), opening_guide(document))
-            if is_v2(document):
-                npc_blocks = v2_authored_npc_blocks(v2_opening_node(document), document, scenario.state)
-                if npc_blocks:
-                    prompt_block = blocks[-1] if blocks and blocks[-1].get("role") == "master" else None
-                    body_blocks = blocks[:-1] if prompt_block else blocks
-                    blocks = [*body_blocks, *npc_blocks, *([prompt_block] if prompt_block else [])]
+            npc_blocks = v2_authored_npc_blocks(v2_opening_node(document), document, scenario.state)
+            if npc_blocks:
+                prompt_block = blocks[-1] if blocks and blocks[-1].get("role") == "master" else None
+                body_blocks = blocks[:-1] if prompt_block else blocks
+                blocks = [*body_blocks, *npc_blocks, *([prompt_block] if prompt_block else [])]
         intro = await record_journal(session, campaign, blocks, round_number=scenario.current_round_number + 1)
         published.append(intro)
     await session.flush()
@@ -579,27 +547,19 @@ def public_scenario_view(
 
     cur_loc_id = state.get("location_id")
     loc = locations.get(cur_loc_id)
-    v2 = is_v2(document)
-    turn_number: int | None = None
-    node_id: str | None = None
-    branch_id: str | None = None
-    branch_title: str | None = None
-    objective: str | None = None
-    if v2:
-        turn_number, active_node = v2_active_node(document, state)
-        if active_node is not None:
-            node_id = active_node["id"]
-            branch_id = active_node.get("branch_id")
-            branch_title = v2_branch_title(document, active_node)
-            objective = active_node.get("objective")
-            sit = {"id": active_node["id"], "title": active_node["title"], "description": active_node["description"]}
-        else:
-            sit = None
+    turn_number, active_node = v2_active_node(document, state)
+    if active_node is not None:
+        node_id: str | None = active_node["id"]
+        branch_id: str | None = active_node.get("branch_id")
+        branch_title: str | None = v2_branch_title(document, active_node)
+        objective: str | None = active_node.get("objective")
+        sit = {"id": active_node["id"], "title": active_node["title"], "description": active_node["description"]}
     else:
-        situations = {s["id"]: s for s in adventure["situations"]}
-        cur_sit_id = state.get("situation_id")
-        raw_sit = situations.get(cur_sit_id)
-        sit = {"id": raw_sit["id"], "title": raw_sit["title"], "description": raw_sit["description"]} if raw_sit else None
+        node_id = None
+        branch_id = None
+        branch_title = None
+        objective = None
+        sit = None
 
     passages_state = state.get("passages") or {}
     visible_passages = []
@@ -675,12 +635,11 @@ def public_scenario_view(
         draft_revision=scenario.draft_revision,
         status=scenario.status,
         settings_locked=scenario.settings_locked,
-        turn_limit=scenario.turn_limit,
         collect_duration_sec=scenario.collect_duration_sec,
         voting_duration_sec=scenario.voting_duration_sec,
         roll_duration_sec=scenario.roll_duration_sec,
         turns_played=scenario.turns_played,
-        schema_version=2 if v2 else 1,
+        schema_version=2,
         turn_number=turn_number,
         node_id=node_id,
         branch_id=branch_id,
@@ -718,15 +677,8 @@ async def build_scenario_state(
     document = await load_scenario_document(session, scenario)
     pub = public_scenario_view(scenario, document)
     round_view = await round_view_for_user(session, scenario, user_id, now_fn=now_fn)
-    if is_v2(document):
-        ending_entry = v2_nodes_index(document).get(scenario.ending_id) if scenario.ending_id else None
-        ending = ending_entry[1] if ending_entry else None
-    else:
-        ending = (
-            next((e for e in document["adventure"]["endings"] if e["id"] == scenario.ending_id), None)
-            if scenario.ending_id
-            else None
-        )
+    ending_entry = v2_nodes_index(document).get(scenario.ending_id) if scenario.ending_id else None
+    ending = ending_entry[1] if ending_entry else None
     return {
         "session_id": scenario.id,
         "status": scenario.status,

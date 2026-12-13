@@ -28,7 +28,7 @@ from app.core.scenario_game.turns import (
     save_draft,
     submit_proposal,
 )
-from app.db.models import Campaign, Message, ScenarioSession, User
+from app.db.models import Campaign, Character, Message, ScenarioSession, Seat, User
 from app.rules.dice import Dice
 from tests.conftest import login
 
@@ -40,7 +40,7 @@ def _use_only_the_test_clock(client):
 
 
 def example():
-    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v1.example.json"
+    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v2.example.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -60,7 +60,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def _setup_three_player_game(client, admin, root, *, turn_limit=5, collect_sec=30, voting_sec=20, roll_sec=15):
+def _setup_three_player_game(client, admin, root, *, collect_sec=30, voting_sec=20, roll_sec=15):
     doc = example()
     draft_id = str(uuid4())
     put = client.put(
@@ -81,7 +81,6 @@ def _setup_three_player_game(client, admin, root, *, turn_limit=5, collect_sec=3
         f"/api/author/projects/{project_id}/scenario-games",
         json={
             "request_key": f"req-{uuid4()}",
-            "turn_limit": turn_limit,
             "collect_duration_sec": collect_sec,
             "voting_duration_sec": voting_sec,
             "roll_duration_sec": roll_sec,
@@ -114,6 +113,21 @@ def _setup_three_player_game(client, admin, root, *, turn_limit=5, collect_sec=3
         assert acc.status_code == 200, acc.text
         users.append((u.json()["id"], h))
 
+    async def seed_heroes():
+        async with client.app.state.sessionmaker() as db:
+            seats = await db.scalars(select(Seat).where(
+                Seat.campaign_id == campaign_id, Seat.role == "player", Seat.user_id.is_not(None),
+            ))
+            for seat in seats:
+                db.add(Character(
+                    campaign_id=campaign_id, seat_id=seat.id, owner_user_id=seat.user_id,
+                    name=f"Hero {seat.position}", status="approved", creation_method="builder",
+                    sheet={"schema_version": 1, "rules_version": "universal.v1", "level": 1,
+                           "abilities": dict.fromkeys(("str", "dex", "con", "int", "wis", "cha"), 10)},
+                ))
+            await db.commit()
+
+    client.portal.call(seed_heroes)
     started = client.post(f"/api/campaigns/{campaign_id}/session/start", headers=admin)
     assert started.status_code == 200, started.text
 
@@ -132,7 +146,7 @@ def _setup_three_player_game(client, admin, root, *, turn_limit=5, collect_sec=3
 
 def test_full_turn_cycle_and_shortened_transitions(client, admin, root):
     campaign_id, scenario_id, (u1, u2, u3), _ = _setup_three_player_game(
-        client, admin, root, turn_limit=2, collect_sec=30, voting_sec=20, roll_sec=15
+        client, admin, root, collect_sec=30, voting_sec=20, roll_sec=15
     )
     clock = FakeClock()
 
@@ -259,7 +273,7 @@ def test_full_turn_cycle_and_shortened_transitions(client, admin, root):
 
     _run(step_collecting_voting_check_and_roll())
 
-    async def step_single_card_obvious_and_limit_finish():
+    async def step_single_card_obvious_and_graph_finish():
         maker = client.app.state.sessionmaker
         # Single non-empty draft -> skips voting, straight to deciding.
         async with maker() as db:
@@ -272,26 +286,25 @@ def test_full_turn_cycle_and_shortened_transitions(client, admin, root):
             assert r3.phase == PHASE_DECIDING
             assert r3.selected_user_id == u2
 
-        # Impossible action does not consume turn limit, opens round 4.
+        # A clarification keeps the current node and opens a new collection after narration.
         async with maker() as db:
-            r4, msgs = await apply_master_decision(
-                db,
-                campaign_id,
-                3,
-                {"kind": "impossible", "narration": "Стена монолитна, через неё не пройти."},
+            r3, _ = await apply_master_decision(
+                db, campaign_id, 3, {"kind": "clarification"}, now_fn=clock,
+            )
+            assert r3.phase == PHASE_RESOLVING
+            _, r4, msgs = await finish_round_resolution(
+                db, campaign_id, 3, narration_text="The wall is solid.", consume_turn=False,
                 now_fn=clock,
             )
             await db.commit()
             assert r4.round_number == 4
-            assert r4.phase == "presenting"
+            assert r4.phase == PHASE_COLLECTING
             assert len(msgs) == 1
             sc = await db.get(ScenarioSession, scenario_id)
             assert sc.turns_played == 1
 
-        # Round 4: obvious action (no dice) on turn 2/2 -> resolving -> finished with limit ending.
+        # A resolved graph ending closes the session.
         async with maker() as db:
-            for user_id in (u1, u2, u3):
-                await mark_scene_ready(db, campaign_id, user_id, 4, now_fn=clock)
             await save_draft(db, campaign_id, u3, 4, "Осмотреть саркофаг", now_fn=clock)
             await db.commit()
         clock.advance(31)
@@ -311,22 +324,23 @@ def test_full_turn_cycle_and_shortened_transitions(client, admin, root):
                 campaign_id,
                 4,
                 narration_text="Время на исследование вышло.",
+                ending_id="n3_ending_beacon",
                 now_fn=clock,
             )
             await db.commit()
             assert next_r is None
             assert sc.turns_played == 2
             assert sc.status == "finished"
-            assert sc.ending_id == "tomb_sealed"
+            assert sc.ending_id == "n3_ending_beacon"
             camp = await db.get(Campaign, campaign_id)
             assert camp.status == "ended"
 
-    _run(step_single_card_obvious_and_limit_finish())
+    _run(step_single_card_obvious_and_graph_finish())
 
 
 def test_tie_break_zero_votes_auto_roll_mid_round_join_and_reconnect(client, admin, root):
     campaign_id, scenario_id, (u1, u2, u3), token = _setup_three_player_game(
-        client, admin, root, turn_limit=5, collect_sec=30, voting_sec=20, roll_sec=15
+        client, admin, root, collect_sec=30, voting_sec=20, roll_sec=15
     )
     clock = FakeClock()
 
@@ -415,7 +429,7 @@ def test_tie_break_zero_votes_auto_roll_mid_round_join_and_reconnect(client, adm
 
 def test_recovery_and_concurrent_workers_single_roll(client, admin, root):
     campaign_id, scenario_id, (u1, u2, _), _ = _setup_three_player_game(
-        client, admin, root, turn_limit=5, collect_sec=30, voting_sec=20, roll_sec=15
+        client, admin, root, collect_sec=30, voting_sec=20, roll_sec=15
     )
     clock = FakeClock()
 

@@ -314,7 +314,7 @@ class ScenarioItemView(_Strict):
 class ScenarioStatePayload(_Strict):
     session_id: str
     status: str
-    schema_version: int = 1
+    schema_version: int = 2
     turn_number: int | None = None
     node_id: str | None = None
     branch_id: str | None = None
@@ -330,7 +330,6 @@ class ScenarioStatePayload(_Strict):
     server_now: str
     deadline_at: str | None
     turns_played: int
-    turn_limit: int | None = None
     collect_duration_sec: int
     voting_duration_sec: int
     roll_duration_sec: int

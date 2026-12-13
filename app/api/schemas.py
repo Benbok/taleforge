@@ -306,16 +306,6 @@ class UserRoleIn(BaseModel):
     platform_role: Literal["super_admin", "admin", "player"]
 
 
-class CreationRulesIn(BaseModel):
-    """Настройки создания персонажа (раздел 5.1)."""
-
-    ability_methods: list[Literal["standard_array", "point_buy", "roll"]] = Field(
-        default=["standard_array", "point_buy", "roll"], min_length=1
-    )
-    start_level: int = Field(default=1, ge=1, le=20)
-    review: Literal["master", "auto"] = "master"
-
-
 class NarrativeSettingsIn(BaseModel):
     mode: Literal["strict", "adaptive"] = "strict"
     policy_version: str | None = None
@@ -329,42 +319,6 @@ class NarrativeSettingsOut(Out):
 class NarrativePreparationStatusOut(Out):
     status: Literal["pending", "preparing", "ready", "failed"]
     error: str | None = None
-
-
-class CampaignCreateIn(BaseModel):
-    name: str = Field(min_length=1, max_length=128)
-    pack_id: str | None = None
-    pack_version: str | None = None
-    difficulty: Literal["easy", "normal", "hard", "deadly"] = "normal"
-    players: int | None = Field(default=None, ge=1, le=6)
-    master: MasterIn = MasterIn()
-    public_intro: str = Field(default="", max_length=10000)
-    turn_timeout_sec: int = Field(default=300, ge=30, le=300)
-    collect_window_sec: int = Field(default=60, ge=0, le=300, description="окно сбора реплик до ответа мастера")
-    excluded_themes: list[str] = Field(default_factory=list, max_length=20)
-    brief: BriefIn = BriefIn()
-    creation_rules: CreationRulesIn = CreationRulesIn()
-    leveling: Literal["xp", "milestone"] = Field(
-        default="xp", description="рост уровней: xp — по опыту SRD, milestone — по вехам сюжета"
-    )
-    test_mode: bool = Field(default=False, description="тестовая кампания: видны черновые записи пакета")
-    narrative_mode: Literal["strict", "adaptive"] = Field(default="adaptive", description="Режим адаптации сюжета")
-    narrative: NarrativeSettingsIn | None = None
-    module_id: str | None = Field(default=None, description="готовое приключение вместо анкеты и пакета мира")
-    module_hook: str | None = Field(default=None, max_length=32, description="зацепка книги для вступления")
-    owner_plays: bool = Field(default=True, description="владелец, если он не мастер, сразу занимает место игрока")
-    tts_provider: str = Field(default="gemini", description="TTS Provider")
-    tts_enabled: bool = Field(default=True, description="TTS Enabled")
-    tts_voice: str | None = Field(default=None, max_length=32, description="голос озвучки мастера (TTS)")
-    # каналы озвучки (app/agents/voicing.py): не заданы — умолчания кампании
-    tts_line_enabled: bool | None = None
-    tts_line_provider: TtsProvider | None = None
-    tts_line_voice: str | None = Field(default=None, max_length=32)
-    tts_text_enabled: bool | None = None
-    tts_text_provider: TtsProvider | None = None
-    tts_text_voice: str | None = Field(default=None, max_length=32)
-    tts_intro_enabled: bool | None = None  # вступление и знакомство героев, всегда облако
-    tts_intro_voice: str | None = Field(default=None, max_length=32)
 
 
 class CampaignPatchIn(BaseModel):
@@ -394,7 +348,6 @@ class CampaignPatchIn(BaseModel):
     # случайности: auto — сервер сам проверяет их по игровому времени, manual — только когда бросает мастер
     random_events: Literal["auto", "manual"] | None = None
     brief: BriefIn | None = None
-    turn_limit: int | None = Field(default=None, ge=1, le=500, strict=True)
     collect_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
     voting_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
     roll_duration_sec: int | None = Field(default=None, ge=1, le=3600, strict=True)
@@ -417,12 +370,11 @@ class ScenarioSummaryOut(Out):
     draft_revision: int
     status: str
     settings_locked: bool
-    turn_limit: int | None = None
     collect_duration_sec: int
     voting_duration_sec: int
     roll_duration_sec: int
     turns_played: int
-    schema_version: int = 1
+    schema_version: int = 2
 
 
 class CampaignOut(Out):

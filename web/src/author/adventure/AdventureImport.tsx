@@ -10,15 +10,11 @@ import {
   type AdventureDocument,
 } from "./adventureDocument";
 import { createEmptyAdventureV2 } from "./adventureGraphHelpers";
-import example from "./adventure-v1.example.json?url";
-import exampleText from "./adventure-v1.example.json?raw";
 import exampleV2 from "./adventure-v2.example.json?url";
 import exampleV2Text from "./adventure-v2.example.json?raw";
-import schema from "virtual:adventure-schema";
 import schemaV2 from "virtual:adventure-schema-v2";
 
 const draftsUrl = "/api/author/adventure-drafts";
-const schemaDownload = `data:application/schema+json;charset=utf-8,${encodeURIComponent(JSON.stringify(schema, null, 2))}`;
 const schemaV2Download = `data:application/schema+json;charset=utf-8,${encodeURIComponent(JSON.stringify(schemaV2, null, 2))}`;
 type DraftSummary = { id: string; revision: number; title: string };
 
@@ -137,7 +133,7 @@ export default function AdventureImport() {
           Приключение из JSON
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Откройте пример, начните сценарий с нуля или вставьте JSON (v1 / v2). Предпросмотр и редактор графа откроются на отдельной странице.
+          Откройте пример v2, начните сценарий с нуля или вставьте JSON v2 (<code>schema_version: 2</code>). Предпросмотр и редактор графа откроются на отдельной странице.
         </p>
 
         <div className="my-4 space-y-2.5">
@@ -167,27 +163,14 @@ export default function AdventureImport() {
             >
               Создать пустой сценарий
             </button>
-            <button
-              type="button"
-              className="btn min-h-11 px-4"
-              onClick={() => openInPreviewPage(exampleText, "Склеп Давоса · пример")}
-            >
-              Открыть пример
-            </button>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-            <span>Файлы схем и образцов:</span>
+            <span>Файлы схемы и образца v2:</span>
             <a href={schemaV2Download} download="adventure-v2.schema.json" className="text-accent underline">
               Скачать схему v2
             </a>
             <a href={exampleV2} download="adventure-v2.example.json" className="text-accent underline">
               Скачать пример v2
-            </a>
-            <a href={schemaDownload} download="adventure-v1.schema.json" className="text-accent underline">
-              Скачать схему v1
-            </a>
-            <a href={example} download="adventure-v1.example.json" className="text-accent underline">
-              Скачать пример
             </a>
           </div>
         </div>

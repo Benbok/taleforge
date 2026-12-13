@@ -172,34 +172,6 @@ class ContentRecord(Base):
     data: Mapped[dict[str, Any]] = mapped_column()
 
 
-class AdventureModule(Base):
-    """Готовое приключение в библиотеке (app/core/modules.py): книга, разбор переводчика, карты и статус.
-    После публикации модуль — пакет ``pack_id`` версии ``pack_version``; файлы лежат в media/modules/<id>/."""
-
-    __tablename__ = "adventure_modules"
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("mod"))
-    title: Mapped[str] = mapped_column(String(255))
-    slug: Mapped[str | None] = mapped_column(String(64))
-    # reading | translating | mapping | review | published | failed
-    status: Mapped[str] = mapped_column(String(16), default="reading")
-    error: Mapped[str | None] = mapped_column(Text)
-    source_name: Mapped[str] = mapped_column(String(255), default="")
-    pages: Mapped[int] = mapped_column(Integer, default=0)
-    text_chars: Mapped[int] = mapped_column(Integer, default=0)
-    note: Mapped[str] = mapped_column(Text, default="")  # пожелание админа к разбору
-    draft: Mapped[dict[str, Any]] = mapped_column(default=dict)  # сдача переводчика с проверенным каркасом
-    warnings: Mapped[list[Any]] = mapped_column(default=list)
-    # [{id, file, name, location_id, marks: [{number, x, y}], missing, status, error}]
-    maps: Mapped[list[Any]] = mapped_column(default=list)
-    pack_id: Mapped[str | None] = mapped_column(String(64))
-    pack_version: Mapped[str | None] = mapped_column(String(32))
-    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
-
-
 # --- Кампания ---
 
 
@@ -214,9 +186,6 @@ class Campaign(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(128))
     purpose: Mapped[str] = mapped_column(String(24), default="game", server_default="game")
-    adventure_version_id: Mapped[str | None] = mapped_column(
-        ForeignKey("adventure_versions.id", name="fk_campaign_adventure_version", use_alter=True)
-    )
     launch_request_key: Mapped[str | None] = mapped_column(String(128))
     launch_input_digest: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="lobby")  # lobby | active | paused | ended
@@ -278,52 +247,6 @@ class ImportedAdventureDraftRevision(Base):
     title: Mapped[str] = mapped_column(Text)
     document: Mapped[dict[str, Any]] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-
-
-class AdventureVersion(Base):
-    __tablename__ = "adventure_versions"
-    __table_args__ = (
-        UniqueConstraint("project_id", "version", name="uq_adventure_version"),
-        UniqueConstraint("project_id", "publish_request_key", name="uq_adventure_publish_request"),
-    )
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("av"))
-    project_id: Mapped[str] = mapped_column(ForeignKey("author_projects.id"), index=True)
-    version: Mapped[int] = mapped_column(Integer)
-    schema_version: Mapped[int] = mapped_column(Integer, default=1)
-    source_revision: Mapped[int] = mapped_column(Integer)
-    source_digest: Mapped[str] = mapped_column(String(64))
-    publish_request_key: Mapped[str] = mapped_column(String(128))
-    publish_input_digest: Mapped[str] = mapped_column(String(64))
-    public_summary: Mapped[dict[str, Any]] = mapped_column(default=dict)
-    bundle: Mapped[dict[str, Any]] = mapped_column()
-    validation_report: Mapped[dict[str, Any]] = mapped_column()
-    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-
-
-class AuthorJob(Base):
-    __tablename__ = "author_jobs"
-    __table_args__ = (
-        UniqueConstraint("project_id", "request_key", name="uq_author_job_request"),
-        UniqueConstraint("project_id", "stage", "target_ref", "input_digest", name="uq_author_job_input"),
-    )
-    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: new_id("aj"))
-    project_id: Mapped[str] = mapped_column(ForeignKey("author_projects.id", ondelete="CASCADE"), index=True)
-    stage: Mapped[str] = mapped_column(String(32))
-    target_ref: Mapped[str] = mapped_column(String(128), default="", server_default="")
-    input_digest: Mapped[str] = mapped_column(String(64))
-    source_revision: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
-    request_key: Mapped[str] = mapped_column(String(128))
-    request_digest: Mapped[str] = mapped_column(String(64))
-    lease_token: Mapped[str | None] = mapped_column(String(64))
-    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
-    reserved_usd: Mapped[float] = mapped_column(Float, default=0)
-    operation_refs: Mapped[list[Any]] = mapped_column(default=list)
-    result: Mapped[dict[str, Any]] = mapped_column(default=dict)
-    error_code: Mapped[str | None] = mapped_column(String(64))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
 class GeographyNode(Base):
@@ -1098,7 +1021,6 @@ class LlmCall(Base):
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
     generation_id: Mapped[str | None] = mapped_column(String(32), index=True)  # строка WorldGenerationState
-    author_job_id: Mapped[str | None] = mapped_column(ForeignKey("author_jobs.id"), index=True)
     tokens_cached: Mapped[int | None] = mapped_column(Integer)
     cost_known: Mapped[bool | None] = mapped_column(Boolean)
     diagnostics: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
@@ -1348,7 +1270,6 @@ class ScenarioSession(Base):
     input_digest: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="lobby", server_default="lobby")
     settings_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    turn_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     collect_duration_sec: Mapped[int] = mapped_column(Integer)
     voting_duration_sec: Mapped[int] = mapped_column(Integer)
     roll_duration_sec: Mapped[int] = mapped_column(Integer)

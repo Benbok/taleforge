@@ -4,7 +4,9 @@
 import copy
 
 from app.agents import prelude
-from app.db.models import Entity, Event, Scene
+from app.core.campaigns import create_world
+from app.db.models import CampaignSecret, Entity, Event, Scene, User
+from app.rules.universal.engine import UniversalEngine
 from tests.game import party
 from tests.test_lead import checked, set_plan
 from tests.test_master import admin_g, dice, game_client, llm, rows  # noqa: F401
@@ -84,15 +86,25 @@ def test_opening_waits_for_committed_scene_preparation(game_client, admin_g, llm
 
 def test_background_intro_shares_start_lock_and_reuses_prepared_text(
     game_client,
-    admin_g,
-    llm,
-    settings,
-    monkeypatch,  # noqa: F811
+    monkeypatch,
 ):
-    c, _, _ = party(game_client, admin_g)
     master = game_client.app.state.master
-    game_client.portal.call(master.wait_idle, c["id"])
-    set_plan(settings, c["id"], opening_plan())
+
+    async def seed():
+        async with master.maker() as db:
+            owner = User(name="Intro owner", password_hash="unused", platform_role="admin")
+            db.add(owner)
+            await db.flush()
+            campaign = await create_world(
+                db, owner, name="Opening", ruleset_version=UniversalEngine.version, pack=None,
+                difficulty="normal", players=1, master={"type": "agent", "provider": "claude", "model": "x"},
+            )
+            secret = await db.get(CampaignSecret, campaign.id)
+            secret.plot = opening_plan()
+            await db.commit()
+            return campaign.id
+
+    campaign_id = game_client.portal.call(seed)
     calls = []
 
     async def write(svc, campaign, *_args, **_kwargs):
@@ -100,8 +112,8 @@ def test_background_intro_shares_start_lock_and_reuses_prepared_text(
         return "Вы ждёте у причала."
 
     monkeypatch.setattr(prelude, "_intro_text", write)
-    assert game_client.portal.call(prelude.prepare_campaign_intro, master, c["id"])
-    assert not game_client.portal.call(prelude.prepare_campaign_intro, master, c["id"])
+    assert game_client.portal.call(prelude.prepare_campaign_intro, master, campaign_id)
+    assert not game_client.portal.call(prelude.prepare_campaign_intro, master, campaign_id)
     assert calls == [True]
 
 

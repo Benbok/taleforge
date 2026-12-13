@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import chat
 from app.core.campaigns import master_seat
-from app.core.scenario_game.graph_v2 import is_v2, v2_active_node
+from app.core.scenario_game.graph_v2 import v2_active_node
 from app.core.scenario_game.quest import main_quest_tasks, quest_progress_view
 from app.db.models import Campaign, Message, ScenarioRound
 
@@ -32,12 +32,11 @@ def master_prompt(text: str, action: JournalAction) -> JournalBlock:
 
 
 def turn_goal_prompt(document: dict, state: dict) -> JournalBlock:
-    """Берёт цель из авторской задачи (или objective узла v2), оставляя маршруты в движке."""
-    if is_v2(document):
-        _, node = v2_active_node(document, state)
-        objective = str((node or {}).get("objective") or "").strip().rstrip(".!?…")
-        if objective:
-            return master_prompt(f"{objective}. {TURN_PROMPT}", "propose")
+    """Берёт цель из objective узла v2 (или активной задачи квеста), оставляя маршруты в движке."""
+    _, node = v2_active_node(document, state)
+    objective = str((node or {}).get("objective") or "").strip().rstrip(".!?…")
+    if objective:
+        return master_prompt(f"{objective}. {TURN_PROMPT}", "propose")
     quest, tasks = main_quest_tasks(document, state)
     if quest is None:
         return master_prompt(TURN_PROMPT, "propose")
@@ -52,12 +51,11 @@ def turn_goal_prompt(document: dict, state: dict) -> JournalBlock:
 def scene_goal_prompt(
     document: dict, state: dict, scene: list[JournalBlock], objective: object, *, previous_state: dict | None = None,
 ) -> JournalBlock:
-    """Give the group a next objective anchored to the outcome and the resulting quest stage."""
-    if is_v2(document):
-        _, node = v2_active_node(document, state)
-        authored_objective = str((node or {}).get("objective") or "").strip().rstrip(".!?…")
-        if authored_objective:
-            return master_prompt(f"{authored_objective}. {TURN_PROMPT}", "propose")
+    """Give the group a next objective anchored to the authored v2 node objective or quest stage."""
+    _, node = v2_active_node(document, state)
+    authored_objective = str((node or {}).get("objective") or "").strip().rstrip(".!?…")
+    if authored_objective:
+        return master_prompt(f"{authored_objective}. {TURN_PROMPT}", "propose")
     progress = quest_progress_view(document, state)
     active_id = progress.active_task_id if progress else None
     visible = [

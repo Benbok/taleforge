@@ -49,20 +49,3 @@ def test_residents_get_free_cells_without_repositioning_authored_actors(client, 
     tokens = {t["id"]: t for t in packet["scene_view"]}
     assert tokens[guard]["cell"] and tokens[warden]["cell"]
     assert hidden not in tokens and distant not in tokens
-
-
-def test_complex_reservation_keeps_fresh_world_references():
-    from app.core.authoring.references import RefMap, adapt_state, restore_state
-
-    refs = RefMap()
-    refs.entities = {"en_root": "root", "en_cell": "cell"}
-    state = {
-        "content_reservation": {
-            "areas": {"cells": {"complex_root_id": "en_root", "location_id": "en_cell", "budget": 3}}
-        }
-    }
-    logical = adapt_state(state, refs)
-    copied = restore_state(logical, {"root": "en_new_root", "cell": "en_new_cell"})
-    area = copied["content_reservation"]["areas"]["cells"]
-    assert area == {"complex_root_id": "en_new_root", "location_id": "en_new_cell", "budget": 3}
-    assert state["content_reservation"]["areas"]["cells"]["complex_root_id"] == "en_root"

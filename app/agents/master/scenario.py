@@ -19,7 +19,6 @@ from app.agents.llm import LLM, LLMError, model_for
 from app.core.campaigns import Conflict, get_viewer, master_seat
 from app.core.scenario_game.context import build_scenario_context
 from app.core.scenario_game.graph_v2 import (
-    is_v2,
     v2_active_node,
     v2_authored_npc_blocks,
     v2_nodes_index,
@@ -38,10 +37,7 @@ from app.core.scenario_game.resolution import (
     ResolutionError,
     accessible_location_ids,
     apply_intro_transition_v2,
-    apply_resolution,
     apply_resolution_v2,
-    party_owned_items,
-    permitted_approach_effects,
     v2_approach_effects,
 )
 from app.core.scenario_game.session import (
@@ -58,7 +54,6 @@ from app.core.scenario_game.turns import (
     finish_round_resolution,
 )
 from app.db.models import AgentConfig, Campaign, Character, ScenarioRound, ScenarioSession, User, now
-from app.rules.universal.contracts import ABILITY_KEYS
 
 log = logging.getLogger(__name__)
 ToolResult = TypeVar("ToolResult")
@@ -127,93 +122,6 @@ OPENING_TOOL = {
                         },
                     },
                 },
-            },
-        },
-    },
-}
-
-DECIDE_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "submit_scenario_decision",
-            "description": "Зафиксировать решение по действию из заявки, сохранив выбранный игроком способ.",
-        "parameters": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["kind", "action_summary"],
-            "properties": {
-                "kind": {"type": "string", "enum": ["impossible", "obvious", "check", "dialogue"]},
-                "approach_id": {
-                    "type": ["string", "null"],
-                    "description": "ID способа, который игрок действительно выбрал. Для свободного действия — null.",
-                },
-                "dialogue_npc_id": {"type": ["string", "null"], "description": "Адресат обычного вопроса или реплики."},
-                "action_summary": {"type": "string", "minLength": 1},
-                "actor_character_id": {"type": ["string", "null"]},
-                "trait": {"type": ["string", "null"], "enum": [*ABILITY_KEYS, None]},
-                "difficulty": {"type": ["integer", "null"]},
-                "risk": {"type": ["string", "null"]},
-                "narration": {"type": ["string", "null"]},
-                "move_to_location_id": {"type": ["string", "null"]},
-            },
-        },
-    },
-}
-
-RESOLVE_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "submit_scenario_resolution",
-        "description": "Применить допустимые последствия и вернуть короткий ответ мастера.",
-        "parameters": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["outcome_text"],
-            "properties": {
-                "move_to_location_id": {"type": ["string", "null"]},
-                "used_items": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": False,
-                        "required": ["item_id"],
-                        "properties": {
-                            "item_id": {"type": "string"},
-                            "transfer_to_character_id": {"type": ["string", "null"]},
-                        },
-                    },
-                },
-                "introduce_npc": {
-                    "type": ["object", "null"],
-                    "additionalProperties": False,
-                    "required": ["id", "title", "location_id"],
-                    "properties": {
-                        "id": {"type": "string"},
-                        "title": {"type": "string"},
-                        "description": {"type": "string"},
-                        "location_id": {"type": "string"},
-                    },
-                },
-                "effects": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": False,
-                        "required": ["kind", "target_id"],
-                        "properties": {
-                            "kind": {
-                                "type": "string",
-                                "enum": ["reveal_clue", "open_passage", "give_item", "change_npc_attitude"],
-                            },
-                            "target_id": {"type": "string"},
-                            "delta": {"type": "integer"},
-                        },
-                    },
-                },
-                "npc_lines": NPC_LINES,
-                "outcome_text": {"type": "string", "minLength": 1},
-                "scene": SCENE_BLOCKS,
-                "scene_objective": SCENE_OBJECTIVE,
             },
         },
     },
@@ -354,11 +262,7 @@ async def prepare_scenario_opening(maker, campaign_id: str, user: User, llm: LLM
         document = await load_scenario_document(db, scenario)
         source = opening_narration(document)
         guide = opening_guide(document)
-        v2_npc_blocks = (
-            v2_authored_npc_blocks(v2_opening_node(document), document, scenario.state or {})
-            if is_v2(document)
-            else []
-        )
+        v2_npc_blocks = v2_authored_npc_blocks(v2_opening_node(document), document, scenario.state or {})
         model, _, api_base = await _master_llm_params(db, viewer.campaign)
 
     prompt = _render_prompt("scenario_opening.j2", source=source, guide=guide)
@@ -391,139 +295,6 @@ async def prepare_scenario_opening(maker, campaign_id: str, user: User, llm: LLM
     else:
         blocks.append(master_prompt(NAME_PROMPT, "name"))
     return blocks
-
-
-def _validate_decision_args(
-    args: dict[str, Any],
-    document: dict[str, Any],
-    scenario: ScenarioSession,
-    round_row: ScenarioRound,
-    context: dict[str, Any],
-) -> dict[str, Any]:
-    kind = args.get("kind")
-    if kind not in ("impossible", "obvious", "check", "dialogue"):
-        raise ScenarioMasterError(f"неизвестный тип решения: {kind!r}")
-
-    action_summary = str(args.get("action_summary") or "").strip()
-    if not action_summary:
-        raise ScenarioMasterError("решение мастера не содержит описания действия")
-
-    if kind == "dialogue":
-        if args.get("approach_id") or args.get("move_to_location_id"):
-            raise ScenarioMasterError("обычный разговор не меняет локацию и не запускает сценарный способ")
-        npc = next(
-            (npc for location in context["accessible_locations"] if location["is_current"]
-             for npc in location["npcs"] if npc["id"] == args.get("dialogue_npc_id")),
-            None,
-        )
-        if npc is None:
-            raise ScenarioMasterError("для разговора укажи dialogue_npc_id присутствующего в этой локации NPC")
-        return {
-            "kind": "obvious", "approach_id": None, "action_summary": action_summary,
-            "dialogue_npc_id": npc["id"], "dialogue_npc_title": npc["title"],
-        }
-
-    approach_id = args.get("approach_id") or None
-    approaches = {a["id"]: a for a in context["situation"]["approaches"]}
-    if approach_id is not None and (not isinstance(approach_id, str) or approach_id not in approaches):
-        raise ScenarioMasterError(f"неизвестный способ действия «{approach_id}»")
-    authored_check = approaches[approach_id].get("check") if approach_id else None
-
-    narration = str(args.get("narration") or "").strip()
-    if kind == "impossible":
-        if not narration:
-            raise ScenarioMasterError("невыполнимая заявка требует краткого объяснения")
-        return {
-            "kind": "impossible",
-            "approach_id": None,
-            "action_summary": action_summary,
-            "narration": narration,
-        }
-
-    move_to = args.get("move_to_location_id") or None
-    if move_to is not None and not isinstance(move_to, str):
-        raise ScenarioMasterError("локацию нужно указать по её идентификатору")
-    try:
-        permitted_approach_effects(
-            document, scenario.state, approach_id=approach_id, success=True, move_to_location_id=move_to,
-        )
-    except ResolutionError as exc:
-        raise ScenarioMasterError(str(exc)) from exc
-    if kind == "obvious":
-        if authored_check:
-            raise ScenarioMasterError(f"способ «{approach_id}» требует броска")
-        # Dry-run location validity if obvious move is requested.
-        if move_to is not None:
-            try:
-                apply_resolution(
-                    document,
-                    scenario.state,
-                    winning_card={"text": round_row.selected_text},
-                    approach_id=approach_id,
-                    success=True,
-                    move_to_location_id=move_to,
-                    summary=action_summary,
-                    round_number=round_row.round_number,
-                )
-            except ResolutionError as exc:
-                raise ScenarioMasterError(str(exc)) from exc
-        return {
-            "kind": "obvious",
-            "approach_id": approach_id,
-            "action_summary": action_summary,
-            "move_to_location_id": move_to,
-            "narration": narration or None,
-        }
-
-    # kind == "check"
-    trait = args.get("trait")
-    difficulty = args.get("difficulty")
-    if trait not in ABILITY_KEYS:
-        raise ScenarioMasterError(f"недопустимая характеристика проверки: {trait!r}")
-    if type(difficulty) is not int or not (1 <= difficulty <= 40):
-        raise ScenarioMasterError(f"сложность проверки вне диапазона 1..40: {difficulty!r}")
-
-    if approach_id and not authored_check:
-        raise ScenarioMasterError(
-            f"способ «{approach_id}» задан без броска. "
-            "Если игрок выбрал другое рискованное действие, верни проверку этого действия с approach_id: null."
-        )
-
-    if authored_check:
-        if trait != authored_check["trait"]:
-            raise ScenarioMasterError(
-                f"способ «{approach_id}» требует характеристику «{authored_check['trait']}». "
-                "Сверь способ с заявкой: если игрок выбрал другое действие, верни проверку этого действия "
-                "с подходящей характеристикой и approach_id: null. Сохрани тактику игрока."
-            )
-        if not (authored_check["min_difficulty"] <= difficulty <= authored_check["max_difficulty"]):
-            raise ScenarioMasterError(
-                f"сложность {difficulty} вне границ способа «{approach_id}» "
-                f"({authored_check['min_difficulty']}..{authored_check['max_difficulty']})"
-            )
-
-    heroes = context["party"]["heroes"]
-    actor_id = context["winning_proposal"].get("character_id")
-    if not actor_id or not any(hero["character_id"] == actor_id for hero in heroes):
-        raise ScenarioMasterError("для проверки нужен герой автора победившей заявки")
-    if args.get("actor_character_id") not in (None, actor_id):
-        raise ScenarioMasterError("проверку проходит герой автора победившей заявки")
-
-    actor_name = next((h["name"] for h in heroes if h.get("character_id") == actor_id), None)
-    risk = str(args.get("risk") or "").strip() or "Потеря времени и осложнение положения."
-
-    return {
-        "kind": "check",
-        "approach_id": approach_id,
-        "action_summary": action_summary,
-        "actor_character_id": actor_id,
-        "actor_name": actor_name,
-        "trait": trait,
-        "difficulty": difficulty,
-        "risk": risk,
-        "narration": narration or None,
-        "move_to_location_id": move_to,
-    }
 
 
 def _validate_decision_args_v2(
@@ -709,42 +480,6 @@ def _current_npc(context: dict[str, Any], npc_id: str | None) -> dict[str, Any] 
     )
 
 
-def _resolution_journal(
-    args: dict[str, Any],
-    *,
-    document: dict[str, Any],
-    state: dict[str, Any],
-    previous_state: dict[str, Any],
-    ending_id: str | None,
-    dialogue_npc_id: str | None = None,
-) -> list[JournalBlock]:
-    scene = _scene_blocks(args.get("scene"))
-    blocks = present_npc_lines(scene or _npc_blocks(args.get("npc_lines")), document, state)
-    if dialogue_npc_id:
-        blocks = [block for block in blocks if block["role"] != "npc" or block.get("speaker_id") == dialogue_npc_id]
-    if not scene or not blocks:
-        if outcome_text := str(args.get("outcome_text") or "").strip():
-            blocks.append({"role": "narration", "text": outcome_text})
-    if ending_id:
-        ending = next((e for e in document["adventure"]["endings"] if e["id"] == ending_id), None)
-        if ending:
-            blocks.append({"role": "narration", "text": f"{ending['title']}. {ending['description']}"})
-    else:
-        blocks.append(scene_goal_prompt(
-            document, state, blocks, args.get("scene_objective"), previous_state=previous_state,
-        ))
-    return blocks
-
-
-def _intro_journal(args: dict[str, Any], intro_text: str, document: dict, state: dict) -> list[JournalBlock]:
-    scene = _scene_blocks(args.get("scene"))
-    blocks = present_npc_lines(scene or _npc_blocks(args.get("npc_lines")), document, state)
-    if not scene or not blocks:
-        blocks.append({"role": "narration", "text": intro_text})
-    blocks.append(scene_goal_prompt(document, state, blocks, args.get("scene_objective")))
-    return blocks
-
-
 async def _recent_scene_outcomes(db: AsyncSession, round_row: ScenarioRound) -> list[str]:
     narration = ScenarioRound.resolution["narration"].as_string()
     scenes = await db.scalars(
@@ -755,84 +490,6 @@ async def _recent_scene_outcomes(db: AsyncSession, round_row: ScenarioRound) -> 
         ).order_by(ScenarioRound.round_number.desc()).limit(2)
     )
     return [text[-1500:] for text in reversed(scenes.all())]
-
-
-def _observe_nearby(context: dict, obstacle: str | None = None) -> str:
-    location = context["party"]["current_location"] or {}
-    return " ".join(filter(None, (
-        obstacle, "Вы осматриваете место, где собирались действовать.", location.get("description"),
-    )))
-
-
-async def _finish_nearby_observation(
-    maker, campaign_id: str, round_number: int, phase: str, document: dict, state: dict, context: dict,
-    now_fn: Callable[[], Any], *, decision: dict | None = None,
-) -> tuple[ScenarioSession | None, ScenarioRound | None]:
-    summary = _observe_nearby(context, decision.get("narration") if decision else None)
-    journal = [{"role": "narration", "text": summary}]
-    journal.append(scene_goal_prompt(document, state, journal, None))
-    async with maker() as db:
-        try:
-            scenario, next_round, _ = await finish_round_resolution(
-                db, campaign_id, round_number, expected_phase=phase, consume_turn=False,
-                resolution_data={"kind": "alternative", "summary": summary, "narration": journal_text(journal)},
-                journal=journal, decision_patch=decision, now_fn=now_fn,
-            )
-        except Conflict:
-            await db.rollback()
-            return None, None
-        await db.commit()
-        return scenario, next_round
-
-
-def _saved_outcome_options(document, state, context, decision, roll, permitted):
-    """Yield the nearest outcomes supported by the recorded decision and authored rules."""
-    kind = decision.get("kind")
-    if kind not in ("obvious", "check") or (kind == "check" and not roll):
-        return
-    if speaker := decision.get("dialogue_npc_title"):
-        yield {
-            "outcome_text": f"{speaker} выслушивает вас.",
-            "npc_lines": [{
-                "speaker": speaker, "speaker_id": decision["dialogue_npc_id"],
-                "text": "Я вас услышал. Пока мне нечего добавить.",
-            }],
-        }
-        return
-
-    move_to = decision.get("move_to_location_id")
-    destination = next((loc["title"] for loc in document["world"]["locations"] if loc["id"] == move_to), None)
-    arrived = f"Отряд переходит в «{destination}»." if destination and move_to != state.get("location_id") else ""
-    for effect in permitted:
-        target = effect["target_id"]
-        operation = effect["kind"]
-        applied = {"kind": operation, "target_id": target}
-        if operation == "open_passage" and not state.get("passages", {}).get(target, {}).get("open"):
-            passage = next(p["title"] for p in document["world"]["passages"] if p["id"] == target)
-            result = f"Открывается проход «{passage}»."
-        elif operation == "reveal_clue" and target not in state.get("revealed_clue_ids", []):
-            clue = next(c for c in document["adventure"]["clues"] if c["id"] == target)
-            result = f"Вы замечаете улику «{clue['title']}». {clue['description']}"
-        elif operation == "give_item" and target not in party_owned_items(state):
-            if target in state.get("consumed_item_ids", []):
-                continue
-            item = next(i["title"] for i in document["world"]["items"] if i["id"] == target)
-            result = f"Отряд получает предмет «{item}»."
-        elif operation == "change_npc_attitude" and target in state.get("npcs", {}):
-            delta = min(max(0, effect["min_delta"]), effect["max_delta"])
-            if not delta:
-                continue
-            npc = next(n["title"] for n in document["world"]["npcs"] if n["id"] == target)
-            applied["delta"] = delta
-            result = f"{npc} относится к вам {'теплее' if delta > 0 else 'настороженнее'}."
-        else:
-            continue
-        yield {"outcome_text": " ".join(filter(None, (result, arrived))), "effects": [applied]}
-
-    if arrived or roll:
-        obstacle = "Ваша попытка не приводит к ожидаемому результату." if roll and not roll.get("success") else None
-        summary = " ".join(filter(None, (obstacle, arrived))) if arrived else _observe_nearby(context, obstacle)
-        yield {"outcome_text": summary}
 
 
 async def decide_scenario_round(
@@ -876,45 +533,20 @@ async def decide_scenario_round(
             project_id=scenario.project_id,
             draft_id=scenario.draft_id,
             draft_revision=scenario.draft_revision,
-            turn_limit=scenario.turn_limit,
             turns_played=scenario.turns_played,
             state=snapshot_state,
         )
 
-    if is_v2(document):
-        prompt = _render_prompt("scenario_decide_v2.j2", context=context)
-        decision = await _request_validated_master_tool(
-            llm,
-            prompt,
-            DECIDE_V2_TOOL,
-            lambda args: _validate_decision_args_v2(args, document, snapshot_scenario, snapshot_round, context),
-            model=model,
-            temperature=temperature,
-            api_base=api_base,
-        )
-        async with maker() as db:
-            next_or_updated, _ = await apply_master_decision(db, campaign_id, round_number, decision, now_fn=now_fn)
-            await db.commit()
-            return next_or_updated
-
-    prompt = _render_prompt("scenario_decide.j2", context=context)
-    try:
-        decision = await _request_validated_master_tool(
-            llm, prompt, DECIDE_TOOL,
-            lambda args: _validate_decision_args(args, document, snapshot_scenario, snapshot_round, context),
-            model=model, temperature=temperature, api_base=api_base,
-        )
-    except ScenarioMasterError as exc:
-        log.warning("сценарий %s, окно %s: запасное действие при выборе: %s", campaign_id, round_number, exc)
-        decision = None
-
-    if decision is None or decision["kind"] == "impossible":
-        _, next_round = await _finish_nearby_observation(
-            maker, campaign_id, round_number, PHASE_DECIDING, document, snapshot_state, context, now_fn,
-            decision=decision,
-        )
-        return next_round
-
+    prompt = _render_prompt("scenario_decide_v2.j2", context=context)
+    decision = await _request_validated_master_tool(
+        llm,
+        prompt,
+        DECIDE_V2_TOOL,
+        lambda args: _validate_decision_args_v2(args, document, snapshot_scenario, snapshot_round, context),
+        model=model,
+        temperature=temperature,
+        api_base=api_base,
+    )
     async with maker() as db:
         next_or_updated, _ = await apply_master_decision(db, campaign_id, round_number, decision, now_fn=now_fn)
         await db.commit()
@@ -1003,211 +635,106 @@ async def resolve_scenario_round(
         round_number = round_row.round_number
         decision = copy.deepcopy(round_row.decision or {})
         roll_result = copy.deepcopy(round_row.roll_result)
-        success = True if decision.get("kind") == "obvious" else bool((roll_result or {}).get("success", False))
         winning_card = next(
             (c for c in (round_row.cards or []) if c["card_id"] == round_row.selected_card_id),
             {"text": round_row.selected_text},
         )
         base_state = copy.deepcopy(scenario.state)
 
-    dialogue_npc_id = decision.get("dialogue_npc_id")
-
-    if is_v2(document):
-        if decision.get("kind") == "clarification":
-            return await _resolve_v2_clarification(
-                maker, campaign_id, round_number, context, decision, llm,
-                model=model, temperature=temperature, api_base=api_base, now_fn=now_fn,
-            )
-
-        approach_id = str(decision.get("approach_id") or "$unmatched")
-        if approach_id == "$unmatched" or decision.get("v2_outcome") == "failure":
-            v2_success = False
-        elif decision.get("kind") == "obvious":
-            v2_success = True
-        else:
-            v2_success = bool((roll_result or {}).get("success", False))
-
-        _, cur_node = v2_active_node(document, base_state)
-        move_to = decision.get("move_to_location_id")
-        if move_to and move_to not in accessible_location_ids(document, base_state):
-            # Older decisions could save a move to a closed or unknown location.
-            move_to = None
-        new_state, outcome_meta = apply_resolution_v2(
-            document,
-            base_state,
-            winning_card=winning_card,
-            approach_id=approach_id,
-            success=v2_success,
-            move_to_location_id=move_to,
-            summary=str(decision.get("action_summary") or "").strip(),
-            round_number=round_number,
-        )
-        next_turn, next_node = v2_nodes_index(document)[outcome_meta["transitioned_to"]]
-        next_npc_lines = (
-            v2_authored_npc_blocks(next_node, document, new_state) if next_node.get("kind") == "scene" else []
-        )
-        unmatched_desc = ((cur_node or {}).get("unmatched") or {}).get("description", "")
-        prompt = _render_prompt(
-            "scenario_result_v2.j2",
-            context=context,
-            decision=decision,
-            roll_result=roll_result,
-            applied_effects=outcome_meta["applied_effects"],
-            next_node=next_node,
-            next_turn=next_turn,
-            next_npc_lines=next_npc_lines,
-            unmatched_description=unmatched_desc,
+    if decision.get("kind") == "clarification":
+        return await _resolve_v2_clarification(
+            maker, campaign_id, round_number, context, decision, llm,
+            model=model, temperature=temperature, api_base=api_base, now_fn=now_fn,
         )
 
-        def validate_v2(args: dict[str, Any]) -> dict[str, Any]:
-            if not str(args.get("outcome_text") or "").strip():
-                raise ScenarioMasterError("итог требует непустого outcome_text")
-            return args
+    approach_id = str(decision.get("approach_id") or "$unmatched")
+    if approach_id == "$unmatched" or decision.get("v2_outcome") == "failure":
+        v2_success = False
+    elif decision.get("kind") == "obvious":
+        v2_success = True
+    else:
+        v2_success = bool((roll_result or {}).get("success", False))
 
-        alternate = False
-        try:
-            args = await _request_validated_master_tool(
-                llm, prompt, RESOLVE_V2_TOOL, validate_v2, model=model, temperature=temperature, api_base=api_base,
-            )
-        except ScenarioMasterError as exc:
-            log.warning("сценарий %s, окно %s: использован авторский итог v2: %s", campaign_id, round_number, exc)
-            alternate = True
-            if approach_id == "$unmatched" and unmatched_desc:
-                fallback_outcome = unmatched_desc
-            elif roll_result:
-                fallback_outcome = (
-                    f"{decision.get('action_summary') or 'Попытка'}: "
-                    f"{'успех' if v2_success else 'провал'}."
-                )
-            else:
-                fallback_outcome = f"{decision.get('action_summary') or 'Действие выполнено'}."
-            args = {"outcome_text": fallback_outcome}
-
-        outcome_text = str(args.get("outcome_text") or "").strip()
-        outcome_block: JournalBlock = {"role": "narration", "text": outcome_text}
-        blocks = [outcome_block, *present_npc_lines(_npc_blocks(args.get("outcome_npc_lines")), document, base_state)]
-        if outcome_meta.get("ending_id"):
-            blocks.append({
-                "role": "narration",
-                "text": f"{next_node['title']}. {next_node['description']}",
-            })
-        else:
-            scene = present_npc_lines(_scene_blocks(args.get("scene")), document, new_state)
-            if scene and scene[0] == outcome_block:
-                scene = scene[1:]
-            if not scene:
-                scene = [{"role": "narration", "text": next_node["description"]}]
-                scene.extend(present_npc_lines(_npc_blocks(args.get("npc_lines")), document, new_state))
-            if not any(block["role"] == "npc" for block in scene):
-                scene.extend(next_npc_lines)
-            blocks.extend(scene)
-            blocks.append(scene_goal_prompt(document, new_state, blocks, None, previous_state=base_state))
-
-        new_history = list(new_state.get("history") or [])
-        if new_history:
-            new_history[-1]["summary"] = outcome_text
-            new_state["history"] = new_history
-
-        async with maker() as db:
-            try:
-                sc, next_r, _ = await finish_round_resolution(
-                    db,
-                    campaign_id,
-                    round_number,
-                    state_patch=new_state,
-                    resolution_data={
-                        **outcome_meta,
-                        **({"kind": "alternative"} if alternate else {}),
-                        "summary": outcome_text,
-                        "narration": journal_text(blocks),
-                    },
-                    journal=blocks,
-                    ending_id=outcome_meta.get("ending_id"),
-                    consume_turn=True,
-                    now_fn=now_fn,
-                )
-                await db.commit()
-                return sc, next_r
-            except Conflict:
-                await db.rollback()
-                return None, None
-
-    def validate(args: dict[str, Any]) -> tuple[dict, dict, dict]:
-        if not args["outcome_text"].strip():
-            raise ScenarioMasterError("итог требует непустого outcome_text")
-        move_to = args.get("move_to_location_id") or decision.get("move_to_location_id")
-        if dialogue_npc_id:
-            if move_to or any(args.get(field) for field in ("effects", "used_items", "introduce_npc")):
-                raise ScenarioMasterError("в ответе NPC оставь только повествование и его реплику")
-            blocks = _scene_blocks(args.get("scene")) or _npc_blocks(args.get("npc_lines"))
-            if not any(
-                block.get("speaker_id") == dialogue_npc_id for block in present_npc_lines(blocks, document, base_state)
-            ):
-                raise ScenarioMasterError("ответь репликой NPC, к которому обратились, и укажи его speaker_id")
-        new_state, outcome_meta = apply_resolution(
-            document,
-            base_state,
-            winning_card=winning_card,
-            approach_id=decision.get("approach_id"),
-            success=success,
-            move_to_location_id=move_to,
-            used_items=args.get("used_items") or [],
-            introduce_npc=args.get("introduce_npc"),
-            effects=args.get("effects") or [],
-            summary=args["outcome_text"].strip(),
-            round_number=round_number,
-        )
-        return args, new_state, outcome_meta
-
-    try:
-        permitted = permitted_approach_effects(
-            document, base_state, approach_id=decision.get("approach_id"), success=success,
-            move_to_location_id=decision.get("move_to_location_id"),
-        )
-    except ResolutionError as exc:
-        log.warning("сценарий %s, окно %s: сохранённое действие недоступно: %s", campaign_id, round_number, exc)
-        return await _finish_nearby_observation(
-            maker, campaign_id, round_number, PHASE_RESOLVING, document, base_state, context, now_fn,
-        )
-
-    prompt = _render_prompt(
-        "scenario_result.j2", context=context, decision=decision,
-        roll_result=roll_result, permitted_effects=permitted,
+    _, cur_node = v2_active_node(document, base_state)
+    move_to = decision.get("move_to_location_id")
+    if move_to and move_to not in accessible_location_ids(document, base_state):
+        # Older decisions could save a move to a closed or unknown location.
+        move_to = None
+    new_state, outcome_meta = apply_resolution_v2(
+        document,
+        base_state,
+        winning_card=winning_card,
+        approach_id=approach_id,
+        success=v2_success,
+        move_to_location_id=move_to,
+        summary=str(decision.get("action_summary") or "").strip(),
+        round_number=round_number,
     )
+    next_turn, next_node = v2_nodes_index(document)[outcome_meta["transitioned_to"]]
+    next_npc_lines = (
+        v2_authored_npc_blocks(next_node, document, new_state) if next_node.get("kind") == "scene" else []
+    )
+    unmatched_desc = ((cur_node or {}).get("unmatched") or {}).get("description", "")
+    prompt = _render_prompt(
+        "scenario_result_v2.j2",
+        context=context,
+        decision=decision,
+        roll_result=roll_result,
+        applied_effects=outcome_meta["applied_effects"],
+        next_node=next_node,
+        next_turn=next_turn,
+        next_npc_lines=next_npc_lines,
+        unmatched_description=unmatched_desc,
+    )
+
+    def validate_v2(args: dict[str, Any]) -> dict[str, Any]:
+        if not str(args.get("outcome_text") or "").strip():
+            raise ScenarioMasterError("итог требует непустого outcome_text")
+        return args
+
     alternate = False
     try:
-        args, new_state, outcome_meta = await _request_validated_master_tool(
-            llm, prompt, RESOLVE_TOOL, validate, model=model, temperature=temperature, api_base=api_base,
+        args = await _request_validated_master_tool(
+            llm, prompt, RESOLVE_V2_TOOL, validate_v2, model=model, temperature=temperature, api_base=api_base,
         )
     except ScenarioMasterError as exc:
-        log.warning("сценарий %s, окно %s: запасное действие при подведении итога: %s", campaign_id, round_number, exc)
+        log.warning("сценарий %s, окно %s: использован авторский итог v2: %s", campaign_id, round_number, exc)
         alternate = True
-        for option in _saved_outcome_options(document, base_state, context, decision, roll_result, permitted):
-            try:
-                args, new_state, outcome_meta = validate(option)
-                break
-            except (ResolutionError, ScenarioMasterError):
-                continue
-        else:
-            return await _finish_nearby_observation(
-                maker, campaign_id, round_number, PHASE_RESOLVING, document, base_state, context, now_fn,
+        if approach_id == "$unmatched" and unmatched_desc:
+            fallback_outcome = unmatched_desc
+        elif roll_result:
+            fallback_outcome = (
+                f"{decision.get('action_summary') or 'Попытка'}: "
+                f"{'успех' if v2_success else 'провал'}."
             )
+        else:
+            fallback_outcome = f"{decision.get('action_summary') or 'Действие выполнено'}."
+        args = {"outcome_text": fallback_outcome}
 
-    # Check if this resolution would exhaust the turn limit without a normal ending, so we format the right ending.
-    projected_ending_id = outcome_meta.get("ending_id")
-    if projected_ending_id is None:
-        async with maker() as db:
-            sc_check = await get_scenario_session(db, campaign_id)
-            if sc_check and sc_check.turns_played + 1 >= sc_check.turn_limit:
-                projected_ending_id = next(
-                    (e["id"] for e in document["adventure"]["endings"] if e["kind"] == "limit"),
-                    None,
-                )
+    outcome_text = str(args.get("outcome_text") or "").strip()
+    outcome_block: JournalBlock = {"role": "narration", "text": outcome_text}
+    blocks = [outcome_block, *present_npc_lines(_npc_blocks(args.get("outcome_npc_lines")), document, base_state)]
+    if outcome_meta.get("ending_id"):
+        blocks.append({
+            "role": "narration",
+            "text": f"{next_node['title']}. {next_node['description']}",
+        })
+    else:
+        scene = present_npc_lines(_scene_blocks(args.get("scene")), document, new_state)
+        if scene and scene[0] == outcome_block:
+            scene = scene[1:]
+        if not scene:
+            scene = [{"role": "narration", "text": next_node["description"]}]
+            scene.extend(present_npc_lines(_npc_blocks(args.get("npc_lines")), document, new_state))
+        if not any(block["role"] == "npc" for block in scene):
+            scene.extend(next_npc_lines)
+        blocks.extend(scene)
+        blocks.append(scene_goal_prompt(document, new_state, blocks, None, previous_state=base_state))
 
-    journal = _resolution_journal(
-        args, document=document, state=new_state, previous_state=base_state,
-        ending_id=projected_ending_id, dialogue_npc_id=dialogue_npc_id,
-    )
+    new_history = list(new_state.get("history") or [])
+    if new_history:
+        new_history[-1]["summary"] = outcome_text
+        new_state["history"] = new_history
 
     async with maker() as db:
         try:
@@ -1219,10 +746,10 @@ async def resolve_scenario_round(
                 resolution_data={
                     **outcome_meta,
                     **({"kind": "alternative"} if alternate else {}),
-                    "summary": str(args.get("outcome_text") or "").strip(),
-                    "narration": journal_text(journal),
+                    "summary": outcome_text,
+                    "narration": journal_text(blocks),
                 },
-                journal=journal,
+                journal=blocks,
                 ending_id=outcome_meta.get("ending_id"),
                 consume_turn=True,
                 now_fn=now_fn,
@@ -1230,7 +757,6 @@ async def resolve_scenario_round(
             await db.commit()
             return sc, next_r
         except Conflict:
-            # Already resolved by another concurrent worker; do not duplicate!
             await db.rollback()
             return None, None
 
@@ -1278,40 +804,28 @@ async def resolve_scenario_intro(
         log.warning("сценарий %s: использовано краткое вступление: %s", campaign_id, exc)
         args = {"intro_text": f"Отряд выбирает название «{team_name}». Приключение начинается."}
 
-    if is_v2(document):
-        new_state, intro_meta = apply_intro_transition_v2(
-            document, base_state, team_name=team_name, round_number=round_number,
-        )
-        next_node = v2_nodes_index(document)[intro_meta["transitioned_to"]][1]
-        intro_text = args["intro_text"].strip()
-        scene = _scene_blocks(args.get("scene"))
-        blocks = present_npc_lines(scene or _npc_blocks(args.get("npc_lines")), document, new_state)
-        if not scene or not blocks:
-            blocks = [{"role": "narration", "text": intro_text}]
-            if next_node.get("description") and next_node["description"] not in intro_text:
-                blocks.append({"role": "narration", "text": next_node["description"]})
-        next_npc_lines = (
-            v2_authored_npc_blocks(next_node, document, new_state) if next_node.get("kind") == "scene" else []
-        )
-        if next_npc_lines and not any(b.get("role") == "npc" for b in blocks):
-            blocks.extend(next_npc_lines)
-        ending_id = intro_meta.get("ending_id")
-        if ending_id:
-            blocks.append({"role": "narration", "text": f"{next_node['title']}. {next_node['description']}"})
-        else:
-            blocks.append(scene_goal_prompt(document, new_state, blocks, args.get("scene_objective")))
-        journal = blocks
+    new_state, intro_meta = apply_intro_transition_v2(
+        document, base_state, team_name=team_name, round_number=round_number,
+    )
+    next_node = v2_nodes_index(document)[intro_meta["transitioned_to"]][1]
+    intro_text = args["intro_text"].strip()
+    scene = _scene_blocks(args.get("scene"))
+    blocks = present_npc_lines(scene or _npc_blocks(args.get("npc_lines")), document, new_state)
+    if not scene or not blocks:
+        blocks = [{"role": "narration", "text": intro_text}]
+        if next_node.get("description") and next_node["description"] not in intro_text:
+            blocks.append({"role": "narration", "text": next_node["description"]})
+    next_npc_lines = (
+        v2_authored_npc_blocks(next_node, document, new_state) if next_node.get("kind") == "scene" else []
+    )
+    if next_npc_lines and not any(b.get("role") == "npc" for b in blocks):
+        blocks.extend(next_npc_lines)
+    ending_id = intro_meta.get("ending_id")
+    if ending_id:
+        blocks.append({"role": "narration", "text": f"{next_node['title']}. {next_node['description']}"})
     else:
-        ending_id = None
-        journal = _intro_journal(args, args["intro_text"].strip(), document, base_state)
-        new_state = {
-            **base_state,
-            "party_name": team_name,
-            "intro_completed": True,
-        }
-        history = list(new_state.get("history") or [])
-        history.append({"round": round_number, "summary": f"Команда «{team_name}» вступает в приключение"})
-        new_state["history"] = history[-12:]
+        blocks.append(scene_goal_prompt(document, new_state, blocks, args.get("scene_objective")))
+    journal = blocks
 
     async with maker() as db:
         try:

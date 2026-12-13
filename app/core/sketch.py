@@ -331,6 +331,28 @@ def project_for_viewer(
 # --- комната готового приключения: эскиз по карте книги ---
 
 
+def free_cells(mark: dict[str, Any]) -> list[tuple[int, int]]:
+    """Клетки комнаты, где можно стоять."""
+    blocked = {tuple(c) for c in mark.get("blocked") or []}
+    out: list[tuple[int, int]] = []
+    for c0, r0, c1, r1 in mark.get("cells") or []:
+        for col in range(c0, c1 + 1):
+            for row in range(r0, r1 + 1):
+                if (col, row) not in blocked and (col, row) not in out:
+                    out.append((col, row))
+    return out
+
+
+def room_anchor(mark: dict[str, Any]) -> tuple[int, int] | None:
+    """Опорная клетка строя: свободная клетка, ближайшая к центру пола комнаты."""
+    free = free_cells(mark)
+    if not free:
+        return None
+    cx = sum(c for c, _ in free) / len(free)
+    cy = sum(r for _, r in free) / len(free)
+    return min(free, key=lambda p: ((p[0] - cx) ** 2 + (p[1] - cy) ** 2, p[1], p[0]))
+
+
 def from_book(mark: dict, grid: dict, neighbours: list[tuple[str, str | None, str]]) -> dict | None:
     """Геометрия комнаты из книги: двери только на подтверждённых клетках.
 
@@ -352,8 +374,6 @@ def from_book(mark: dict, grid: dict, neighbours: list[tuple[str, str | None, st
         for c in range(c0, c1 + 1)
         if (c, r) not in floor or (c, r) in blocked
     ][:MAX_WALLS]
-    from app.core.modules import room_anchor
-
     anchor = room_anchor(mark)
     if anchor is None:
         return None

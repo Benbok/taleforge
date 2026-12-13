@@ -65,7 +65,7 @@ def test_upgrade_existing_universal_database_preserves_saved_game(tmp_path):
                 )
             )
             await s.commit()
-        async with engine.begin() as connection:
+        async with engine.connect() as connection:
             await connection.run_sync(lambda conn: migrate(conn, "head"))
             tables = await connection.run_sync(lambda conn: set(inspect(conn).get_table_names()))
             assert {"universal_clocks", "universal_steps", "universal_effects", "universal_exchanges"} <= tables
@@ -99,8 +99,9 @@ def test_the_journal_migration_only_adds_a_table_and_keeps_the_saved_game(tmp_pa
                 Campaign(id="game", owner_id="owner", name="W", ruleset_id="universal", ruleset_version="universal.v1")
             )
             await s.commit()
-        async with engine.begin() as connection:
+        async with engine.connect() as connection:
             assert "universal_journal" not in await connection.run_sync(lambda c: inspect(c).get_table_names())
+            await connection.rollback()
             await connection.run_sync(lambda conn: migrate(conn, "head"))
             tables = await connection.run_sync(lambda c: inspect(c).get_table_names())
         assert "universal_journal" in tables

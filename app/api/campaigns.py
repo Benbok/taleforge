@@ -9,11 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.agents import voicing
-from app.agents.architect import now_iso
 from app.agents.llm import LLMError, model_for
 from app.api.deps import SessionDep, SettingsDep, UserDep
 from app.api.schemas import (
-    CampaignCreateIn,
     CampaignOut,
     CampaignPatchIn,
     CampaignPersonaOut,
@@ -32,10 +30,9 @@ from app.api.schemas import (
     SeatOut,
     SecretsIn,
 )
-from app.content.catalog import load_catalog
 from app.content.importer import latest_version
 from app.config import REMOVED_LOCATION_FLAGS
-from app.core import adventure, audio, chat, master_log, plot, plot_anchors
+from app.core import audio, chat, master_log, plot_anchors
 from app.core import campaigns as svc
 from app.core.authoring.access import author_secrets_visible
 from app.core.campaign_covers import cover_urls, latest_cover_ids
@@ -55,10 +52,8 @@ from app.core.scenario_game.session import (
 )
 from app.core.world import get_scene, party_groups
 from app.db.models import (
-    AdventureModule,
     AgentConfig,
     Campaign,
-    CampaignPlan,
     CampaignSecret,
     Character,
     Invite,
@@ -67,7 +62,6 @@ from app.db.models import (
     User,
     now,
 )
-from app.db.narrative import sync_plan_metadata
 from app.gateway.events import envelope, publish_message
 from app.gateway.scenario_events import publish_scenario_state
 
@@ -159,54 +153,6 @@ async def recommend_party(
     return svc.party_size(pack, difficulty)
 
 
-@router.post("/campaigns", status_code=201)
-async def create_campaign(body: CampaignCreateIn, user: UserDep, session: SessionDep, request: Request) -> CampaignOut:
-    raise Conflict("создание прежних партий отключено: используйте сценарный вход из JSON-проекта")
-
-
-async def _start_module(session, campaign: Campaign, module: AdventureModule, hook_id: str | None, media_dir) -> None:
-    """Кампания по готовому приключению: каркас книги сразу готов (архитектор не нужен), опыт по вехам книги,
-    пересмотр актов выключен — мастер ведёт по книге. Голос вступления не выбран — берётся голос сохранённого
-    вступления зацепки, и кампания получает его записи без нового синтеза."""
-    from app.agents import module_intro
-
-    catalog = (await load_catalog(session, campaign.content_chain)).view(False)
-    adv = adventure.adventure_of(catalog)
-    if adv is None:
-        raise Conflict("в пакете приключения нет записи adventure: опубликуйте его заново")
-    if hook_id and not any(h["id"] == hook_id for h in adventure.hooks(adv)):
-        raise NotFound("такой зацепки в приключении нет")
-    plan, hook = adventure.start_plan(adv, hook_id)
-    plan["version"] = 1
-    session.add(CampaignPlan(campaign_id=campaign.id, version=1, content=plan, note="готовое приключение"))
-    secret = await session.get(CampaignSecret, campaign.id)
-    secret.plot = plan
-    await plot_anchors.sync_bindings(session, campaign.id, plan)
-    await sync_plan_metadata(session, campaign, plan)
-    settings = dict(campaign.settings or {})
-    settings["module"] = {
-        "id": module.id,
-        "title": module.title,
-        "adventure_id": adv.id,
-        "hook_id": hook["id"] if hook else None,
-    }
-    settings["leveling"] = "milestone"
-    settings["replan"] = False
-    settings["poster"] = plot.poster(plan)
-    start = (adv.data.get("levels") or {}).get("start")
-    rules = dict(settings.get("creation_rules") or {})
-    if isinstance(start, int) and 1 <= start <= 20 and int(rules.get("start_level") or 1) == 1:
-        settings["creation_rules"] = {**rules, "start_level": start}  # уровень книги, если владелец не задал свой
-    if not (campaign.public_intro or "").strip():
-        campaign.public_intro = plan.get("public_intro") or adv.data.get("description") or ""
-        settings["intro_from_plan"] = True
-    settings["plan"] = {"status": "ready", "version": 1, "error": None, "updated_at": now_iso()}
-    saved = module_intro.saved_for(media_dir, module.id, module_intro.hook_of(plan))
-    if saved and saved.get("provider") == voicing.CLOUD and saved.get("voice") and not settings.get("tts_intro_voice"):
-        settings["tts_intro_voice"] = saved["voice"]
-    campaign.settings = settings
-
-
 @router.get("/campaigns/{campaign_id}")
 async def get_campaign(campaign_id: str, user: UserDep, session: SessionDep) -> CampaignOut:
     v = await _viewer(session, user, campaign_id)
@@ -262,13 +208,12 @@ async def patch_campaign(
     timer_changed = False
     has_scenario_settings = any(
         getattr(body, k) is not None
-        for k in ("turn_limit", "collect_duration_sec", "voting_duration_sec", "roll_duration_sec")
+        for k in ("collect_duration_sec", "voting_duration_sec", "roll_duration_sec")
     )
     if has_scenario_settings:
         if scenario is None:
             raise Conflict("параметры ходов доступны только для сценарной игры")
         scenario_patch = ScenarioSettingsPatch(
-            turn_limit=body.turn_limit,
             collect_duration_sec=body.collect_duration_sec,
             voting_duration_sec=body.voting_duration_sec,
             roll_duration_sec=body.roll_duration_sec,

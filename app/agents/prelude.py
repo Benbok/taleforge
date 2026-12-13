@@ -378,13 +378,8 @@ async def _opening_npcs(ctx, node, fresh_where, where) -> bool:
 
 
 async def relocate_to_prepared_start(ctx, place) -> bool:
-    """A game launched from a published adventure already has its start place: it is entered, not developed again."""
-    if not getattr(ctx.campaign, "adventure_version_id", None) or ctx.world.scene.location_id == place.id:
-        return False
-    from app.tools.master.places import relocate_scene
-
-    await relocate_scene(ctx, place, [])
-    return True
+    """Published adventure snapshots were removed; standard campaigns place the opening scene dynamically."""
+    return False
 
 
 async def _open_first_place(svc, cid: str, where: dict) -> bool:
@@ -663,35 +658,6 @@ def _voice_job(svc, c: Campaign, clean=clean_story) -> voiceover.VoiceJob | None
     return voiceover.VoiceJob(synth, clean)
 
 
-def _module_of(svc, c: Campaign) -> str | None:
-    mod = (c.settings or {}).get("module") or {}
-    return mod.get("id") if mod.get("id") and getattr(svc, "media_dir", None) else None
-
-
-def _saved_module_intro(svc, c: Campaign, p: dict) -> dict | None:
-    """Сохранённое админом вступление готового приключения для зацепки кампании (app/agents/module_intro.py)."""
-    from app.agents import module_intro
-
-    mid = _module_of(svc, c)
-    return module_intro.saved_for(svc.media_dir, mid, module_intro.hook_of(p)) if mid else None
-
-
-def _module_voices(svc, c: Campaign, entry: dict) -> list[dict] | None:
-    """Записи сохранённого вступления в папку кампании, если голос кампании тот же; None — голос другой
-    (или записей нет), и текст озвучивается голосом кампании."""
-    from app.agents import module_intro
-
-    ch = _intro_voice(svc, c)
-    if ch is None:
-        return []
-    mine = module_intro.voice_of(svc, ch.provider, ch.voice)
-    theirs = module_intro.voice_of(svc, entry.get("provider"), entry.get("voice"))
-    if mine != theirs or not entry.get("voices"):
-        return None
-    voices = module_intro.copy_voices(svc.media_dir, _module_of(svc, c), c.id, entry["voices"])
-    return voices if len(voices) == len(entry["voices"]) else None
-
-
 async def prepare_campaign_intro(svc, cid: str) -> bool:
     # Background preparation and session startup share the same lock; starting
     # while the background model is running must reuse its completed intro.
@@ -714,21 +680,13 @@ async def _prepare_campaign_intro(svc, cid: str) -> bool:
         if ready.get("text") and ready.get("version") == p.get("version"):
             return False
         seat_id = master_seat(c).id
-    saved = _saved_module_intro(svc, c, p)
-    if saved:  # готовое приключение: вступление, проверенное админом, одно на все кампании
-        text = saved["text"]
-        voices = _module_voices(svc, c, saved)
-        if voices is None:
-            job = _voice_job(svc, c)
-            voices = [v for v in await asyncio.gather(*job.finish(text)) if v] if job is not None else []
-    else:
-        job = _voice_job(svc, c)
-        text = await _intro_text(svc, c, cfg, p, seat_id, job=job)
-        if not text:
-            if job is not None:
-                job.cancel()
-            return False
-        voices = [v for v in await asyncio.gather(*job.finish(text)) if v] if job is not None else []
+    job = _voice_job(svc, c)
+    text = await _intro_text(svc, c, cfg, p, seat_id, job=job)
+    if not text:
+        if job is not None:
+            job.cancel()
+        return False
+    voices = [v for v in await asyncio.gather(*job.finish(text)) if v] if job is not None else []
     async with svc.maker() as s:
         secret = await s.get(CampaignSecret, cid)
         if secret is None:
@@ -864,13 +822,6 @@ async def introduce_campaign(svc, cid: str) -> str | None:
         text = ready.get("text") or ""
         voices = ready.get("voices") or ([ready["voice"]] if ready.get("voice") else [])
         tasks: list[asyncio.Task] = []
-        saved = _saved_module_intro(svc, c, p)
-        if saved and saved["text"] != text:  # админ сохранил вступление приключения позже заготовки кампании
-            text = saved["text"]
-            voices = _module_voices(svc, c, saved)
-            if voices is None:
-                voices, job = [], _voice_job(svc, c)
-                tasks = job.finish(text) if job is not None else []
         if not text:
             job = _voice_job(svc, c)  # части озвучиваются, пока модель ещё пишет: первая готова раньше всех
             text = await _intro_text(svc, c, cfg, p, seat_id, stream=Stream(svc.bus, cid, msg), job=job)

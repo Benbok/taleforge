@@ -1,6 +1,6 @@
 // Кампания вне игры: создание по шагам, кабинет владельца, настройки мастера. Подписи вариантов приходят
 // с сервера (/api/campaign-options), здесь только типы и то, что собирает запросы.
-import type { InstanceOptions, ScenarioSummaryOut, VersionOut } from "./api.gen";
+import type { ScenarioSummaryOut } from "./api.gen";
 
 export interface Seat {
   id: string;
@@ -350,29 +350,6 @@ export function createBody(d: CampaignDraft): Record<string, unknown> {
     creation_rules: { review: d.review },
     owner_plays: !owner && d.owner_plays,
   };
-}
-
-/** Настройки стола для запуска версии приключения автора. Сюжет, мир и сложность — из версии. */
-export function launchBody(d: CampaignDraft): InstanceOptions {
-  const owner = d.master === "owner";
-  return {
-    name: d.name.trim(),
-    players: d.players ?? 4,
-    master: masterBody(d) as InstanceOptions["master"],
-    owner_plays: !owner && d.owner_plays,
-    excluded_themes: splitThemes(d.excluded),
-    creation_rules: { review: d.review },
-    leveling: d.leveling,
-    public_intro: d.public_intro.trim() || null, // пусто — вступление автора
-  };
-}
-
-/** По одной строке на проект — последняя версия; выбранная раньше старая версия остаётся в списке. */
-export function latestAdventures(versions: VersionOut[], selectedId: string): VersionOut[] {
-  const seen = new Set<string>();
-  const latest = versions.filter((v) => !seen.has(v.project_id) && seen.add(v.project_id));
-  const selected = versions.find((v) => v.id === selectedId);
-  return selected && !latest.includes(selected) ? [...latest, selected] : latest;
 }
 
 /** Что мешает перейти дальше с шага: пустой список — можно. */

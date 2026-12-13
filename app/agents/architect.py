@@ -102,10 +102,10 @@ async def build_input(s, c: Campaign, note: str = "", structure_id: str | None =
     places = [plot.place_line(e) for e in catalog.by_kind("location_template") if "atlas" in tags(e)][:PLACES]
     secret = await s.get(CampaignSecret, c.id)
     authored = ((secret.setting if secret else None) or {}).get("lore")
-    if authored:  # the author's world is the frame of the plot, ahead of the pack's general lore
-        from app.core.authoring.lore_text import render_lore
-
-        lore_text = "\n".join(["Мир автора (основа сюжета):", render_lore(authored), "", lore_text])
+    if authored and isinstance(authored, dict):
+        lore_parts = [f"{k}: {v}" for k, v in authored.items() if isinstance(v, str) and v.strip()]
+        if lore_parts:
+            lore_text = "\n".join(["Мир автора (основа сюжета):", *lore_parts, "", lore_text])
     previous = secret.plot if secret and secret.plot and secret.plot.get("title") else None
     party = sum(1 for x in c.seats if x.role == "player")
     text = plot.plan_input(
@@ -162,7 +162,6 @@ async def generate(
     structure_id: str | None = None,
     *,
     prepare_intro: bool = True,
-    author_job_id: str | None = None,
 ) -> str | None:
     """Строит каркас в фоне. Возвращает id версии или None при сбое (статус и ошибка — в settings.plan)."""
     try:
@@ -181,9 +180,7 @@ async def generate(
         msgs = [{"role": "system", "content": plot.SYSTEM}, {"role": "user", "content": prompt}]
         plan, errors, calls = None, ["модель не сдала каркас"], []
         for _ in range(ATTEMPTS):
-            call = LlmCall(
-                campaign_id=cid, seat_id=seat_id, turn_id=None, purpose="plan", model=model, author_job_id=author_job_id
-            )
+            call = LlmCall(campaign_id=cid, seat_id=seat_id, turn_id=None, purpose="plan", model=model)
             calls.append(call)
             try:
                 reply = await svc.llm.complete(

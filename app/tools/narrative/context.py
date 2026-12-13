@@ -7,7 +7,6 @@ from typing import Any
 
 from sqlalchemy import select
 
-from app.core.modules import parse_narrative_permissions
 from app.core.narrative.contracts import (
     EvidenceRecord,
     FrontRef,
@@ -27,6 +26,46 @@ from app.db.models import Event, Message, NarrativeThread
 from app.db.narrative import ensure_state, load_subject_facts
 from app.tools.narrative.evidence import action_message_id, verified_player_action
 from app.tools.registry import ToolContext
+
+
+def parse_narrative_permissions(module_data: dict, catalog: Any = None) -> NarrativePermissions:
+    """Извлечь и валидировать narrative permissions."""
+    raw_perms = module_data.get("narrative_permissions")
+    if raw_perms is None:
+        raw_perms = module_data.get("permissions")
+    if raw_perms is None:
+        return NarrativePermissions()
+    if not isinstance(raw_perms, dict):
+        raise ValueError("narrative_permissions must be a dictionary")
+    version = raw_perms.get("schema_version")
+    if version != 1:
+        raise ValueError(f"unsupported schema_version: {version}")
+    raw_anchors = raw_perms.get("anchors") or []
+    if not isinstance(raw_anchors, (list, tuple)):
+        raise ValueError("anchors must be a list or tuple")
+    raw_addresses = raw_perms.get("mutable_fact_addresses") or []
+    if not isinstance(raw_addresses, (list, tuple)):
+        raise ValueError("mutable_fact_addresses must be a list or tuple")
+    mutable_fact_addresses: list[str] = []
+    for addr in raw_addresses:
+        if not isinstance(addr, str):
+            raise ValueError(f"invalid mutable_fact_address: {addr}")
+        parts = addr.split(":")
+        if len(parts) not in (3, 4) or any(not p.strip() for p in parts):
+            raise ValueError(f"invalid mutable_fact_address: {addr}")
+        mutable_fact_addresses.append(addr)
+    raw_ops = raw_perms.get("operation_kinds") or []
+    if not isinstance(raw_ops, (list, tuple)):
+        raise ValueError("operation_kinds must be a list or tuple")
+    raw_scopes = raw_perms.get("supplement_scopes") or []
+    if not isinstance(raw_scopes, (list, tuple)):
+        raise ValueError("supplement_scopes must be a list or tuple")
+    return NarrativePermissions(
+        anchors=tuple(str(a) for a in raw_anchors),
+        mutable_fact_addresses=tuple(mutable_fact_addresses),
+        operation_kinds=tuple(str(op) for op in raw_ops),
+        supplement_scopes=tuple(str(sc) for sc in raw_scopes),
+    )
 
 
 async def load_snapshot(

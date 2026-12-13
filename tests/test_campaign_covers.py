@@ -1,11 +1,13 @@
 import io
+from uuid import uuid4
 
 import pytest
 from PIL import Image
 
 from app.agents.portraits import ImageReply, PortraitError
 from app.db.models import Campaign
-from tests.test_api import invite, make_campaign, register
+from tests.test_adventure_drafts import technical_v2_graph
+from tests.test_api import invite, register
 from tests.test_location_artwork import db
 
 
@@ -15,10 +17,36 @@ def png():
     return output.getvalue()
 
 
+def _create_v2_project(client, headers):
+    draft_id = str(uuid4())
+    doc = technical_v2_graph()
+    doc["adventure"]["title"] = "Glass islands"
+    doc["adventure"]["premise"] = "Туманные горы над долиной."
+    saved = client.put(
+        f"/api/author/adventure-drafts/{draft_id}",
+        headers=headers,
+        json={"expected_revision": 0, "document": doc},
+    )
+    assert saved.status_code == 200, saved.text
+    promoted = client.post(
+        f"/api/author/adventure-drafts/{draft_id}/project",
+        headers=headers,
+        json={"expected_revision": saved.json()["revision"]},
+    )
+    assert promoted.status_code == 200, promoted.text
+    return promoted.json()["project_id"]
+
+
 @pytest.fixture
 def cover_world(client, root, tmp_path):
-    campaign = make_campaign(client, root, public_intro="Туманные горы над долиной.")
-    cid = campaign["id"]
+    pid = _create_v2_project(client, root)
+    launched = client.post(
+        f"/api/author/projects/{pid}/scenario-games",
+        headers=root,
+        json={"request_key": f"cov-{uuid4()}"},
+    )
+    assert launched.status_code == 201, launched.text
+    cid = launched.json()["campaign_id"]
     data = png()
 
     class Generator:
@@ -126,7 +154,7 @@ def test_world_without_intro_uses_name_and_unconfigured_generator_conflicts(clie
 
     db(client, clear)
     assert client.post(url, headers=root, json={"request_key": "named"}).status_code == 200
-    assert translator.payloads[0]["appearance"] == "Тест"
+    assert translator.payloads[0]["appearance"] == "Glass islands"
     client.app.state.campaign_cover_generator = None
     state = client.get(url, headers=root).json()
     assert state["enabled"] is False and state["can_generate"] is False
@@ -134,18 +162,8 @@ def test_world_without_intro_uses_name_and_unconfigured_generator_conflicts(clie
 
 
 def studio_world(client, root):
-    from app.agents.llm import ScriptedLLM
-    from tests.test_universal_studio import BASE, create, review_reply
-
-    project = create(client, root)
-    url = f"{BASE}/{project['id']}/studio"
-    client.app.state.studio_llm = ScriptedLLM([review_reply()])
-    rev = project["draft_revision"]
-    assert client.post(url + "/review", headers=root, json={"expected_revision": rev}).status_code == 200
-    version = client.post(url + "/accept", headers=root, json={"expected_revision": rev, "request_key": "v"}).json()[
-        "id"
-    ]
-    return project, f"{BASE}/{project['id']}/cover", version
+    pid = _create_v2_project(client, root)
+    return {"id": pid}, f"/api/author/projects/{pid}/cover", pid
 
 
 def test_world_cover_is_drawn_in_the_studio_from_public_text_only(client, root, admin, cover_world):
@@ -159,23 +177,19 @@ def test_world_cover_is_drawn_in_the_studio_from_public_text_only(client, root, 
     assert client.post(url, headers=root, json={"request_key": "w1"}).json() == art
     assert generator.calls == 1
     sent = str(translator.payloads)
-    assert "A harbor awaits." in sent and "SECRET" not in sent
+    assert "Туманные горы над долиной." in sent and "SECRET" not in sent
     assert client.get(url, headers=admin).status_code == 404
     assert client.post(url, headers=admin, json={"request_key": "x"}).status_code == 404
 
 
 def test_launched_campaign_inherits_the_world_cover_until_it_draws_its_own(client, root, cover_world):
     _, _, generator, _, data = cover_world
-    project, url, version = studio_world(client, root)
+    project, url, pid = studio_world(client, root)
     world = client.post(url, headers=root, json={"request_key": "w1"}).json()
-    options = {
-        "name": "Game",
-        "owner_plays": True,
-        "tts_enabled": False,
-        "master": {"type": "agent", "provider": "claude", "model": "x"},
-    }
     launched = client.post(
-        f"/api/adventures/{version}/games", headers=root, json={"options": options, "request_key": "g"}
+        f"/api/adventures/catalog/{pid}/games",
+        headers=root,
+        json={"request_key": f"g-{uuid4()}"},
     )
     assert launched.status_code == 201, launched.text
     cid = launched.json()["campaign_id"]

@@ -1,5 +1,4 @@
 import { checkAgainstSchema, type SchemaIssue } from "../../lib/jsonCheck";
-import schemaV1 from "virtual:adventure-schema";
 import schemaV2 from "virtual:adventure-schema-v2";
 
 type Entry = { id: string; title: string; description: string };
@@ -10,25 +9,10 @@ type Predicate = {
 };
 export type Condition = { mode: "all" | "any"; predicates: Predicate[] };
 
-export type Effect = {
-  kind: "reveal_clue" | "open_passage" | "give_item" | "change_npc_attitude";
-  target_id: string;
-  min_delta?: number;
-  max_delta?: number;
-};
-
 export type EffectV2 = {
   kind: "reveal_clue" | "open_passage" | "give_item" | "change_npc_attitude";
   target_id: string;
   delta?: number;
-};
-
-export type Approach = Entry & {
-  location_ids: string[];
-  requires: Condition;
-  check?: { trait: string; min_difficulty: number; max_difficulty: number };
-  on_success: Effect[];
-  on_failure: Effect[];
 };
 
 export type ApproachV2 = Entry & {
@@ -117,18 +101,7 @@ export type TransitionV2 = {
   trigger: TransitionTriggerV2;
 };
 
-type Step = { situation_id: string; approach_id: string };
 type StepV2 = { node_id: string; approach_id: string };
-type Situation = Entry & {
-  location_ids: string[];
-  npc_ids: string[];
-  clue_ids: string[];
-  object_ids: string[];
-  approaches: Approach[];
-  author_notes?: string;
-};
-type Ending = Entry & { kind: "normal" | "limit"; author_notes?: string };
-type Transition = { id: string; from: string; to: string; when: Condition };
 
 type WorldData = {
   title: string;
@@ -140,33 +113,6 @@ type WorldData = {
   npcs: (Entry & { location_id: string; faction_id?: string; role?: string; motives?: string[]; attitude?: number; known_fact_ids: string[] })[];
   objects: (Entry & { location_id: string })[];
   items: (Entry & { location_id: string; container_id?: string; hidden?: boolean; consumable?: boolean })[];
-};
-
-export type AdventureDocumentV1 = {
-  schema_version: 1;
-  world: WorldData;
-  adventure: {
-    title: string;
-    premise: string;
-    opening: { hook: string; arrival: string; guide_npc_id: string | null; team_prompt: string };
-    hero_requirements: string[];
-    main_quest_id: string;
-    quests: (Entry & { task_ids: string[] })[];
-    tasks: (Entry & { stakes: string; completion: Condition; routes: (Entry & { steps: Step[] })[] })[];
-    facts: (Entry & { visibility?: string })[];
-    clues: (Entry & { fact_id: string; sources: Step[] })[];
-    pregenerated_heroes: (Entry & { hook?: string })[];
-    initial_state: {
-      situation_id: string;
-      location_id: string;
-      existing_fact_ids: string[];
-      revealed_clue_ids: string[];
-      party_item_ids: string[];
-    };
-    situations: Situation[];
-    transitions: Transition[];
-    endings: Ending[];
-  };
 };
 
 export type AdventureDocumentV2 = {
@@ -195,11 +141,7 @@ export type AdventureDocumentV2 = {
   };
 };
 
-export type AdventureDocument = AdventureDocumentV1 | AdventureDocumentV2;
-
-export function isV2Document(doc: AdventureDocument): doc is AdventureDocumentV2 {
-  return doc.schema_version === 2;
-}
+export type AdventureDocument = AdventureDocumentV2;
 
 const SUPPORTED_TRAITS = new Set(["str", "dex", "con", "int", "wis", "cha"]);
 const MIN_DIFFICULTY = 1;
@@ -213,16 +155,12 @@ export function validateAdventureDocument(value: unknown): SchemaIssue[] {
     return [{ path: "(корень)", message: "Документ должен быть JSON-объектом." }];
   }
   const version = (value as Record<string, unknown>).schema_version;
-  if (version !== 1 && version !== 2) {
-    return [{ path: "schema_version", message: "Поддерживаются только schema_version 1 и 2." }];
+  if (version !== 2) {
+    return [{ path: "schema_version", message: "Поддерживается только формат JSON v2 (schema_version: 2)." }];
   }
-  const schema = version === 2 ? schemaV2 : schemaV1;
-  const structural = checkAgainstSchema(value, schema as Parameters<typeof checkAgainstSchema>[1]);
+  const structural = checkAgainstSchema(value, schemaV2 as Parameters<typeof checkAgainstSchema>[1]);
   if (structural.length) return structural;
-  if (version === 2) {
-    return checkReferencesV2(value as AdventureDocumentV2);
-  }
-  return checkReferences(value as AdventureDocumentV1);
+  return checkReferencesV2(value as AdventureDocumentV2);
 }
 
 export function readAdventure(raw: string): Result {
@@ -338,158 +276,6 @@ function withoutMissingClues(cond: Condition, known: Set<string>): boolean {
   if (!cond.predicates.length) return cond.mode === "all";
   const results = cond.predicates.map((p) => (p.kind === "clue_revealed" ? known.has(p.target_id) : true));
   return cond.mode === "all" ? results.every(Boolean) : results.some(Boolean);
-}
-
-function checkReferences({ world, adventure }: AdventureDocumentV1): SchemaIssue[] {
-  const rc = new RefHelper();
-  const facts = rc.index(adventure.facts, "adventure.facts");
-  const { locations, passages, npcs, objects, items } = checkWorld(rc, world, facts);
-  const quests = rc.index(adventure.quests, "adventure.quests");
-  const tasks = rc.index(adventure.tasks, "adventure.tasks");
-  const clues = rc.index(adventure.clues, "adventure.clues");
-  const situations = rc.index(adventure.situations, "adventure.situations");
-  const endings = rc.index(adventure.endings, "adventure.endings");
-  const nodes = rc.index<Entry>([...adventure.situations, ...adventure.endings], "adventure.graph_nodes");
-  rc.index(adventure.transitions, "adventure.transitions");
-  rc.index(adventure.pregenerated_heroes, "adventure.pregenerated_heroes");
-
-  const predicates = { clue_revealed: clues, passage_open: passages, party_has_item: items, npc_attitude_at_least: npcs };
-  const effectsMap = { reveal_clue: clues, open_passage: passages, give_item: items, change_npc_attitude: npcs };
-
-  function checkEffects(list: Effect[], path: string) {
-    list.forEach((effect, i) => {
-      const part = `${path}[${i}]`;
-      rc.reference<Entry>(effectsMap[effect.kind], effect.target_id, `${part}.target_id`);
-      const { min_delta: min, max_delta: max } = effect;
-      if (effect.kind === "change_npc_attitude") {
-        if (min === undefined || max === undefined || min > max) rc.issue(part, "задайте корректный диапазон изменения отношения");
-      } else if (min !== undefined || max !== undefined) {
-        rc.issue(part, "диапазон применяется только к изменению отношения NPC");
-      }
-    });
-  }
-  function step(value: Step, path: string) {
-    const situation = rc.reference(situations, value.situation_id, `${path}.situation_id`);
-    const approach = situation?.approaches.find((entry) => entry.id === value.approach_id);
-    if (situation && !approach) rc.issue(`${path}.approach_id`, `способ «${value.approach_id}» отсутствует в ситуации «${situation.id}»`);
-    return approach;
-  }
-
-  rc.reference(quests, adventure.main_quest_id, "adventure.main_quest_id");
-  adventure.quests.forEach(({ task_ids }, i) => rc.references(tasks, task_ids, `adventure.quests[${i}].task_ids`));
-  adventure.tasks.forEach((task, i) => {
-    const path = `adventure.tasks[${i}]`;
-    checkCondition(rc, predicates, task.completion, `${path}.completion`, true);
-    rc.index(task.routes, `${path}.routes`);
-    task.routes.forEach((route, j) => route.steps.forEach((value, k) => step(value, `${path}.routes[${j}].steps[${k}]`)));
-  });
-  adventure.clues.forEach((clue, i) => {
-    const path = `adventure.clues[{i}]`.replace("{i}", String(i));
-    rc.reference(facts, clue.fact_id, `${path}.fact_id`);
-    clue.sources.forEach((source, j) => {
-      const sourcePath = `${path}.sources[${j}]`;
-      const approach = step(source, sourcePath);
-      if (approach && ![...approach.on_success, ...approach.on_failure].some(
-        (effect) => effect.kind === "reveal_clue" && effect.target_id === clue.id,
-      )) rc.issue(sourcePath, `способ не раскрывает улику «${clue.id}»`);
-    });
-  });
-  const opening = adventure.opening;
-  if (opening.guide_npc_id !== null) {
-    rc.reference(npcs, opening.guide_npc_id, "adventure.opening.guide_npc_id");
-  }
-  const start = adventure.initial_state;
-  const initialSituation = rc.reference(situations, start.situation_id, "adventure.initial_state.situation_id");
-  rc.reference(locations, start.location_id, "adventure.initial_state.location_id");
-  if (initialSituation && !initialSituation.location_ids.includes(start.location_id)) {
-    rc.issue("adventure.initial_state.location_id", "стартовая локация должна входить в стартовую ситуацию");
-  }
-  rc.references(facts, start.existing_fact_ids, "adventure.initial_state.existing_fact_ids");
-  rc.references(clues, start.revealed_clue_ids, "adventure.initial_state.revealed_clue_ids");
-  rc.references(items, start.party_item_ids, "adventure.initial_state.party_item_ids");
-  adventure.situations.forEach((situation, i) => {
-    const path = `adventure.situations[${i}]`;
-    rc.references(locations, situation.location_ids, `${path}.location_ids`);
-    rc.references(npcs, situation.npc_ids, `${path}.npc_ids`);
-    rc.references(clues, situation.clue_ids, `${path}.clue_ids`);
-    rc.references(objects, situation.object_ids, `${path}.object_ids`);
-    rc.index(situation.approaches, `${path}.approaches`);
-    situation.approaches.forEach((approach, j) => {
-      const part = `${path}.approaches[${j}]`;
-      approach.location_ids.forEach((id, k) => {
-        if (!situation.location_ids.includes(id)) rc.issue(`${part}.location_ids[${k}]`, `локация «${id}» не входит в ситуацию`);
-      });
-      checkCondition(rc, predicates, approach.requires, `${part}.requires`);
-      checkEffects(approach.on_success, `${part}.on_success`);
-      checkEffects(approach.on_failure, `${part}.on_failure`);
-      if (approach.check) {
-        if (!SUPPORTED_TRAITS.has(approach.check.trait)) rc.issue(`${part}.check.trait`, `неизвестная характеристика «${approach.check.trait}»`);
-        if (approach.check.min_difficulty < MIN_DIFFICULTY || approach.check.min_difficulty > MAX_DIFFICULTY) {
-          rc.issue(`${part}.check.min_difficulty`, `сложность должна быть от ${MIN_DIFFICULTY} до ${MAX_DIFFICULTY}`);
-        }
-        if (approach.check.max_difficulty < MIN_DIFFICULTY || approach.check.max_difficulty > MAX_DIFFICULTY) {
-          rc.issue(`${part}.check.max_difficulty`, `сложность должна быть от ${MIN_DIFFICULTY} до ${MAX_DIFFICULTY}`);
-        }
-        if (approach.check.min_difficulty > approach.check.max_difficulty) rc.issue(`${part}.check`, "некорректный диапазон сложности");
-      }
-      if (!approach.check && approach.on_failure.length) rc.issue(`${part}.on_failure`, "последствия провала требуют проверки");
-    });
-  });
-  const edges = new Map<string, string[]>();
-  adventure.transitions.forEach(({ from, to, when }, i) => {
-    const path = `adventure.transitions[${i}]`;
-    rc.reference(situations, from, `${path}.from`);
-    rc.reference(nodes, to, `${path}.to`);
-    if (endings.get(to)?.kind === "limit") rc.issue(`${path}.to`, "финал по лимиту срабатывает отдельно");
-    checkCondition(rc, predicates, when, `${path}.when`);
-    const destinations = edges.get(from) ?? [];
-    destinations.push(to);
-    edges.set(from, destinations);
-  });
-  const reachable = new Set([start.situation_id]);
-  for (const id of reachable) {
-    for (const to of edges.get(id) ?? []) reachable.add(to);
-  }
-  if (adventure.endings.filter(({ kind }) => kind === "limit").length !== 1) {
-    rc.issue("adventure.endings", "нужен ровно один финал по лимиту");
-  }
-  if (!adventure.endings.some(({ id, kind }) => kind === "normal" && reachable.has(id))) {
-    rc.issue("adventure.transitions", "из стартовой ситуации должен быть маршрут к обычному финалу");
-  }
-
-  const clueReachable = new Set<string>(situations.has(start.situation_id) ? [start.situation_id] : []);
-  const revealedClues = new Set<string>(start.revealed_clue_ids.filter((id) => clues.has(id)));
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const transition of adventure.transitions) {
-      if (clueReachable.has(transition.from) && situations.has(transition.to) && !clueReachable.has(transition.to)) {
-        if (withoutMissingClues(transition.when, revealedClues)) {
-          clueReachable.add(transition.to);
-          changed = true;
-        }
-      }
-    }
-    for (const sid of [...clueReachable]) {
-      const sit = situations.get(sid);
-      if (!sit) continue;
-      for (const approach of sit.approaches) {
-        if (!withoutMissingClues(approach.requires, revealedClues)) continue;
-        for (const effect of [...approach.on_success, ...approach.on_failure]) {
-          if (effect.kind === "reveal_clue" && clues.has(effect.target_id) && !revealedClues.has(effect.target_id)) {
-            revealedClues.add(effect.target_id);
-            changed = true;
-          }
-        }
-      }
-    }
-  }
-  adventure.clues.forEach((clue, i) => {
-    if (!revealedClues.has(clue.id)) {
-      rc.issue(`adventure.clues[${i}].sources`, `улика «${clue.id}» недостижима или требует саму себя`);
-    }
-  });
-  return rc.issues;
 }
 
 function checkReferencesV2({ world, adventure }: AdventureDocumentV2): SchemaIssue[] {
