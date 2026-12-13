@@ -4,13 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../../lib/api";
 import { authorKeys, newRequestKey } from "../../lib/authoring";
 import { useSession } from "../../stores/session";
-import AdventureGraph from "./AdventureGraph";
 import AdventureGraphEditor from "./AdventureGraphEditor";
-import {
-  isV2Document,
-  validateAdventureDocument,
-  type AdventureDocument,
-} from "./adventureDocument";
+import { validateAdventureDocument, type AdventureDocument } from "./adventureDocument";
 
 type ScenarioGameReceipt = {
   session_id: string;
@@ -35,7 +30,6 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
   const ownerId = useSession((state) => state.user?.id);
   const client = useQueryClient();
   const navigate = useNavigate();
-  const [turnLimit, setTurnLimit] = useState(30);
   const [collectSec, setCollectSec] = useState(120);
   const [votingSec, setVotingSec] = useState(60);
   const [rollSec, setRollSec] = useState(60);
@@ -53,9 +47,8 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
 
   const activeDoc = editedDoc ?? source.data?.document ?? null;
   const activeRevision = baseRevision ?? source.data?.revision ?? 1;
-  const isV2 = activeDoc ? isV2Document(activeDoc) : false;
   const isDirty = Boolean(editedDoc && source.data && editedDoc !== source.data.document);
-  const docIssues = activeDoc && isV2 ? validateAdventureDocument(activeDoc) : [];
+  const docIssues = activeDoc ? validateAdventureDocument(activeDoc) : [];
 
   const save = useMutation({
     mutationFn: ({ revision, document }: { revision: number; document: AdventureDocument }) =>
@@ -77,7 +70,6 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
       api<ScenarioGameReceipt>(`/api/author/projects/${projectId}/scenario-games`, {
         body: {
           request_key: requestKey,
-          ...(isV2 ? {} : { turn_limit: turnLimit }),
           collect_duration_sec: collectSec,
           voting_duration_sec: votingSec,
           roll_duration_sec: rollSec,
@@ -100,7 +92,7 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
   const conflictRev = conflictRevisionOf(save.error);
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 sm:p-6">
       {source.isPending && (
         <p role="status" className="text-sm text-muted">
           Загружаем приключение…
@@ -129,16 +121,14 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
               >
                 Скачать JSON
               </a>
-              {isV2 && (
-                <button
-                  type="button"
-                  disabled={!isDirty || docIssues.length > 0 || save.isPending}
-                  onClick={() => save.mutate({ revision: activeRevision, document: activeDoc })}
-                  className="btn btn-primary px-4 py-2 disabled:opacity-50"
-                >
-                  {save.isPending ? "Сохраняем…" : "Сохранить ревизию"}
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={!isDirty || docIssues.length > 0 || save.isPending}
+                onClick={() => save.mutate({ revision: activeRevision, document: activeDoc })}
+                className="btn btn-primary px-4 py-2 disabled:opacity-50"
+              >
+                {save.isPending ? "Сохраняем…" : "Сохранить ревизию"}
+              </button>
               <button
                 type="button"
                 disabled={launch.isPending || isDirty}
@@ -183,22 +173,9 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
           )}
 
           <section
-            className={`card grid gap-3 p-4 ${isV2 ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}
+            className="card grid gap-3 p-4 sm:grid-cols-4"
             aria-label="Параметры тестовой партии"
           >
-            {!isV2 && (
-              <label className="flex flex-col gap-1 text-xs text-muted">
-                Лимит ходов
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={turnLimit}
-                  onChange={(e) => setTurnLimit(Math.max(1, Number(e.target.value) || 1))}
-                  className="input px-2.5 py-1.5 text-sm text-ink"
-                />
-              </label>
-            )}
             <label className="flex flex-col gap-1 text-xs text-muted">
               Сбор заявок (сек)
               <input
@@ -249,17 +226,15 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
               {launchError}
             </p>
           )}
-          {isV2Document(activeDoc) ? (
-            <AdventureGraphEditor
-              document={activeDoc}
-              onChange={(next) => {
-                if (!save.isPending) save.reset();
-                setEditedDoc(next);
-              }}
-            />
-          ) : (
-            <AdventureGraph document={activeDoc} />
-          )}
+          <AdventureGraphEditor
+            document={activeDoc}
+            assistantSource={{ kind: "project", projectId, baseRevision: activeRevision }}
+            historyDocId={source.data.id}
+            onChange={(next) => {
+              if (!save.isPending) save.reset();
+              setEditedDoc(next);
+            }}
+          />
         </>
       )}
     </main>

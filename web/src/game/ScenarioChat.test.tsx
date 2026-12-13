@@ -53,7 +53,6 @@ function baseScenario(overrides: Partial<ScenarioStatePayload> = {}): ScenarioSt
     server_now: new Date().toISOString(),
     deadline_at: new Date(Date.now() + 30_000).toISOString(),
     turns_played: 0,
-    turn_limit: 20,
     collect_duration_sec: 60,
     voting_duration_sec: 60,
     roll_duration_sec: 60,
@@ -510,7 +509,7 @@ describe("ScenarioChat", () => {
   it("shows team-naming prompts in intro round and renders chosen party name", () => {
     const send = setupStore(baseScenario({ round_kind: "intro", phase: "collecting" }));
     const { rerender } = render(<MemoryRouter><ScenarioChat campaignId="c1" /></MemoryRouter>);
-    expect(screen.getByText(/Вступление · Ход 0 \/ 20/)).toBeTruthy();
+    expect(screen.getByText("Вступление · Ход 0")).toBeTruthy();
     const input = screen.getByPlaceholderText(/Предложите название вашей команды/i);
     fireEvent.change(input, { target: { value: "Клинки Зари" } });
     fireEvent.click(screen.getByRole("button", { name: "Предложить название" }));
@@ -530,7 +529,6 @@ describe("ScenarioChat", () => {
     setupStore(
       baseScenario({
         schema_version: 2,
-        turn_limit: null,
         turn_number: 2,
         turns_played: 1,
         branch_title: "Обход через архив",
@@ -553,7 +551,6 @@ describe("ScenarioChat", () => {
       seq: null,
       payload: baseScenario({
         schema_version: 2,
-        turn_limit: null,
         turn_number: 3,
         turns_played: 2,
         status: "finished",

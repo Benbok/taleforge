@@ -2,12 +2,13 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-from tests.test_authoring_api import second_admin
+from tests.conftest import login
 
 
-def example():
-    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v1.example.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+def second_admin(client, root):
+    r = client.post("/api/admin/users", json={"name": "Other", "password": "secret1"}, headers=root)
+    assert r.status_code == 201, r.text
+    return login(client, "Other", "secret1")
 
 
 def example_v2():
@@ -113,21 +114,21 @@ def test_draft_revisions_access_and_retries(client, admin, root):
     url = "/api/author/adventure-drafts"
     draft_id = str(uuid4())
     detail = f"{url}/{draft_id}"
-    document = example()
+    document = example_v2()
     payload = {"expected_revision": 0, "document": document}
     created = client.put(detail, json=payload, headers=admin)
     assert created.status_code == 200, created.text
     assert created.json()["revision"] == 1
     assert client.put(detail, json=payload, headers=admin).json() == created.json()
 
-    document["adventure"]["title"] = "Исправленный склеп"
+    document["adventure"]["title"] = "Исправленный колокол"
     changed = client.put(detail, json={"expected_revision": 1, "document": document}, headers=admin)
     assert changed.status_code == 200, changed.text
     assert changed.json()["revision"] == 2
     assert client.put(detail, json=payload, headers=admin).status_code == 409
     assert client.get(detail, headers=admin).json() == changed.json()
     assert client.get(url, headers=admin).json() == [
-        {"id": draft_id, "revision": 2, "title": "Исправленный склеп"},
+        {"id": draft_id, "revision": 2, "title": "Исправленный колокол"},
     ]
 
     other = second_admin(client, root)
@@ -139,7 +140,7 @@ def test_draft_revisions_access_and_retries(client, admin, root):
 def test_broken_references_fail_before_saving(client, admin):
     draft_id = str(uuid4())
     url = f"/api/author/adventure-drafts/{draft_id}"
-    document = example()
+    document = technical_v2_graph()
     document["adventure"]["tasks"][0]["routes"][0]["steps"][0]["approach_id"] = "missing"
     response = client.put(url, json={"expected_revision": 0, "document": document}, headers=admin)
     assert response.status_code == 422, response.text
@@ -147,12 +148,98 @@ def test_broken_references_fail_before_saving(client, admin):
     assert client.get(url, headers=admin).status_code == 404
 
 
+def test_only_v2_accepted_on_draft_promote_project_and_launch(client, admin):
+    assert client.post("/api/campaigns", json={"name": "Legacy"}, headers=admin).status_code == 405
+    assert client.post("/api/author/projects", json={"title": "Legacy"}, headers=admin).status_code == 405
+    assert client.get("/api/modules", headers=admin).status_code == 404
+
+    import asyncio
+    from app.core.authoring.contracts import AuthorProjectCreate
+    from app.core.authoring.projects import create_project
+    from app.db.models import ImportedAdventureDraftRevision, User
+
+    v1_doc = {**example_v2(), "schema_version": 1}
+    draft_id = str(uuid4())
+    res_put = client.put(
+        f"/api/author/adventure-drafts/{draft_id}",
+        json={"expected_revision": 0, "document": v1_doc},
+        headers=admin,
+    )
+    assert res_put.status_code == 422
+    assert res_put.json()["detail"]["issues"][0]["path"] == "schema_version"
+
+    # Seed an older v1 draft and v1 project directly in DB to verify promote, update, and launch reject it.
+    v1_draft_id = str(uuid4())
+    v1_proj_draft_id = str(uuid4())
+
+    async def seed_v1():
+        async with client.app.state.sessionmaker() as s:
+            from sqlalchemy import select
+            owner = await s.scalar(select(User).where(User.name == "Arty"))
+            assert owner is not None
+            s.add(ImportedAdventureDraftRevision(
+                draft_id=v1_draft_id, revision=1, owner_id=owner.id, title="Legacy V1", document=v1_doc,
+            ))
+            s.add(ImportedAdventureDraftRevision(
+                draft_id=v1_proj_draft_id, revision=1, owner_id=owner.id, title="Legacy V1 Project", document=v1_doc,
+            ))
+            await s.flush()
+            proj = await create_project(s, owner, AuthorProjectCreate(title="Legacy V1 Project"))
+            proj.imported_draft_id = v1_proj_draft_id
+            proj.imported_draft_revision = 1
+            await s.commit()
+            return proj.id
+
+    v1_project_id = asyncio.run(seed_v1())
+
+    # Legacy v1 draft and v1 project are excluded from v2 listings.
+    assert client.get("/api/author/adventure-drafts", headers=admin).json() == []
+    assert client.get("/api/author/projects", headers=admin).json() == []
+    assert client.get("/api/adventures/catalog", headers=admin).json() == []
+
+    promote_v1 = client.post(
+        f"/api/author/adventure-drafts/{v1_draft_id}/project",
+        json={"expected_revision": 1},
+        headers=admin,
+    )
+    assert promote_v1.status_code == 422
+    assert promote_v1.json()["detail"]["issues"][0]["path"] == "schema_version"
+
+    launch_v1 = client.post(
+        f"/api/author/projects/{v1_project_id}/scenario-games",
+        json={"request_key": f"v1-{uuid4()}", "players": 1},
+        headers=admin,
+    )
+    assert launch_v1.status_code == 422
+    assert launch_v1.json()["detail"]["issues"][0]["path"] == "schema_version"
+
+    # Existing v2 project rejects saving a v1 overwrite.
+    v2_draft = str(uuid4())
+    assert client.put(
+        f"/api/author/adventure-drafts/{v2_draft}",
+        json={"expected_revision": 0, "document": technical_v2_graph()},
+        headers=admin,
+    ).status_code == 200
+    v2_pid = client.post(
+        f"/api/author/adventure-drafts/{v2_draft}/project",
+        json={"expected_revision": 1},
+        headers=admin,
+    ).json()["project_id"]
+    bad_save = client.put(
+        f"/api/author/projects/{v2_pid}/adventure-document",
+        json={"expected_revision": 1, "document": v1_doc},
+        headers=admin,
+    )
+    assert bad_save.status_code == 422
+    assert bad_save.json()["detail"]["issues"][0]["path"] == "schema_version"
+
+
 def test_promote_current_revision_creates_one_private_project(client, admin, root):
-    document = example()
+    document = example_v2()
     draft_url = f"/api/author/adventure-drafts/{uuid4()}"
     put = client.put(draft_url, json={"expected_revision": 0, "document": document}, headers=admin)
     assert put.status_code == 200
-    document["adventure"]["title"] = "Последняя версия склепа"
+    document["adventure"]["title"] = "Последняя версия колокола"
     assert client.put(draft_url, json={"expected_revision": 1, "document": document}, headers=admin).status_code == 200
 
     other = second_admin(client, root)
@@ -174,7 +261,7 @@ def test_promote_current_revision_creates_one_private_project(client, admin, roo
     assert client.get(f"{project_url}/adventure-document", headers=admin).json()["document"] == document
     assert client.get(f"{project_url}/adventure-document", headers=other).status_code == 404
     assert client.post(f"{project_url}/publish", json={"expected_revision": 1, "request_key": "publish"},
-                       headers=admin).status_code == 409
+                       headers=admin).status_code in (404, 405)
     assert client.put(draft_url, json={"expected_revision": 2, "document": document}, headers=admin).status_code == 409
 
     # Promoted imported project appears in Worlds catalog ("Миры") with public summary only and can be toggled.
@@ -185,7 +272,7 @@ def test_promote_current_revision_creates_one_private_project(client, admin, roo
     assert entry["project_id"] == project_id
     assert entry["title"] == document["adventure"]["title"]
     assert entry["imported_adventure"] is True
-    assert "seal_mechanism" not in catalog_res.text
+    assert "author_notes" not in catalog_res.text
 
     assert client.put(f"{project_url}/catalog", json={"listed": False}, headers=admin).status_code == 200
     assert client.get("/api/adventures/catalog", headers=other).json() == []

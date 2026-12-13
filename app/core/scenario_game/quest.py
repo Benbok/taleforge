@@ -4,7 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.core.scenario_game.graph_v2 import is_v2
 from app.core.scenario_game.resolution import evaluate_condition, party_owned_items
 
 
@@ -111,26 +110,20 @@ def quest_progress_view(document: dict, state: dict) -> QuestProgress | None:
         return None
     active_index = next((index for index, (_, complete) in enumerate(tasks) if not complete), None)
     adventure = document["adventure"]
-    if is_v2(document):
-        approaches: dict[tuple[str, str], dict] = {}
-        for turn in adventure.get("turns") or []:
-            for node in turn.get("nodes") or []:
-                if node.get("kind") != "scene":
-                    continue
-                for approach in node.get("approaches") or []:
-                    approaches[(node["id"], approach["id"])] = approach
-                if node.get("fallback"):
-                    approaches[(node["id"], "$improvised")] = node["fallback"]
-                if node.get("unmatched"):
-                    approaches[(node["id"], "$unmatched")] = {
-                        "on_success": [],
-                        "on_failure": node["unmatched"].get("on_failure", []),
-                    }
-    else:
-        approaches = {
-            (situation["id"], approach["id"]): approach
-            for situation in adventure["situations"] for approach in situation["approaches"]
-        }
+    approaches: dict[tuple[str, str], dict] = {}
+    for turn in adventure.get("turns") or []:
+        for node in turn.get("nodes") or []:
+            if node.get("kind") != "scene":
+                continue
+            for approach in node.get("approaches") or []:
+                approaches[(node["id"], approach["id"])] = approach
+            if node.get("fallback"):
+                approaches[(node["id"], "$improvised")] = node["fallback"]
+            if node.get("unmatched"):
+                approaches[(node["id"], "$unmatched")] = {
+                    "on_success": [],
+                    "on_failure": node["unmatched"].get("on_failure", []),
+                }
     discoveries = _confirmed_evidence(document, state)
     visible_tasks = []
     for index, (task, complete) in enumerate(tasks):

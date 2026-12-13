@@ -1,13 +1,8 @@
-"""Tests for module narrative permissions parsing and validation (Task 18)."""
+"""Tests for scenario/module narrative permissions parsing."""
 
 import pytest
 
-from app.core.modules import parse_narrative_permissions, validate_used_fact_refs
-from app.core.narrative.contracts import (
-    FactRef,
-    SnapshotRef,
-)
-from tests.narrative_helpers import fact, snapshot
+from app.tools.narrative.context import parse_narrative_permissions
 
 
 def test_missing_metadata_returns_strict_permissions():
@@ -62,32 +57,3 @@ def test_invalid_fact_address_rejected():
     }
     with pytest.raises(ValueError, match="address"):
         parse_narrative_permissions(module_data, catalog=None)
-
-
-def test_validate_used_fact_refs():
-    """validate_used_fact_refs filters and returns validated tuple of FactRefs."""
-    f1 = fact(
-        ref=FactRef(
-            campaign_id="c1",
-            namespace="module",
-            subject_id="npc.scout",
-            key="motivation",
-            version=1,
-            snapshot_ref=SnapshotRef(kind="package", source_id="p1", typed_address="module:npc.scout:motivation"),
-        )
-    )
-    snap = snapshot(facts=(f1,))
-
-    valid_ref = f1.ref
-    unrelated_ref = FactRef(
-        campaign_id="other_campaign",
-        namespace="module",
-        subject_id="npc.stranger",
-        key="role",
-        version=1,
-        snapshot_ref=SnapshotRef(kind="package", source_id="p1", typed_address="module:npc.stranger:role"),
-    )
-
-    validated = validate_used_fact_refs(snap, (valid_ref, unrelated_ref))
-    assert valid_ref in validated
-    assert unrelated_ref not in validated

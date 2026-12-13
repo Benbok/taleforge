@@ -4,7 +4,7 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY docs /docs
-COPY app/core/authoring/adventure-v1.schema.json app/core/authoring/adventure-v2.schema.json /app/core/authoring/
+COPY app/core/authoring/adventure-v2.schema.json /app/core/authoring/
 COPY web ./
 RUN npm run build -- --outDir /dist
 
@@ -12,8 +12,6 @@ FROM python:3.12-slim
 
 WORKDIR /srv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-# pdftotext — текст книг готовых приключений (app/core/modules.py)
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml README.md ./
 # Cache runtime dependencies independently from application source changes.

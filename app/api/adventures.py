@@ -1,24 +1,22 @@
-"""Library of published adventures (own projects) and independent game launch."""
+"""Catalog of JSON v2 adventures and independent game launch."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from app.api.authoring import version_out
 from app.api.deps import SessionDep, UserDep
-from app.core.authoring.contracts import CatalogEntryOut, LaunchReceipt, LaunchRequest, VersionOut
+from app.core.authoring.contracts import CatalogEntryOut
 from app.core.authoring.projects import is_listed
 from app.core.campaign_covers import read_thumbnail, ready_covers
-from app.core.campaigns import AccessDenied, Conflict, NotFound, Viewer, is_admin
+from app.core.campaigns import NotFound, Viewer
 from app.core.scenario_game.session import (
     ScenarioGameCreateRequest,
     ScenarioGameReceipt,
     create_scenario_game,
 )
 from app.db.models import (
-    AdventureVersion,
     AuthorProject,
     Campaign,
     ImportedAdventureDraftRevision,
@@ -28,41 +26,9 @@ from app.db.models import (
 router = APIRouter(prefix="/api/adventures", tags=["adventures"])
 
 
-@router.get("", response_model=list[VersionOut])
-async def library(session: SessionDep, user: UserDep) -> list[VersionOut]:
-    """Own published versions with a public summary; the bundle is never part of a list."""
-    if not is_admin(user):
-        raise AccessDenied("библиотека доступна только Admin")
-    rows = await session.execute(
-        select(AdventureVersion, AuthorProject.title)
-        .join(AuthorProject, AuthorProject.id == AdventureVersion.project_id)
-        .where(AuthorProject.owner_id == user.id)
-        .order_by(AdventureVersion.published_at.desc())
-    )
-    return [version_out(v, title) for v, title in rows]
-
-
 @router.get("/catalog", response_model=list[CatalogEntryOut])
 async def catalog(session: SessionDep, user: UserDep) -> list[CatalogEntryOut]:
-    """Latest published Studio worlds and imported JSON adventure projects, newest first."""
-    latest = (
-        select(AdventureVersion.project_id, func.max(AdventureVersion.version).label("version"))
-        .group_by(AdventureVersion.project_id)
-        .subquery()
-    )
-    rows = list(
-        await session.execute(
-            select(AdventureVersion, AuthorProject, User.name)
-            .join(
-                latest,
-                (latest.c.project_id == AdventureVersion.project_id) & (latest.c.version == AdventureVersion.version),
-            )
-            .join(AuthorProject, AuthorProject.id == AdventureVersion.project_id)
-            .join(User, User.id == AuthorProject.owner_id)
-            .where(AuthorProject.archived_at.is_(None), AuthorProject.imported_draft_id.is_(None))
-            .order_by(AdventureVersion.published_at.desc())
-        )
-    )
+    """Listed JSON v2 adventure projects, newest first."""
     imported_rows = list(
         await session.execute(
             select(ImportedAdventureDraftRevision, AuthorProject, User.name)
@@ -76,38 +42,15 @@ async def catalog(session: SessionDep, user: UserDep) -> list[CatalogEntryOut]:
             .order_by(ImportedAdventureDraftRevision.created_at.desc())
         )
     )
-    workspace_ids = {project.workspace_campaign_id for _, project, _ in rows} | {
-        project.workspace_campaign_id for _, project, _ in imported_rows
-    }
-    covers = await ready_covers(session, workspace_ids)
-    entries = [
-        CatalogEntryOut(
-            version_id=v.id,
-            project_id=v.project_id,
-            title=project.title,
-            author_name=author,
-            version=v.version,
-            public_summary={
-                **v.public_summary,
-                "difficulty": v.public_summary.get("difficulty")
-                or (v.bundle.get("meta") or {}).get("difficulty")
-                or (v.bundle.get("setting") or {}).get("studio", {}).get("difficulty")
-                or "normal",
-            },
-            published_at=v.published_at.isoformat(),
-            cover_thumbnail_url=(
-                f"/api/adventures/catalog/{v.project_id}/cover/{image}/thumbnail"
-                if (image := covers.get(project.workspace_campaign_id))
-                else None
-            ),
-            imported_adventure=False,
-        )
-        for v, project, author in rows
-        if is_listed(project)
+    v2_rows = [
+        (rev, project, author)
+        for rev, project, author in imported_rows
+        if is_listed(project) and isinstance(rev.document, dict) and rev.document.get("schema_version") == 2
     ]
-    for rev, project, author in imported_rows:
-        if not is_listed(project):
-            continue
+    workspace_ids = {project.workspace_campaign_id for _, project, _ in v2_rows}
+    covers = await ready_covers(session, workspace_ids)
+    entries = []
+    for rev, project, author in v2_rows:
         doc = rev.document or {}
         adv = doc.get("adventure") or {}
         world = doc.get("world") or {}
@@ -159,12 +102,5 @@ async def catalog_cover(project_id: str, image_id: str, user: UserDep, session: 
 async def launch_catalog_imported(
     project_id: str, body: ScenarioGameCreateRequest, session: SessionDep, user: UserDep
 ) -> ScenarioGameReceipt:
-    """Launch an imported JSON adventure directly from the Worlds catalog."""
+    """Launch an imported JSON v2 adventure directly from the Worlds catalog."""
     return await create_scenario_game(session, user, project_id, body, catalog_launch=True)
-
-
-@router.post("/{version_id}/games", response_model=LaunchReceipt, status_code=201)
-async def launch(
-    version_id: str, body: LaunchRequest, request: Request, session: SessionDep, user: UserDep
-) -> LaunchReceipt:
-    raise Conflict("запуск прежних версий приключений отключён: используйте сценарный вход")

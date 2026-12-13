@@ -19,7 +19,7 @@ from app.content import theme as themes
 from app.core import campaigns as svc
 from app.core.campaign_covers import cover_urls, latest_cover_ids
 from app.core.inspect import types_for
-from app.db.models import AdventureVersion, Campaign, Character, ContentPack, GameSession
+from app.db.models import AuthorProject, Campaign, Character, ContentPack, GameSession, ScenarioSession
 
 router = APIRouter(prefix="/api", tags=["home"])
 
@@ -115,11 +115,14 @@ async def _card(session, c: Campaign, user, online: set[str], cover: str | None 
     last = await memory.latest(session, c.id)
     world = None
     world_version = None
-    if c.adventure_version_id:
-        version = await session.get(AdventureVersion, c.adventure_version_id)
-        if version:
-            world = (version.public_summary or {}).get("title") or None
-            world_version = str(version.version)
+    scenario_row = await session.execute(
+        select(AuthorProject.title, ScenarioSession.draft_revision)
+        .join(AuthorProject, AuthorProject.id == ScenarioSession.project_id)
+        .where(ScenarioSession.campaign_id == c.id)
+    )
+    if match := scenario_row.first():
+        world = match[0]
+        world_version = str(match[1])
     elif c.pack_id:
         world = await session.scalar(
             select(ContentPack.name).where(ContentPack.id == c.pack_id, ContentPack.version == c.pack_version)

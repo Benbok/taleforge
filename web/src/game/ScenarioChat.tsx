@@ -123,13 +123,8 @@ export default function ScenarioChat({
   const isActive = scenario?.status === "active";
   const isFinished = scenario?.status === "finished";
   const isIntro = scenario?.round_kind === "intro";
-  const isV2 = scenario?.schema_version === 2 || scenario?.turn_limit == null;
   const sceneId = scenario?.scene_message_id;
-  const displayTurn = scenario
-    ? isV2
-      ? (scenario.turn_number ?? scenario.turns_played)
-      : Math.min(scenario.turns_played + (sceneId && !isFinished ? 1 : 0), scenario.turn_limit!)
-    : 0;
+  const displayTurn = scenario ? (scenario.turn_number ?? scenario.turns_played) : 0;
   const phase = scenario?.phase;
   const presenting = phase === "presenting";
   const currentSceneMessage = useMemo(() => {
@@ -212,13 +207,7 @@ export default function ScenarioChat({
         <div className="flex flex-wrap items-center gap-2">
           {scenario && (
             <span className="rounded-full border border-line bg-raised px-3 py-1 font-mono text-xs text-ink-2">
-              {isV2
-                ? isIntro
-                  ? "Вступление · Ход 0"
-                  : `Ход ${displayTurn}`
-                : isIntro
-                  ? `Вступление · Ход 0 / ${scenario.turn_limit}`
-                  : `Ход ${displayTurn} / ${scenario.turn_limit}`}
+              {isIntro ? "Вступление · Ход 0" : `Ход ${displayTurn}`}
             </span>
           )}
           {scenario && isActive && (

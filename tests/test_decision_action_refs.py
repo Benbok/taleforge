@@ -5,7 +5,8 @@ import json
 
 import pytest
 
-from app.api.schemas import CampaignCreateIn, CampaignPatchIn
+from app.api.schemas import CampaignPatchIn
+from app.core.scenario_game.session import ScenarioGameCreateRequest
 from app.db.models import Message
 from app.tools.registry import execute
 from app.tools.resolution.requests import bind_message_actions
@@ -22,12 +23,12 @@ def test_optimizations_are_integrated_and_ignore_obsolete_campaign_flags():
         assert optimization_flags({"llm_optimization": obsolete}) == defaults
 
 
-@pytest.mark.parametrize("schema", [CampaignCreateIn, CampaignPatchIn])
 @pytest.mark.parametrize("flags", [{"unknown": True}, {"action_refs": "true"}, {"action_refs": 1}, []])
-def test_campaign_schema_has_no_optimization_switch(schema, flags):
-    parsed = schema.model_validate({"name": "Game", "llm_optimization": flags})
+def test_campaign_schema_has_no_optimization_switch(flags):
+    parsed = CampaignPatchIn.model_validate({"name": "Game", "llm_optimization": flags})
     assert "llm_optimization" not in parsed.model_dump()
-    assert "llm_optimization" not in schema.model_json_schema()["properties"]
+    for schema in (CampaignPatchIn, ScenarioGameCreateRequest):
+        assert "llm_optimization" not in schema.model_json_schema()["properties"]
 
 
 async def source(ctx, hero, actions):

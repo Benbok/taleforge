@@ -36,7 +36,6 @@ from app.api import hero_creation as hero_creation_api
 from app.api import library_equipment_artwork as library_equipment_artwork_api
 from app.api import location_artwork as location_artwork_api
 from app.api import map_backdrop as map_backdrop_api
-from app.api import modules as modules_api
 from app.api import npc_portraits as npc_portraits_api
 from app.api import object_icons as object_icons_api
 from app.api import portraits as portraits_api
@@ -223,12 +222,9 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
             coordination=app.state.coordination,
             narrative_preparer=app.state.narrative_preparer,
         )
-        from app.core.authoring.runner import AuthorRunner
         from app.core.scenario_game.recovery import ScenarioRunner
         from app.gateway.scenario_events import drive_and_publish_scenario, publish_scenario_state
 
-        app.state.author_runner = AuthorRunner(app.state.master)
-        app.state.author_runner.start()  # незавершённые этапы автора подхватываются после перезапуска
         app.state.scenario_runner = ScenarioRunner(
             app.state.sessionmaker,
             dice_factory=dice_factory,
@@ -246,7 +242,6 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
             yield
         finally:
             await app.state.scenario_runner.stop()
-            await app.state.author_runner.stop()
             await app.state.presence.stop()
             await app.state.master.stop()
             await app.state.sfx_worker.stop()
@@ -285,7 +280,6 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
     app.include_router(equipment_artwork_api.router)
     app.include_router(library_equipment_artwork_api.router)
     app.include_router(models.router)
-    app.include_router(modules_api.router)
     app.include_router(generation_api.router)
     app.include_router(personas.router)
     app.include_router(profile.router)

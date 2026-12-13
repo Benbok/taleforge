@@ -10,7 +10,14 @@ from app.agents.portraits import PortraitError, validate_image
 from app.core.artwork import service
 from app.core.artwork.recipe import ArtworkRecipe
 from app.core.campaigns import NotFound, Viewer
-from app.db.models import AdventureVersion, Artwork, AuthorProject, Campaign, ContentPack
+from app.db.models import (
+    Artwork,
+    AuthorProject,
+    Campaign,
+    ContentPack,
+    ImportedAdventureDraftRevision,
+    ScenarioSession,
+)
 
 KIND = "campaign_cover"
 THUMBNAIL_SIZE = (640, 360)
@@ -25,14 +32,33 @@ def thumbnail_url(campaign_id, image_id) -> str:
 
 
 async def world_source(viewer, campaign, session) -> dict:
-    """Name and public introduction; a world without one falls back to its public catalog entry."""
+    """Name and public introduction; a world without one falls back to its project premise, title, or pack name."""
     text = (campaign.public_intro or "").strip()
-    if not text and campaign.adventure_version_id:
-        version = await session.get(AdventureVersion, campaign.adventure_version_id)
-        summary = (version.public_summary or {}) if version else {}
-        text = " ".join(
-            part for part in (summary.get("title"), summary.get("tagline"), summary.get("intro")) if part
-        ).strip()
+    if not text:
+        workspace_row = (
+            await session.execute(
+                select(AuthorProject.title, ImportedAdventureDraftRevision.document)
+                .outerjoin(
+                    ImportedAdventureDraftRevision,
+                    (ImportedAdventureDraftRevision.draft_id == AuthorProject.imported_draft_id)
+                    & (ImportedAdventureDraftRevision.revision == AuthorProject.imported_draft_revision),
+                )
+                .where(AuthorProject.workspace_campaign_id == campaign.id)
+            )
+        ).first()
+        if workspace_row is not None:
+            title, doc = workspace_row
+            adv = doc.get("adventure") if isinstance(doc, dict) else None
+            premise = adv.get("premise") if isinstance(adv, dict) else None
+            text = str(premise or title or "").strip()
+    if not text:
+        project_title = await session.scalar(
+            select(AuthorProject.title)
+            .join(ScenarioSession, ScenarioSession.project_id == AuthorProject.id)
+            .where(ScenarioSession.campaign_id == campaign.id)
+        )
+        if project_title:
+            text = project_title.strip()
     if not text and campaign.pack_id:
         text = (
             await session.scalar(
@@ -64,10 +90,9 @@ RECIPE = ArtworkRecipe(
 async def world_workspaces(session, campaign_ids) -> dict[str, str]:
     """Studio workspace of the world each campaign was launched from: its cover is the default one."""
     rows = await session.execute(
-        select(Campaign.id, AuthorProject.workspace_campaign_id)
-        .join(AdventureVersion, AdventureVersion.id == Campaign.adventure_version_id)
-        .join(AuthorProject, AuthorProject.id == AdventureVersion.project_id)
-        .where(Campaign.id.in_(list(campaign_ids)))
+        select(ScenarioSession.campaign_id, AuthorProject.workspace_campaign_id)
+        .join(AuthorProject, AuthorProject.id == ScenarioSession.project_id)
+        .where(ScenarioSession.campaign_id.in_(list(campaign_ids)))
     )
     return dict(rows.all())
 

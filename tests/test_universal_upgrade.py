@@ -56,6 +56,7 @@ def test_upgrade_keeps_node1_hero_and_later_game_receipt(tmp_path):
                     resources={"hp": "17"},
                 )
             )
+        async with engine.connect() as connection:
             await connection.run_sync(lambda conn: upgrade(conn, "head"))
         await verify_universal_schema(engine)
         maker = make_sessionmaker(engine)
@@ -76,7 +77,7 @@ def test_upgrade_keeps_node1_hero_and_later_game_receipt(tmp_path):
             session.add(receipt)
             await session.commit()
             before = deepcopy((hero.sheet, hero.resources, original.sheet, receipt.payload))
-        async with engine.begin() as connection:
+        async with engine.connect() as connection:
             await connection.run_sync(lambda conn: upgrade(conn, "head"))
         await verify_universal_schema(engine)
         async with maker() as session:

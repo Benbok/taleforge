@@ -46,6 +46,8 @@ async def verify_universal_schema(engine: AsyncEngine) -> None:
             raise RuntimeError("Expected the universal journal; run alembic upgrade head")
         if "image_generation_settings" not in tables:
             raise RuntimeError("Expected image generation settings; run alembic upgrade head")
+        if {"adventure_modules", "adventure_versions", "author_jobs"} & tables:
+            raise RuntimeError("Expected the JSON v2 schema; run alembic upgrade head")
 
     async with startup_connection(engine) as connection, connection.begin():
         await connection.run_sync(verify)

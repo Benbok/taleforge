@@ -136,8 +136,6 @@ async def open_collecting_round(
     """Open a new collecting window with a fresh round_number and frozen participant list."""
     if scenario.status != "active":
         raise Conflict("сессия не активна")
-    if scenario.turn_limit is not None and scenario.turns_played >= scenario.turn_limit:
-        raise Conflict("лимит ходов исчерпан")
     participants = await _snapshot_participants(session, campaign)
     if not participants:
         raise Conflict("в партии нет игроков для начала хода")
@@ -665,21 +663,12 @@ async def finish_round_resolution(
     round_row.phase = PHASE_COMPLETED
     round_row.deadline_at = None
 
-    resolved_ending_id = ending_id
-    if resolved_ending_id is None and scenario.turn_limit is not None and scenario.turns_played >= scenario.turn_limit:
-        doc = await load_scenario_document(session, scenario)
-        if doc.get("schema_version") != 2:
-            resolved_ending_id = next(
-                (e["id"] for e in doc["adventure"]["endings"] if e["kind"] == "limit"),
-                None,
-            )
-
-    if resolved_ending_id is not None:
+    if ending_id is not None:
         if published:
             await session.flush()
             round_row.presentation = {"message_id": published[0].id, "ready_user_ids": []}
         scenario.status = "finished"
-        scenario.ending_id = resolved_ending_id
+        scenario.ending_id = ending_id
         scenario.finished_at = current_time
         if game is not None:
             game.ended_at = current_time
@@ -754,7 +743,6 @@ async def round_view_for_user(
             "server_now": as_utc(now_fn()).isoformat(),
             "deadline_at": None,
             "turns_played": scenario.turns_played,
-            "turn_limit": scenario.turn_limit,
             "is_participant": False,
             "participants_count": 0,
             "submitted_count": 0,
@@ -817,7 +805,6 @@ async def round_view_for_user(
         "server_now": as_utc(now_fn()).isoformat(),
         "deadline_at": as_utc(round_row.deadline_at).isoformat() if round_row.deadline_at else None,
         "turns_played": scenario.turns_played,
-        "turn_limit": scenario.turn_limit,
         "is_participant": is_participant,
         "participants_count": len(round_row.participants or []),
         "submitted_count": sum(entry.submitted_at is not None for entry in entries.values()),

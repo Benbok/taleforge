@@ -20,6 +20,7 @@ import {
   triggerLabel,
   upsertOutcomeTransition,
 } from "./adventureGraphHelpers";
+import AdventureAssistant, { type AssistantSourceRef } from "./AdventureAssistant";
 import {
   ConditionEditor,
   EffectsEditor,
@@ -55,13 +56,18 @@ export default function AdventureGraphEditor({
   document,
   onChange,
   preview = false,
+  assistantSource,
+  historyDocId,
 }: {
   document: AdventureDocumentV2;
   onChange: (next: AdventureDocumentV2) => void;
   preview?: boolean;
+  assistantSource?: AssistantSourceRef;
+  historyDocId?: string;
 }) {
   const { world, adventure } = document;
   const issues = useMemo(() => validateAdventureDocument(document), [document]);
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   // Undo / Redo history scoped to local editor mutations
   const historyRef = useRef<{
@@ -538,14 +544,21 @@ export default function AdventureGraphEditor({
   const canDeleteLastTurn = Boolean(lastTurn && lastTurn.number > 0 && lastTurn.nodes.length === 0);
 
   return (
-    <section
+    <div
       className={
-        preview
-          ? "@container grid min-w-0 grid-cols-1 gap-4 wrap-anywhere [&_input]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0"
-          : "grid gap-5"
+        assistantOpen
+          ? "grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]"
+          : "grid min-w-0 grid-cols-1"
       }
-      aria-labelledby="adventure-editor-heading"
     >
+      <section
+        className={
+          preview
+            ? "@container grid min-w-0 grid-cols-1 gap-4 wrap-anywhere [&_input]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0"
+            : "grid min-w-0 gap-5"
+        }
+        aria-labelledby="adventure-editor-heading"
+      >
       {/* Header with inline metadata editor + Undo/Redo */}
       <header className={preview ? "card p-4 sm:p-5" : "rounded-2xl border border-line bg-surface p-5"}>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1577,13 +1590,25 @@ export default function AdventureGraphEditor({
                   </span>
                   <h3 className="font-heading text-lg text-ink">{activeNode.title}</h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteNode(activeNode.id)}
-                  className="btn px-2.5 py-1 text-xs text-bad"
-                >
-                  Удалить узел
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={assistantOpen}
+                    onClick={() => setAssistantOpen((v) => !v)}
+                    className={`btn px-2.5 py-1 text-xs ${
+                      assistantOpen ? "border-accent bg-accent/15 text-ink" : ""
+                    }`}
+                  >
+                    Обсудить узел
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteNode(activeNode.id)}
+                    className="btn px-2.5 py-1 text-xs text-bad"
+                  >
+                    Удалить узел
+                  </button>
+                </div>
               </div>
 
               {/* Scene Tabs */}
@@ -2592,6 +2617,18 @@ export default function AdventureGraphEditor({
           ) : null}
         </section>
       </div>
-    </section>
+      </section>
+      {assistantOpen && (
+        <AdventureAssistant
+          document={document}
+          selectedNode={activeNode ?? null}
+          onApplyDocument={(next) => commitChange(next)}
+          source={assistantSource ?? { kind: "preview" }}
+          historyDocId={historyDocId ?? "local-preview"}
+          onClose={() => setAssistantOpen(false)}
+          onSelectNode={(nodeId) => selectNode(nodeId)}
+        />
+      )}
+    </div>
   );
 }

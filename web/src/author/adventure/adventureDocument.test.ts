@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { isV2Document, readAdventure, type AdventureDocumentV2 } from "./adventureDocument";
-import example from "./adventure-v1.example.json";
+import { readAdventure, type AdventureDocumentV2 } from "./adventureDocument";
 import exampleV2 from "./adventure-v2.example.json";
 
 function technicalV2(): AdventureDocumentV2 {
@@ -100,72 +99,28 @@ function technicalV2(): AdventureDocumentV2 {
   };
 }
 
-it("accepts all example routes and the separate time-limit ending", () => {
-  const result = readAdventure(JSON.stringify(example));
-  expect(result.issues).toEqual([]);
-  const doc = result.document;
-  expect(doc && !isV2Document(doc)).toBe(true);
-  if (doc && !isV2Document(doc)) {
-    expect(doc.adventure.tasks[0].routes).toHaveLength(3);
-    expect(doc.adventure.endings.filter(({ kind }) => kind === "limit")).toHaveLength(1);
-  }
-});
-
-it("reports an invalid route step and a missing limit ending at their paths", () => {
-  const document = structuredClone(example);
-  document.adventure.tasks[0].routes[0].steps[0].approach_id = "missing";
-  document.adventure.endings = document.adventure.endings.map((ending) => ({ ...ending, kind: "normal" }));
-  const result = readAdventure(JSON.stringify(document));
-  expect(result.document).toBeNull();
-  expect(result.issues.map(({ path }) => path)).toEqual([
-    "adventure.tasks[0].routes[0].steps[0].approach_id",
-    "adventure.endings",
+it("rejects schema_version 1 and any non-v2 document", () => {
+  const resV1 = readAdventure(JSON.stringify({ ...exampleV2, schema_version: 1 }));
+  expect(resV1.document).toBeNull();
+  expect(resV1.issues).toEqual([
+    { path: "schema_version", message: "Поддерживается только формат JSON v2 (schema_version: 2)." },
   ]);
+
+  const resOther = readAdventure('{"schema_version": 99}');
+  expect(resOther.document).toBeNull();
+  expect(resOther.issues[0]?.path).toBe("schema_version");
 });
 
-it("rejects action locations outside their situation and unknown JSON fields", () => {
-  const document = structuredClone(example);
-  document.adventure.situations[0].approaches[0].location_ids = ["tomb"];
-  expect(readAdventure(JSON.stringify(document)).issues[0]?.path).toBe(
-    "adventure.situations[0].approaches[0].location_ids[0]",
-  );
-  expect(readAdventure(JSON.stringify({ ...example, dynamic_locations: [] })).issues[0]?.path).toBe(
-    "dynamic_locations",
-  );
-});
-
-it("rejects unknown traits, out-of-range difficulties, and self-requiring clue cycles", () => {
-  const unknownTrait = structuredClone(example);
-  unknownTrait.adventure.situations[0].approaches[0].check!.trait = "insight";
-  expect(readAdventure(JSON.stringify(unknownTrait)).issues[0]?.path).toBe(
-    "adventure.situations[0].approaches[0].check.trait",
-  );
-
-  const badDc = structuredClone(example);
-  badDc.adventure.situations[0].approaches[0].check!.max_difficulty = 99;
-  expect(readAdventure(JSON.stringify(badDc)).issues[0]?.path).toBe(
-    "adventure.situations[0].approaches[0].check.max_difficulty",
-  );
-
-  const selfCycle = structuredClone(example);
-  selfCycle.adventure.situations[0].approaches[0].requires = {
-    mode: "all",
-    predicates: [{ kind: "clue_revealed", target_id: "seal_order" }],
-  };
-  expect(readAdventure(JSON.stringify(selfCycle)).issues[0]?.path).toBe("adventure.clues[0].sources");
-
-  const badGuide = structuredClone(example);
-  badGuide.adventure.opening.guide_npc_id = "missing_npc";
-  expect(readAdventure(JSON.stringify(badGuide)).issues[0]?.path).toBe("adventure.opening.guide_npc_id");
-});
-
-it("accepts original and technical v2 graphs and rejects v2 graph errors", () => {
+it("accepts original and technical v2 graphs and rejects v2 schema and graph errors", () => {
   const origResult = readAdventure(JSON.stringify(exampleV2));
   expect(origResult.issues).toEqual([]);
-  expect(origResult.document && isV2Document(origResult.document)).toBe(true);
+  expect(origResult.document?.schema_version).toBe(2);
 
   const tech = technicalV2();
   expect(readAdventure(JSON.stringify(tech)).issues).toEqual([]);
+
+  const extraField = readAdventure(JSON.stringify({ ...tech, dynamic_locations: [] }));
+  expect(extraField.issues[0]?.path).toBe("dynamic_locations");
 
   const dup = structuredClone(tech);
   dup.adventure.transitions.push({

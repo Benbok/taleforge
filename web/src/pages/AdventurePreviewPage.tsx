@@ -1,10 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import AdventureGraph from "../author/adventure/AdventureGraph";
 import AdventureGraphEditor from "../author/adventure/AdventureGraphEditor";
 import {
-  isV2Document,
   readAdventure,
   validateAdventureDocument,
   type AdventureDocument,
@@ -38,6 +36,7 @@ export default function AdventurePreviewPage() {
     document,
     draft,
     stored,
+    localDraftId,
     open,
     setDocument,
     setSaved,
@@ -119,8 +118,7 @@ export default function AdventurePreviewPage() {
 
   const activeDoc =
     draftId && draft?.id !== draftId ? (draftQuery.data?.document ?? null) : document;
-  const isV2 = activeDoc ? isV2Document(activeDoc) : false;
-  const documentIssues = activeDoc && isV2 ? validateAdventureDocument(activeDoc) : [];
+  const documentIssues = activeDoc ? validateAdventureDocument(activeDoc) : [];
   const conflictRevision = conflictRevisionOf(save.error);
 
   function handleJsonSubmit(e: React.FormEvent) {
@@ -141,11 +139,7 @@ export default function AdventurePreviewPage() {
         <BackButton fallback="/author?tab=adventure" />
       </Header>
 
-      <main
-        className={`mx-auto flex w-full flex-col gap-4 p-4 sm:p-6 ${
-          isV2 ? "lg:px-8" : "max-w-4xl"
-        }`}
-      >
+      <main className="mx-auto flex w-full flex-col gap-4 p-4 sm:p-6 lg:px-8">
         {draftId && draftQuery.isPending && !activeDoc && (
           <p role="status" className="text-sm text-muted">
             Загружаем черновик…
@@ -202,7 +196,7 @@ export default function AdventurePreviewPage() {
                       Есть изменения
                     </span>
                   )}
-                  {isV2 && documentIssues.length > 0 && (
+                  {documentIssues.length > 0 && (
                     <span className="rounded-md border border-bad/40 bg-ember-bg px-2 py-0.5 text-xs font-medium text-bad">
                       Ошибок: {documentIssues.length}
                     </span>
@@ -258,7 +252,7 @@ export default function AdventurePreviewPage() {
                     className="btn btn-primary min-h-11 px-4 disabled:opacity-50"
                     onClick={() => {
                       setJustSaved(false);
-                      const target = draft ?? { id: crypto.randomUUID(), revision: 0 };
+                      const target = draft ?? { id: localDraftId ?? crypto.randomUUID(), revision: 0 };
                       save.mutate({ ...target, value: activeDoc });
                     }}
                   >
@@ -381,19 +375,21 @@ export default function AdventurePreviewPage() {
               </section>
             )}
 
-            {isV2Document(activeDoc) ? (
-              <AdventureGraphEditor
-                document={activeDoc}
-                preview
-                onChange={(next) => {
-                  setJustSaved(false);
-                  if (!save.isPending) save.reset();
-                  setDocument(next);
-                }}
-              />
-            ) : (
-              <AdventureGraph key={activeDoc.adventure.title} document={activeDoc} />
-            )}
+            <AdventureGraphEditor
+              document={activeDoc}
+              preview
+              assistantSource={
+                draft?.id
+                  ? { kind: "draft", draftId: draft.id, baseRevision: draft.revision }
+                  : { kind: "preview" }
+              }
+              historyDocId={draft?.id ?? localDraftId ?? "preview"}
+              onChange={(next) => {
+                setJustSaved(false);
+                if (!save.isPending) save.reset();
+                setDocument(next);
+              }}
+            />
           </>
         )}
       </main>

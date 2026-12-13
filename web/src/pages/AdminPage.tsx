@@ -24,7 +24,7 @@ export default function AdminPage() {
   const [params, setParams] = useSearchParams();
   const superAdmin = user.platform_role === "super_admin";
   if (params.get("tab") === "modules" && user.platform_role !== "player") {
-    return <Navigate to="/author?tab=import" replace />;
+    return <Navigate to="/author?tab=adventure" replace />;
   }
 
   const allTabs: TabItem[] = [

@@ -17,9 +17,7 @@ VERSION = "universal-scene-v1"
 
 
 def enabled(campaign):
-    return campaign.ruleset_id == "universal" and (campaign.settings or {}).get(
-        "universal_world_generation", bool(campaign.adventure_version_id)
-    )
+    return campaign.ruleset_id == "universal" and (campaign.settings or {}).get("universal_world_generation", False)
 
 
 def entity_id(campaign_id, location_id, ref):

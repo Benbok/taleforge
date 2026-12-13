@@ -18,12 +18,48 @@ import re
 from typing import Any
 
 from app.content.catalog import CatalogView, Entry
-from app.core.modules import cell_center, place_tokens
 from app.core.positions import Pos
 from app.core.rolls import ABILITY_RU, SKILL_RU
+from app.core.sketch import free_cells, room_anchor
 from app.db.models import Entity
 
 BOOK = "book:"  # сложность проверки из книги: book:<id комнаты в реестре>:<номер проверки с 1>
+
+
+def cell_center(grid: dict, col: int, row: int) -> tuple[float, float]:
+    """Середина клетки в долях картинки: туда клиент ставит значок."""
+    w = (grid["right"] - grid["left"]) / grid["cols"]
+    h = (grid["bottom"] - grid["top"]) / grid["rows"]
+    return round(grid["left"] + (col + 0.5) * w, 4), round(grid["top"] + (row + 0.5) * h, 4)
+
+
+def place_tokens(
+    grid: dict,
+    mark: dict,
+    tokens: list[tuple[str, float, float]],
+    *,
+    exact: dict[str, tuple[int, int]] | None = None,
+) -> dict[str, tuple[int, int]]:
+    """Одна раскладка токенов для локальной схемы."""
+    free = free_cells(mark)
+    anchor = room_anchor(mark)
+    if not free or anchor is None:
+        return {}
+    exact = exact or {}
+    taken: set[tuple[int, int]] = set()
+    out: dict[str, tuple[int, int]] = {}
+    for tid, east_ft, north_ft in sorted(tokens, key=lambda t: t[0] not in exact):
+        target = exact.get(tid)
+        tx, ty = (
+            (anchor[0] + target[0], anchor[1] + target[1])
+            if target is not None
+            else (anchor[0] + east_ft / 5, anchor[1] - north_ft / 5)
+        )
+        options = [cell for cell in free if cell not in taken] or free
+        best = min(options, key=lambda c: ((c[0] - tx) ** 2 + (c[1] - ty) ** 2, c[1], c[0]))
+        taken.add(best)
+        out[tid] = best
+    return out
 
 
 def room_of(e: Entity | None) -> dict | None:

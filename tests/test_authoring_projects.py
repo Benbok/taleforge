@@ -1,4 +1,5 @@
 import asyncio
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select
@@ -7,7 +8,7 @@ from app.core.campaigns import AccessDenied, NotFound, get_viewer
 from app.db.models import Campaign, Character, GameSession, Invite, Message, NarrativeState, User
 from app.db.session import make_engine, make_sessionmaker
 from tests.authoring_helpers import author
-from tests.test_api import make_campaign
+from tests.test_adventure_drafts import technical_v2_graph
 
 
 def test_author_project_is_not_a_game(settings):
@@ -45,19 +46,37 @@ def test_author_project_is_not_a_game(settings):
 
 
 def test_game_api_hides_workspace(client, admin, settings):
-    from app.core.authoring.contracts import AuthorProjectCreate
-    from app.core.authoring.projects import create_project
-
-    game = make_campaign(client, admin)
+    draft_id = str(uuid4())
+    doc = technical_v2_graph()
+    saved = client.put(
+        f"/api/author/adventure-drafts/{draft_id}",
+        headers=admin,
+        json={"expected_revision": 0, "document": doc},
+    )
+    assert saved.status_code == 200, saved.text
+    promoted = client.post(
+        f"/api/author/adventure-drafts/{draft_id}/project",
+        headers=admin,
+        json={"expected_revision": saved.json()["revision"]},
+    )
+    assert promoted.status_code == 200, promoted.text
+    pid = promoted.json()["project_id"]
+    launched = client.post(
+        f"/api/author/projects/{pid}/scenario-games",
+        headers=admin,
+        json={"request_key": f"game-{uuid4()}"},
+    )
+    assert launched.status_code == 201, launched.text
+    game_id = launched.json()["campaign_id"]
 
     async def prepare():
         engine = make_engine(settings.database_url)
         try:
             async with make_sessionmaker(engine)() as session:
-                owner = await session.scalar(select(User).where(User.name == "Arty"))
-                project = await create_project(session, owner, AuthorProjectCreate(title="Hidden world"))
-                assert (await session.get(Campaign, game["id"])).purpose == "game"
-                await session.commit()
+                from app.db.models import AuthorProject
+
+                project = await session.get(AuthorProject, pid)
+                assert (await session.get(Campaign, game_id)).purpose == "game"
                 return project.workspace_campaign_id
         finally:
             await engine.dispose()
@@ -65,54 +84,10 @@ def test_game_api_hides_workspace(client, admin, settings):
     cid = asyncio.run(prepare())
     response = client.get("/api/campaigns", headers=admin)
     assert response.status_code == 200
-    assert game["id"] in response.text
+    assert game_id in response.text
     assert cid not in response.text
     assert client.get(f"/api/campaigns/{cid}", headers=admin).status_code == 404
     assert client.post(f"/api/campaigns/{cid}/invites", json={}, headers=admin).status_code == 404
-
-
-def test_world_edits_advance_draft_but_job_status_does_not(settings):
-    from app.core.authoring.contracts import AuthorProjectCreate
-    from app.core.authoring.projects import author_write, create_project
-    from app.core.campaigns import Conflict
-    from app.db.models import AuthorJob, CampaignSecret
-
-    async def run():
-        engine = make_engine(settings.database_url)
-        try:
-            async with make_sessionmaker(engine)() as session:
-                owner = await author(session)
-                project = await create_project(session, owner, AuthorProjectCreate(title="World"))
-                await session.commit()
-                before = project.draft_revision
-                await author_write(session, project, before)
-                secret = await session.get(CampaignSecret, project.workspace_campaign_id)
-                secret.setting = {"theme": "forest"}
-                await session.commit()
-                await session.refresh(project)
-                assert project.draft_revision == before + 1
-                with pytest.raises(Conflict):
-                    await author_write(session, project, before)
-                await session.rollback()
-                await session.refresh(project)
-                job = AuthorJob(
-                    project_id=project.id,
-                    stage="lore",
-                    input_digest="a",
-                    request_digest="b",
-                    source_revision=project.draft_revision,
-                    request_key="first",
-                )
-                session.add(job)
-                await session.commit()
-                job.status = "running"
-                await session.commit()
-                await session.refresh(project)
-                assert project.draft_revision == before + 1
-        finally:
-            await engine.dispose()
-
-    asyncio.run(run())
 
 
 def test_narrative_recovery_does_not_claim_author_work(settings):

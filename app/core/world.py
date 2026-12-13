@@ -1035,10 +1035,6 @@ async def load_world(
         for hero_id, entity_id in (await session.execute(q)).all():
             map_known.setdefault(hero_id, set()).add(entity_id)
     geography = None
-    if getattr(campaign, "adventure_version_id", None):
-        from app.core.geography.storage import load_geography
-
-        geography = await load_geography(session, campaign.id)
     return World(
         campaign=campaign,
         catalog=catalog,

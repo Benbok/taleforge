@@ -4,6 +4,7 @@ import { api, getToken, setToken } from "../lib/api";
 import { applyTheme, initThemeMode, saveMode, type Mode } from "../lib/theme";
 import type { Theme, User } from "../lib/types";
 import { useMenuMusicPreferences } from "../audio/menuMusicPreferences";
+import { useAdventureAssistantStore } from "../author/adventure/AdventureAssistant";
 
 interface SessionState {
   user: User | null;
@@ -38,6 +39,10 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   signIn(token, user) {
+    const prevId = get().user?.id;
+    if (prevId && prevId !== user.id) {
+      useAdventureAssistantStore.getState().clearAll();
+    }
     setToken(token);
     set({ user, ready: true });
     useMenuMusicPreferences.getState().bindUser(user);
@@ -52,6 +57,7 @@ export const useSession = create<SessionState>((set, get) => ({
     setToken(null);
     set({ user: null });
     useMenuMusicPreferences.getState().bindUser(null);
+    useAdventureAssistantStore.getState().clearAll();
   },
 
   setTheme(theme) {

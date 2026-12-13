@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AdventurePreviewPage from "../../pages/AdventurePreviewPage";
 import { useAdventurePreview } from "../../stores/adventurePreview";
 import AdventureImport from "./AdventureImport";
+import { useAdventureAssistantStore } from "./AdventureAssistant";
 import ImportedAdventureProject from "./ImportedAdventureProject";
 import type { AdventureDocumentV2 } from "./adventureDocument";
 import { useSession } from "../../stores/session";
@@ -90,6 +91,7 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     vi.unstubAllGlobals();
     useSession.setState({ user: null });
     useAdventurePreview.getState().clear();
+    useAdventureAssistantStore.getState().clearAll();
   });
 
   it("keeps edits made while a project revision is saving", async () => {
@@ -266,5 +268,320 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     fireEvent.click(quickButtons[0]);
     fireEvent.click(screen.getAllByRole("button", { name: "+ Финал и связать" })[0]);
     expect(screen.queryByText(/Ошибки графа/i)).toBeNull();
+  });
+
+  it("supports node assistant in preview/draft: node switch in-flight, reject, clarify, edit, apply, undo, mobile overlay, and signOut clear", async () => {
+    useSession.setState({ user: { id: "u_auth", name: "Author", platform_role: "admin" } as never });
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
+
+    let storedDoc = sampleV2();
+    let resolveFirstReply: ((res: Response) => void) | undefined;
+    let resolveLateReply: ((res: Response) => void) | undefined;
+    let assistantCalls = 0;
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url === "/api/author/adventure-drafts" && method === "GET") {
+        return new Response("[]", { status: 200 });
+      }
+      if (url === "/api/author/adventure-assistant/messages" && method === "POST") {
+        assistantCalls += 1;
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (assistantCalls === 1) {
+          expect(body.source.kind).toBe("preview");
+          expect(body.node_id).toBe("n1");
+          return new Promise<Response>((resolve) => {
+            resolveFirstReply = (r) => resolve(r);
+          });
+        }
+        if (assistantCalls === 4) {
+          return new Promise<Response>((resolve) => { resolveLateReply = resolve; });
+        }
+        return new Response(
+          JSON.stringify({
+            message: "Уточнил задачу сцены.",
+            node_id: body.node_id,
+            base_revision: 0,
+            proposal: {
+              node_id: body.node_id,
+              base_revision: 0,
+              changes: [
+                {
+                  field: "objective",
+                  npc_id: null,
+                  npc_title: null,
+                  line_index: null,
+                  before: "Исходная задача",
+                  after: "Уточнённая цель от ИИ",
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.startsWith("/api/author/adventure-drafts/") && method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        storedDoc = body.document;
+        return new Response(
+          JSON.stringify({
+            id: url.split("/").pop(),
+            revision: 1,
+            title: storedDoc.adventure.title,
+            document: storedDoc,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.startsWith("/api/author/adventure-drafts/") && method === "GET") {
+        return new Response(
+          JSON.stringify({ id: url.split("/").pop(), revision: 1, title: storedDoc.adventure.title, document: storedDoc }),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/author"]}>
+          <Routes>
+            <Route path="/author" element={<AdventureImport />} />
+            <Route path="/author/adventure/preview" element={<AdventurePreviewPage />} />
+            <Route path="/author/adventure/:draftId" element={<AdventurePreviewPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    // Import v2 and open node n1
+    fireEvent.change(screen.getByLabelText(/JSON приключения/i), { target: { value: JSON.stringify(sampleV2()) } });
+    fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
+    fireEvent.click(await screen.findByRole("button", { name: /\[Сцена\] Сцена 1/i }));
+
+    // Open assistant drawer -> mobile overlay class present
+    fireEvent.click(screen.getByRole("button", { name: "Обсудить узел" }));
+    const aside = screen.getByRole("complementary", { name: "Ассистент узла" });
+    expect(aside.className).toContain("fixed");
+    expect(aside.textContent).toContain("Узел: Сцена 1 · n1");
+
+    // Send first request while on n1, then switch to n2_end_a before reply resolves
+    fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Сделай описание ярче" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await waitFor(() => expect(resolveFirstReply).toBeTypeOf("function"));
+
+    fireEvent.click(screen.getByRole("button", { name: /\[Финал\] Финал А/i }));
+    expect(aside.textContent).toContain("Узел: Финал А · n2_end_a");
+
+    await act(async () => {
+      resolveFirstReply?.(
+        new Response(
+          JSON.stringify({
+            message: "Предложение для первой сцены.",
+            node_id: "n1",
+            base_revision: 0,
+            proposal: {
+              node_id: "n1",
+              base_revision: 0,
+              changes: [
+                {
+                  field: "description",
+                  npc_id: null,
+                  npc_title: null,
+                  line_index: null,
+                  before: "Описание 1",
+                  after: "Отклонённый вариант",
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    });
+
+    // Proposal keeps original node n1 context even though n2_end_a is now active
+    expect(await screen.findByText("Правки узла: Сцена 1 (n1)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Отклонить" }));
+    expect(await screen.findByText("Отклонено")).toBeTruthy();
+
+    // Switch back to n1, send clarification, edit proposal inline, apply, save draft, and test undo
+    fireEvent.click(screen.getByRole("button", { name: /\[Сцена\] Сцена 1/i }));
+    fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Уточни задачу" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    expect(await screen.findByText("Уточнённая цель от ИИ")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Редактировать" }));
+    fireEvent.change(screen.getByLabelText("Редактировать: Задача сцены"), {
+      target: { value: "Авторски уточнённая цель" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+    fireEvent.click(screen.getByRole("button", { name: "Применить к черновику" }));
+
+    expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Авторски уточнённая цель");
+    expect(screen.getByText("Применено")).toBeTruthy();
+
+    // Save first draft -> preserves history (both cards) after route transition to /author/adventure/:draftId
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить черновик" }));
+    await waitFor(() => expect(screen.getByText("Черновик сохранён.")).toBeTruthy());
+    expect(screen.getAllByText("Правки узла: Сцена 1 (n1)")).toHaveLength(2);
+
+    // Undo succeeds when untouched
+    fireEvent.click(screen.getByRole("button", { name: "Отменить применение" }));
+    expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Исходная задача");
+    expect(screen.getByText("Отменено")).toBeTruthy();
+
+    // Send another suggestion, apply it, then edit field manually -> undo is blocked
+    fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Повтори задачу" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    expect(await screen.findByText("Уточнённая цель от ИИ")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Применить к черновику" }));
+    fireEvent.change(screen.getByLabelText("Ближайшая задача узла"), { target: { value: "Ручная правка после применения" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отменить применение" }));
+    expect(await screen.findByText(/уже редактировалось после применения/i)).toBeTruthy();
+    expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Ручная правка после применения");
+
+    fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Ещё один вопрос" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await waitFor(() => expect(resolveLateReply).toBeTypeOf("function"));
+    act(() => useSession.getState().signOut());
+    await act(async () => {
+      resolveLateReply?.(new Response(JSON.stringify({ message: "Поздний ответ", node_id: "n1" })));
+    });
+    expect(Object.keys(useAdventureAssistantStore.getState().threads)).toHaveLength(0);
+  });
+
+  it("handles independent neighbor edits, field conflict comparison, and saving in project editor", async () => {
+    useSession.setState({ user: { id: "u_auth", name: "Author", platform_role: "admin" } as never });
+    let storedDoc = sampleV2();
+    let callCount = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/author/projects/p1/adventure-document" && method === "GET") {
+          return new Response(
+            JSON.stringify({ id: "draft-proj-1", revision: 1, title: storedDoc.adventure.title, document: storedDoc }),
+            { status: 200 },
+          );
+        }
+        if (url === "/api/author/projects/p1/adventure-document" && method === "PUT") {
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          storedDoc = body.document;
+          return new Response(
+            JSON.stringify({ id: "draft-proj-1", revision: 2, title: storedDoc.adventure.title, document: storedDoc }),
+            { status: 200 },
+          );
+        }
+        if (url === "/api/author/adventure-assistant/messages" && method === "POST") {
+          callCount += 1;
+          const body = JSON.parse(String(init?.body ?? "{}"));
+          expect(body.source.kind).toBe("project");
+          expect(body.source.project_id).toBe("p1");
+          if (callCount === 1) {
+            return new Response(
+              JSON.stringify({
+                message: "Обновил описание сцены.",
+                node_id: "n1",
+                base_revision: 1,
+                proposal: {
+                  node_id: "n1",
+                  base_revision: 1,
+                  changes: [
+                    {
+                      field: "description",
+                      npc_id: null,
+                      npc_title: null,
+                      line_index: null,
+                      before: "Описание 1",
+                      after: "Описание от ИИ",
+                    },
+                  ],
+                },
+              }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              message: "Предлагаю новую задачу.",
+              node_id: "n1",
+              base_revision: 1,
+              proposal: {
+                node_id: "n1",
+                base_revision: 1,
+                changes: [
+                  {
+                    field: "objective",
+                    npc_id: null,
+                    npc_title: null,
+                    line_index: null,
+                    before: "Исходная задача",
+                    after: "Задача от ИИ",
+                  },
+                ],
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    );
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ImportedAdventureProject projectId="p1" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /\[Сцена\] Сцена 1/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Обсудить узел" }));
+
+    // 1. Assistant proposes changing description; author edits neighboring field (title) before applying
+    fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Улучши описание" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    expect(await screen.findByText("Описание от ИИ")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Название узла"), { target: { value: "Сцена 1 (ручной заголовок)" } });
+    fireEvent.click(screen.getByRole("button", { name: "Применить к черновику" }));
+
+    expect((screen.getByLabelText("Название узла") as HTMLInputElement).value).toBe("Сцена 1 (ручной заголовок)");
+    expect((screen.getByLabelText("Описание (текст сцены)") as HTMLTextAreaElement).value).toBe("Описание от ИИ");
+
+    // 2. Assistant proposes changing objective; author edits objective -> conflict comparison appears and manual edit stays
+    fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Обнови задачу" } });
+    fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    expect(await screen.findByText("Задача от ИИ")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Ближайшая задача узла"), { target: { value: "Моя ручная задача" } });
+    fireEvent.click(screen.getByRole("button", { name: "Применить к черновику" }));
+
+    expect(await screen.findByText(/Поле изменилось в черновике/i)).toBeTruthy();
+    expect(screen.getByText(/Сейчас в черновике: Моя ручная задача/)).toBeTruthy();
+    expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Моя ручная задача");
+
+    fireEvent.change(screen.getByLabelText("Ближайшая задача узла"), { target: { value: "Следующая ручная задача" } });
+    fireEvent.click(screen.getByRole("button", { name: "Заменить текущим предложением" }));
+    expect(await screen.findByText(/Сейчас в черновике: Следующая ручная задача/)).toBeTruthy();
+    expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Следующая ручная задача");
+    fireEvent.click(screen.getByRole("button", { name: "Заменить текущим предложением" }));
+    expect((screen.getByLabelText("Ближайшая задача узла") as HTMLInputElement).value).toBe("Задача от ИИ");
+
+    // 3. Save project revision -> saves both manual title/objective and applied AI description
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить ревизию" }));
+    await screen.findByText(/Исходная ревизия 2/);
+    expect(storedDoc.adventure.turns[1].nodes[0].title).toBe("Сцена 1 (ручной заголовок)");
+    expect(storedDoc.adventure.turns[1].nodes[0].description).toBe("Описание от ИИ");
+    const savedNode = storedDoc.adventure.turns[1].nodes[0];
+    expect(savedNode.kind === "scene" ? savedNode.objective : null).toBe("Задача от ИИ");
   });
 });

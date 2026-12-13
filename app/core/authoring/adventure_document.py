@@ -11,33 +11,155 @@ SUPPORTED_TRAITS = ("str", "dex", "con", "int", "wis", "cha")
 MIN_DIFFICULTY = 1
 MAX_DIFFICULTY = 40
 RESERVED_APPROACH_IDS = ("$improvised", "$unmatched")
+ALLOWED_NODE_EDIT_FIELDS: dict[str, tuple[str, ...]] = {
+    "opening": ("title", "description", "npc_line"),
+    "scene": ("title", "description", "objective", "npc_line"),
+    "ending": ("title", "description"),
+}
 
 
-@lru_cache(maxsize=2)
-def validator(schema_version: int = 1) -> Draft202012Validator:
-    filename = "adventure-v2.schema.json" if schema_version == 2 else "adventure-v1.schema.json"
-    schema = Path(__file__).with_name(filename).read_text(encoding="utf-8")
+@lru_cache(maxsize=1)
+def validator(schema_version: int = 2) -> Draft202012Validator:
+    if schema_version != 2:
+        raise ValueError(f"Unsupported adventure schema_version: {schema_version}")
+    schema = Path(__file__).with_name("adventure-v2.schema.json").read_text(encoding="utf-8")
     return Draft202012Validator(json.loads(schema))
 
 
-def validate_adventure(document: dict[str, Any]) -> list[dict[str, str]]:
-    if not isinstance(document, dict):
-        return [{"path": "(корень)", "message": "Документ должен быть JSON-объектом"}]
-    version = document.get("schema_version")
-    if version not in (1, 2):
-        return [{"path": "schema_version", "message": "Поддерживаются только schema_version 1 и 2"}]
-
+def _schema_issues(document: dict[str, Any], version: int) -> list[dict[str, str]]:
     issues = []
     for error in validator(version).iter_errors(document):
         path = "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in error.absolute_path)
         issues.append({"path": path.lstrip(".") or "(корень)", "message": error.message})
         if len(issues) == 50:
             break
-    if issues:
+    return issues
+
+
+def validate_v2_schema(document: Any) -> list[dict[str, str]]:
+    """Validate that a document is a JSON v2 object matching the v2 schema."""
+    if not isinstance(document, dict):
+        return [{"path": "(корень)", "message": "Документ должен быть JSON-объектом"}]
+    if document.get("schema_version") != 2:
+        return [{"path": "schema_version", "message": "Поддерживается только формат JSON v2 (schema_version: 2)"}]
+    return _schema_issues(document, 2)
+
+
+def validate_adventure(document: dict[str, Any]) -> list[dict[str, str]]:
+    if not isinstance(document, dict):
+        return [{"path": "(корень)", "message": "Документ должен быть JSON-объектом"}]
+    if document.get("schema_version") != 2:
+        return [{"path": "schema_version", "message": "Поддерживается только формат JSON v2 (schema_version: 2)"}]
+
+    if issues := _schema_issues(document, 2):
         return issues
-    if version == 2:
-        return validate_references_v2(document["world"], document["adventure"])
-    return validate_references(document["world"], document["adventure"])
+    return validate_references_v2(document["world"], document["adventure"])
+
+
+def find_v2_node(document: dict[str, Any], node_id: str) -> tuple[int, dict[str, Any]] | None:
+    """Return (turn_number, node_dict) for a v2 node ID, or None if missing."""
+    for turn in (document.get("adventure") or {}).get("turns") or []:
+        for node in turn.get("nodes") or []:
+            if node.get("id") == node_id:
+                return int(turn.get("number", 0)), node
+    return None
+
+
+def build_v2_node_context(document: dict[str, Any], node_id: str) -> dict[str, Any] | None:
+    """Build focused context for the selected v2 node: its data, NPCs, locations, and neighbor transitions."""
+    found = find_v2_node(document, node_id)
+    if found is None:
+        return None
+    turn_number, node = found
+    world = document["world"]
+    adventure = document["adventure"]
+
+    locations_by_id = {loc["id"]: loc for loc in world.get("locations") or []}
+    npcs_by_id = {npc["id"]: npc for npc in world.get("npcs") or []}
+    branches_by_id = {b["id"]: b for b in adventure.get("branches") or []}
+    node_titles: dict[str, str] = {
+        n["id"]: n.get("title", n["id"])
+        for turn in adventure.get("turns") or []
+        for n in turn.get("nodes") or []
+    }
+
+    node_kind = node["kind"]
+    node_view: dict[str, Any] = {
+        "id": node["id"],
+        "kind": node_kind,
+        "title": node.get("title", ""),
+        "description": node.get("description", ""),
+    }
+    if node.get("branch_id") and node["branch_id"] in branches_by_id:
+        node_view["branch"] = branches_by_id[node["branch_id"]].get("title")
+    if node_kind == "opening":
+        node_view["hook"] = node.get("hook", "")
+        node_view["team_prompt"] = node.get("team_prompt", "")
+        node_view["npc_ids"] = list(node.get("npc_ids") or [])
+        node_view["npc_lines"] = list(node.get("npc_lines") or [])
+    elif node_kind == "scene":
+        node_view["objective"] = node.get("objective", "")
+        node_view["npc_ids"] = list(node.get("npc_ids") or [])
+        node_view["npc_lines"] = list(node.get("npc_lines") or [])
+        node_view["approaches"] = [
+            {"id": ap["id"], "title": ap.get("title", ""), "description": ap.get("description", "")}
+            for ap in node.get("approaches") or []
+        ]
+
+    locations = [
+        {
+            "id": loc["id"],
+            "title": loc.get("title", ""),
+            "description": loc.get("description", ""),
+            "features": list(loc.get("features") or []),
+        }
+        for lid in node.get("location_ids") or []
+        if (loc := locations_by_id.get(lid)) is not None
+    ]
+    npcs = [
+        {
+            "id": npc["id"],
+            "title": npc.get("title", ""),
+            "role": npc.get("role", ""),
+            "description": npc.get("description", ""),
+            "motives": list(npc.get("motives") or []),
+            "attitude": npc.get("attitude", 0),
+        }
+        for nid in node.get("npc_ids") or []
+        if (npc := npcs_by_id.get(nid)) is not None
+    ]
+
+    incoming = []
+    outgoing = []
+    for tr in adventure.get("transitions") or []:
+        if tr.get("to_node_id") == node_id:
+            fid = tr.get("from_node_id")
+            incoming.append({
+                "from_node_id": fid,
+                "from_title": node_titles.get(fid, fid),
+                "trigger": tr.get("trigger"),
+            })
+        if tr.get("from_node_id") == node_id:
+            tid = tr.get("to_node_id")
+            outgoing.append({
+                "to_node_id": tid,
+                "to_title": node_titles.get(tid, tid),
+                "trigger": tr.get("trigger"),
+            })
+
+    return {
+        "adventure": {
+            "title": adventure.get("title", ""),
+            "premise": adventure.get("premise", ""),
+        },
+        "turn": turn_number,
+        "node": node_view,
+        "locations": locations,
+        "npcs": npcs,
+        "incoming_transitions": incoming,
+        "outgoing_transitions": outgoing,
+        "allowed_fields": list(ALLOWED_NODE_EDIT_FIELDS[node_kind]),
+    }
 
 
 class _RefCollector:
@@ -140,166 +262,6 @@ def _without_missing_clues(cond: dict[str, Any], known: set[str]) -> bool:
         for p in predicates
     ]
     return all(results) if cond.get("mode") == "all" else any(results)
-
-
-def validate_references(world: dict, adventure: dict) -> list[dict[str, str]]:
-    rc = _RefCollector()
-    facts = rc.index(adventure["facts"], "adventure.facts")
-    locations, passages, _factions, npcs, objects, items = _validate_world(rc, world, facts)
-    quests, tasks, clues, situations, endings = (
-        rc.index(adventure[key], f"adventure.{key}")
-        for key in ("quests", "tasks", "clues", "situations", "endings")
-    )
-    rc.index(adventure["pregenerated_heroes"], "adventure.pregenerated_heroes")
-    rc.index(adventure["transitions"], "adventure.transitions")
-    for i, ending in enumerate(adventure["endings"]):
-        if ending["id"] in situations:
-            rc.issue(f"adventure.endings[{i}].id", "Этот ID уже используется ситуацией")
-    nodes = situations | endings
-    predicate_tables = {
-        "clue_revealed": clues, "passage_open": passages, "party_has_item": items, "npc_attitude_at_least": npcs,
-    }
-    effect_tables = {"reveal_clue": clues, "open_passage": passages, "give_item": items, "change_npc_attitude": npcs}
-
-    def effects(entries: list[dict[str, Any]], path: str) -> None:
-        for i, effect in enumerate(entries):
-            kind = effect["kind"]
-            field = f"{path}[{i}]"
-            rc.ref(effect_tables[kind], effect["target_id"], f"{field}.target_id")
-            low, high = effect.get("min_delta"), effect.get("max_delta")
-            if kind == "change_npc_attitude":
-                if low is None or high is None or low > high:
-                    rc.issue(field, "Задайте корректный диапазон изменения отношения")
-            elif low is not None or high is not None:
-                rc.issue(field, "Диапазон применяется только к изменению отношения NPC")
-
-    approaches = {}
-    situation_references = {
-        "location_ids": locations, "npc_ids": npcs, "clue_ids": clues, "object_ids": objects,
-    }
-    for i, situation in enumerate(adventure["situations"]):
-        path = f"adventure.situations[{i}]"
-        for key, table in situation_references.items():
-            rc.refs(table, situation[key], f"{path}.{key}")
-        approaches[situation["id"]] = rc.index(situation["approaches"], f"{path}.approaches")
-        permitted = {
-            identifier: locations[identifier]
-            for identifier in situation["location_ids"]
-            if identifier in locations
-        }
-        for j, action in enumerate(situation["approaches"]):
-            field = f"{path}.approaches[{j}]"
-            rc.refs(permitted, action["location_ids"], f"{field}.location_ids")
-            _check_condition(rc, predicate_tables, action["requires"], f"{field}.requires")
-            effects(action["on_success"], f"{field}.on_success")
-            effects(action["on_failure"], f"{field}.on_failure")
-            check = action.get("check")
-            if check:
-                if check["trait"] not in SUPPORTED_TRAITS:
-                    rc.issue(f"{field}.check.trait", f"Неизвестная характеристика «{check['trait']}»")
-                if not MIN_DIFFICULTY <= check["min_difficulty"] <= MAX_DIFFICULTY:
-                    rc.issue(
-                        f"{field}.check.min_difficulty",
-                        f"Сложность должна быть от {MIN_DIFFICULTY} до {MAX_DIFFICULTY}",
-                    )
-                if not MIN_DIFFICULTY <= check["max_difficulty"] <= MAX_DIFFICULTY:
-                    rc.issue(
-                        f"{field}.check.max_difficulty",
-                        f"Сложность должна быть от {MIN_DIFFICULTY} до {MAX_DIFFICULTY}",
-                    )
-                if check["min_difficulty"] > check["max_difficulty"]:
-                    rc.issue(f"{field}.check", "Некорректный диапазон сложности")
-            if not check and action["on_failure"]:
-                rc.issue(f"{field}.on_failure", "Последствия провала требуют проверки")
-
-    def step(value: dict[str, Any], path: str) -> dict[str, Any] | None:
-        options = rc.ref(approaches, value["situation_id"], f"{path}.situation_id")
-        if options is not None:
-            return rc.ref(options, value["approach_id"], f"{path}.approach_id")
-        return None
-
-    rc.ref(quests, adventure["main_quest_id"], "adventure.main_quest_id")
-    for i, quest in enumerate(adventure["quests"]):
-        rc.refs(tasks, quest["task_ids"], f"adventure.quests[{i}].task_ids")
-    for i, task in enumerate(adventure["tasks"]):
-        path = f"adventure.tasks[{i}]"
-        _check_condition(rc, predicate_tables, task["completion"], f"{path}.completion", required=True)
-        rc.index(task["routes"], f"{path}.routes")
-        for j, route in enumerate(task["routes"]):
-            for k, value in enumerate(route["steps"]):
-                step(value, f"{path}.routes[{j}].steps[{k}]")
-    for i, clue in enumerate(adventure["clues"]):
-        path = f"adventure.clues[{i}]"
-        rc.ref(facts, clue["fact_id"], f"{path}.fact_id")
-        for j, source in enumerate(clue["sources"]):
-            field = f"{path}.sources[{j}]"
-            action = step(source, field)
-            if action and not any(
-                effect["kind"] == "reveal_clue" and effect["target_id"] == clue["id"]
-                for effect in action["on_success"] + action["on_failure"]
-            ):
-                rc.issue(field, f"Способ не раскрывает улику «{clue['id']}»")
-
-    opening = adventure.get("opening") or {}
-    if opening.get("guide_npc_id") is not None:
-        rc.ref(npcs, opening.get("guide_npc_id"), "adventure.opening.guide_npc_id")
-
-    start = adventure["initial_state"]
-    situation = rc.ref(situations, start["situation_id"], "adventure.initial_state.situation_id")
-    rc.ref(locations, start["location_id"], "adventure.initial_state.location_id")
-    if situation and start["location_id"] not in situation["location_ids"]:
-        rc.issue("adventure.initial_state.location_id", "Локация должна входить в стартовую ситуацию")
-    for key, table in (("existing_fact_ids", facts), ("revealed_clue_ids", clues), ("party_item_ids", items)):
-        rc.refs(table, start[key], f"adventure.initial_state.{key}")
-
-    edges: dict[str, list[str]] = {}
-    for i, transition in enumerate(adventure["transitions"]):
-        path = f"adventure.transitions[{i}]"
-        rc.ref(situations, transition["from"], f"{path}.from")
-        destination = rc.ref(nodes, transition["to"], f"{path}.to")
-        if destination and destination.get("kind") == "limit":
-            rc.issue(f"{path}.to", "Финал по лимиту срабатывает отдельно")
-        _check_condition(rc, predicate_tables, transition["when"], f"{path}.when")
-        edges.setdefault(transition["from"], []).append(transition["to"])
-    pending = [start["situation_id"]]
-    reachable = set()
-    while pending:
-        current = pending.pop()
-        if current not in reachable:
-            reachable.add(current)
-            pending.extend(edges.get(current, ()))
-    if sum(ending["kind"] == "limit" for ending in adventure["endings"]) != 1:
-        rc.issue("adventure.endings", "Нужен ровно один финал по лимиту")
-    if not any(ending["kind"] == "normal" and ending["id"] in reachable for ending in adventure["endings"]):
-        rc.issue("adventure.transitions", "Из старта должен быть маршрут к обычному финалу")
-
-    clue_reachable = {start["situation_id"]} if start["situation_id"] in situations else set()
-    revealed_clues = {cid for cid in start["revealed_clue_ids"] if cid in clues}
-    changed = True
-    while changed:
-        changed = False
-        for transition in adventure["transitions"]:
-            src, dst = transition["from"], transition["to"]
-            if src in clue_reachable and dst in situations and dst not in clue_reachable:
-                if _without_missing_clues(transition["when"], revealed_clues):
-                    clue_reachable.add(dst)
-                    changed = True
-        for sid in list(clue_reachable):
-            for action in situations[sid]["approaches"]:
-                if _without_missing_clues(action["requires"], revealed_clues):
-                    for eff in action["on_success"] + action["on_failure"]:
-                        if (
-                            eff["kind"] == "reveal_clue"
-                            and eff["target_id"] in clues
-                            and eff["target_id"] not in revealed_clues
-                        ):
-                            revealed_clues.add(eff["target_id"])
-                            changed = True
-
-    for i, clue in enumerate(adventure["clues"]):
-        if clue["id"] not in revealed_clues:
-            rc.issue(f"adventure.clues[{i}].sources", f"Улика «{clue['id']}» недостижима или требует саму себя")
-    return rc.issues
 
 
 def validate_references_v2(world: dict[str, Any], adventure: dict[str, Any]) -> list[dict[str, str]]:

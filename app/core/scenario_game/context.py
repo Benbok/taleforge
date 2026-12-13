@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.core.scenario_game.graph_v2 import is_v2, v2_active_node, v2_opening_node
+from app.core.scenario_game.graph_v2 import v2_active_node, v2_opening_node
 from app.core.scenario_game.quest import main_quest_tasks
 from app.core.scenario_game.resolution import (
     accessible_location_ids,
@@ -37,31 +37,24 @@ def build_scenario_context(
     npcs_by_id = {n["id"]: n for n in world["npcs"]}
     objects_by_id = {o["id"]: o for o in world["objects"]}
     items_by_id = {it["id"]: it for it in world["items"]}
-    v2 = is_v2(document)
-    if v2:
-        turn_number, active_node = v2_active_node(document, state)
-        assert active_node is not None
-        situation = {
-            "id": active_node["id"],
-            "title": active_node["title"],
-            "description": active_node["description"],
-            "author_notes": active_node.get("author_notes"),
-            "location_ids": list(active_node.get("location_ids") or []),
-            "npc_ids": list(active_node.get("npc_ids") or []),
-            "npc_lines": list(active_node.get("npc_lines") or []),
-            "clue_ids": list(active_node.get("clue_ids") or []),
-            "object_ids": list(active_node.get("object_ids") or []),
-            "objective": active_node.get("objective", ""),
-            "approaches": list(active_node.get("approaches") or []),
-            "fallback": active_node.get("fallback"),
-            "unmatched": active_node.get("unmatched"),
-            "kind": active_node["kind"],
-        }
-    else:
-        turn_number = None
-        situations_by_id = {s["id"]: s for s in adventure["situations"]}
-        cur_sit_id = state.get("situation_id")
-        situation = situations_by_id[cur_sit_id]
+    turn_number, active_node = v2_active_node(document, state)
+    assert active_node is not None
+    situation = {
+        "id": active_node["id"],
+        "title": active_node["title"],
+        "description": active_node["description"],
+        "author_notes": active_node.get("author_notes"),
+        "location_ids": list(active_node.get("location_ids") or []),
+        "npc_ids": list(active_node.get("npc_ids") or []),
+        "npc_lines": list(active_node.get("npc_lines") or []),
+        "clue_ids": list(active_node.get("clue_ids") or []),
+        "object_ids": list(active_node.get("object_ids") or []),
+        "objective": active_node.get("objective", ""),
+        "approaches": list(active_node.get("approaches") or []),
+        "fallback": active_node.get("fallback"),
+        "unmatched": active_node.get("unmatched"),
+        "kind": active_node["kind"],
+    }
 
     cur_loc_id = state.get("location_id")
 
@@ -236,7 +229,7 @@ def build_scenario_context(
 
     approaches_ctx = []
     for ap in situation["approaches"]:
-        if v2 and not v2_retry_is_available(ap, state):
+        if not v2_retry_is_available(ap, state):
             continue
         requires_met = evaluate_condition(ap["requires"], state)
         in_accessible = bool(set(ap["location_ids"]).intersection(accessible_locs))
@@ -261,16 +254,13 @@ def build_scenario_context(
         None,
     )
 
-    if v2:
-        raw_opening = v2_opening_node(document)
-        opening = {
-            "hook": raw_opening["hook"],
-            "arrival": raw_opening["description"],
-            "guide_npc_id": raw_opening.get("guide_npc_id"),
-            "team_prompt": raw_opening["team_prompt"],
-        }
-    else:
-        opening = adventure["opening"]
+    raw_opening = v2_opening_node(document)
+    opening = {
+        "hook": raw_opening["hook"],
+        "arrival": raw_opening["description"],
+        "guide_npc_id": raw_opening.get("guide_npc_id"),
+        "team_prompt": raw_opening["team_prompt"],
+    }
     guide_npc_id = opening.get("guide_npc_id")
     guide_npc = npcs_by_id.get(guide_npc_id) if guide_npc_id else None
     main_quest, task_states = main_quest_tasks(document, state)
@@ -283,7 +273,7 @@ def build_scenario_context(
             "rules": list(world.get("rules") or []),
         },
         "adventure": {
-            "schema_version": 2 if v2 else 1,
+            "schema_version": 2,
             "turn_number": turn_number,
             "title": adventure["title"],
             "premise": adventure["premise"],
@@ -310,10 +300,6 @@ def build_scenario_context(
                 else None
             ),
             "turns_played": scenario.turns_played,
-            "turn_limit": scenario.turn_limit,
-            "remaining_turns": max(0, scenario.turn_limit - scenario.turns_played)
-            if scenario.turn_limit is not None
-            else None,
         },
         "winning_proposal": {
             "card_id": round_row.selected_card_id,
@@ -342,16 +328,10 @@ def build_scenario_context(
             "revealed_clues": revealed_clues,
             "permissible_reveals": permissible_reveals,
             "approaches": approaches_ctx,
-            **(
-                {
-                    "objective": situation.get("objective", ""),
-                    "npc_lines": situation.get("npc_lines", []),
-                    "fallback": situation.get("fallback"),
-                    "unmatched": situation.get("unmatched"),
-                }
-                if v2
-                else {}
-            ),
+            "objective": situation.get("objective", ""),
+            "npc_lines": situation.get("npc_lines", []),
+            "fallback": situation.get("fallback"),
+            "unmatched": situation.get("unmatched"),
         },
         "history": list(state.get("history") or []),
     }

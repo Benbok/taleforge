@@ -17,7 +17,7 @@ from tests.test_ws import connect, next_of
 
 
 def example():
-    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v1.example.json"
+    path = Path(__file__).resolve().parents[1] / "web/src/author/adventure/adventure-v2.example.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -63,7 +63,6 @@ def _create_started_two_player_game(client, root):
         f"/api/author/projects/{project_id}/scenario-games",
         json={
             "request_key": f"ws-{uuid4()}",
-            "turn_limit": 10,
             "collect_duration_sec": 60,
             "voting_duration_sec": 60,
             "roll_duration_sec": 60,
@@ -142,15 +141,9 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
                         "submit_scenario_intro",
                         {
                             "npc_lines": [
-                                {"speaker": "Сторож Илар", "text": "Записал «Искатели Давоса». Добро пожаловать."},
+                                {"speaker": "Смотритель Корнель", "text": "Записал «Искатели». Поднимайтесь наверх."},
                             ],
-                            "intro_text": "Герой Arty и Герой Bob выступают вперёд у порога Зала Мёртвых.",
-                            "scene_objective": {
-                                "text": "Выясните, что скрывается за рычагом под плитой.",
-                                "evidence": "Под плитой находится скрытый рычаг.",
-                                "quest_task_id": "open_tomb",
-                            },
-                            "next_prompt": "Изучите герб, поговорите с Иларом или идите в Восточный коридор.",
+                            "intro_text": "Герой Arty и Герой Bob выходят к причалу перед башней маяка.",
                         },
                     )
                 ]
@@ -158,13 +151,10 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             {
                 "tool_calls": [
                     (
-                        "submit_scenario_decision",
+                        "submit_scenario_decision_v2",
                         {
-                            "kind": "check",
-                            "approach_id": "read_emblem",
-                            "action_summary": "Изучить герб над печатью",
-                            "trait": "wis",
-                            "difficulty": 10,
+                            "approach_id": "convince_kornel",
+                            "action_summary": "Убедить Корнеля открыть решётку",
                             "risk": "Потеря времени",
                         },
                     )
@@ -173,21 +163,13 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             {
                 "tool_calls": [
                     (
-                        "submit_scenario_resolution",
+                        "submit_scenario_resolution_v2",
                         {
-                            "effects": [{"kind": "reveal_clue", "target_id": "seal_order"}],
-                            "npc_lines": [{"speaker": "Сторож Илар", "text": "Внимательный взгляд."}],
+                            "outcome_text": "Корнель отпирает замок решётки.",
+                            "outcome_npc_lines": [{"speaker": "Смотритель Корнель", "text": "Идите быстрее к колоколу."}],
                             "scene": [
-                                {"role": "narration", "text": "Фигуры складываются в верный порядок."},
-                                {"role": "npc", "speaker": "Сторож Илар", "text": "«Внимательный взгляд.»"},
+                                {"role": "narration", "text": "Лестница выводит к туманному колоколу."},
                             ],
-                            "outcome_text": "Фигуры складываются в верный порядок.",
-                            "scene_objective": {
-                                "text": "Разберитесь, что прочитанный порядок фигур означает для печати.",
-                                "evidence": "Фигуры складываются в верный порядок.",
-                                "quest_task_id": "open_tomb",
-                            },
-                            "next_prompt": "Вставьте семейный знак в печать.",
                         },
                     )
                 ]
@@ -252,7 +234,7 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             # Round 1 (intro): propose team names, vote -> GM integrates team name + heroes -> Round 2 (turn)!
             ws1.send_json({
                 "type": "scenario.proposal.submit",
-                "payload": {"round_number": 1, "text": "Искатели Давоса"},
+                "payload": {"round_number": 1, "text": "Искатели"},
             })
             next_of(ws1, "scenario.state")
             next_of(ws2, "scenario.state")
@@ -264,44 +246,36 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             assert all(c["votes"] is None for c in intro_v1["cards"])
             assert intro_v2["phase"] == "voting"
 
-            team_card_id = next(c["card_id"] for c in intro_v1["cards"] if c["text"] == "Искатели Давоса")
+            team_card_id = next(c["card_id"] for c in intro_v1["cards"] if c["text"] == "Искатели")
             ws1.send_json({"type": "scenario.vote.cast", "payload": {"round_number": 1, "card_id": team_card_id}})
             next_of(ws1, "scenario.state")
             next_of(ws2, "scenario.state")
             ws2.send_json({"type": "scenario.vote.cast", "payload": {"round_number": 1, "card_id": team_card_id}})
 
             intro_msg = next_of(ws1, "message.new")["payload"]
-            assert "Искатели Давоса" in intro_msg["content"]
+            assert "Искатели" in intro_msg["content"]
             blocks = intro_msg["data"]["journal"]
-            assert any(block["role"] == "npc" and block["speaker"] == "Сторож Илар" for block in blocks)
-            goal = {
-                "role": "master", "action": "propose",
-                "text": (
-                    "Выясните, что в локации «Зал Мёртвых» мешает выполнить задачу «Открыть семейную усыпальницу». "
-                    "Что делает отряд?"
-                ),
-            }
-            assert blocks[-1] == goal
-            assert "поговорите с Иларом" not in intro_msg["content"]
-            assert "рычагом" not in intro_msg["content"]
+            assert any(block["role"] == "npc" and block["speaker"] == "Смотритель Корнель" for block in blocks)
+            assert blocks[-1]["role"] == "master" and blocks[-1]["action"] == "propose"
+            assert "Добейтесь доступа за решётку на лестницу" in blocks[-1]["text"]
             presentation = wait_phase(ws1, "presenting", min_round=2)
             assert presentation["scene_message_id"] == intro_msg["id"]
             r2_st1, r2_st2 = start_collection(2)
             assert r2_st1["round_number"] == 2
             assert r2_st1["round_kind"] == "turn"
-            assert r2_st1["party_name"] == "Искатели Давоса"
+            assert r2_st1["party_name"] == "Искатели"
             assert r2_st1["turns_played"] == 0
-            assert r2_st2["party_name"] == "Искатели Давоса"
+            assert r2_st2["party_name"] == "Искатели"
 
             # Round 2 (turn 1): propose actions -> vote -> decide -> awaiting_roll -> roll -> resolve!
             ws2.send_json({
                 "type": "scenario.proposal.submit",
-                "payload": {"round_number": 2, "text": "Поговорить со сторожем"},
+                "payload": {"round_number": 2, "text": "Осмотреть вахтенный ящик"},
             })
             next_of(ws1, "scenario.state")
             next_of(ws2, "scenario.state")
 
-            ws1.send_json({"type": "scenario.proposal.submit", "payload": {"round_number": 2, "text": "Прочесть герб"}})
+            ws1.send_json({"type": "scenario.proposal.submit", "payload": {"round_number": 2, "text": "Убедить Корнеля"}})
             vote_st1 = wait_phase(ws1, "voting", min_round=2)
             vote_st2 = wait_phase(ws2, "voting", min_round=2)
             assert vote_st1["phase"] == "voting"
@@ -310,7 +284,7 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             assert vote_st2["phase"] == "voting"
 
             # Both vote for p1's card -> deciding -> AI master decides check -> awaiting_roll!
-            p1_card_id = next(c["card_id"] for c in vote_st1["cards"] if c["text"] == "Прочесть герб")
+            p1_card_id = next(c["card_id"] for c in vote_st1["cards"] if c["text"] == "Убедить Корнеля")
             ws1.send_json({"type": "scenario.vote.cast", "payload": {"round_number": 2, "card_id": p1_card_id}})
             next_of(ws1, "scenario.state")
             next_of(ws2, "scenario.state")
@@ -332,25 +306,21 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             # Winner p1 rolls -> master resolves -> new narration message in feed + round 3 collecting!
             ws1.send_json({"type": "scenario.roll.request", "payload": {"round_number": 2}})
             feed_msg = next_of(ws1, "message.new")["payload"]
-            assert "Фигуры складываются в верный порядок." in feed_msg["content"]
-            assert [block["role"] for block in feed_msg["data"]["journal"]] == ["narration", "npc", "master"]
-            assert feed_msg["data"]["journal"][-1] == {
-                "role": "master", "action": "propose",
-                "text": "Разберитесь, что прочитанный порядок фигур означает для печати. Что делает отряд?",
-            }
-            assert "Вставьте семейный знак" not in feed_msg["content"]
+            assert "Корнель отпирает замок решётки." in feed_msg["content"]
+            assert feed_msg["data"]["journal"][-1]["role"] == "master"
+            assert feed_msg["data"]["journal"][-1]["action"] == "propose"
+            assert "Освободите храповик туманного колокола" in feed_msg["data"]["journal"][-1]["text"]
             wait_phase(ws1, "presenting", min_round=3)
             next_round_st1, _ = start_collection(3)
             assert next_round_st1["round_number"] == 3
             assert next_round_st1["turns_played"] == 1
-            assert [c["id"] for c in next_round_st1["revealed_clues"]] == ["seal_order"]
+            assert next_round_st1["node_id"] == "n2_bell_short"
             quest = next_round_st1["quest_progress"]
-            assert quest["active_task_id"] == "open_tomb"
-            assert [(e["kind"], e["id"]) for e in quest["tasks"][0]["evidence"]] == [("clue", "seal_order")]
+            assert quest["active_task_id"] == "restore_signal"
             journal = client.get(f"/api/campaigns/{cid}/scenario-log", headers=p1)
             assert journal.status_code == 200
             assert [entry["round_number"] for entry in journal.json()] == [2, 1]
-            assert journal.json()[0]["summary"] == "Фигуры складываются в верный порядок."
+            assert journal.json()[0]["summary"] == "Корнель отпирает замок решётки."
 
         # Simulate expired collecting window in round 3 -> reconnect via campaign.join updates from server snapshot!
         async def expire_round_3():

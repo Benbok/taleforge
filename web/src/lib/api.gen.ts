@@ -115,227 +115,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/modules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Modules */
-        get: operations["list_modules_api_admin_modules_get"];
-        put?: never;
-        /**
-         * Upload Module
-         * @description Книга PDF телом запроса. Разбор начинается сразу, карты можно добавить и до, и после него.
-         */
-        post: operations["upload_module_api_admin_modules_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Module */
-        get: operations["get_module_api_admin_modules__module_id__get"];
-        put?: never;
-        post?: never;
-        /** Delete Module */
-        delete: operations["delete_module_api_admin_modules__module_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reimport
-         * @description Разобрать книгу заново, например с пожеланием («комнаты храма — из второй главы»).
-         */
-        post: operations["reimport_api_admin_modules__module_id__import_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/intro": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Intro
-         * @description Вступление приключения: сохранённое по зацепкам (его берут новые кампании) и черновик на проверку.
-         */
-        get: operations["get_intro_api_admin_modules__module_id__intro_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/intro/draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Make Intro Draft
-         * @description Создать или пересоздать черновик: текст пишет модель (или берётся свой), затем озвучка выбранным голосом.
-         */
-        post: operations["make_intro_draft_api_admin_modules__module_id__intro_draft_post"];
-        /** Discard Intro */
-        delete: operations["discard_intro_api_admin_modules__module_id__intro_draft_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/intro/save": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Save Intro
-         * @description Черновик становится вступлением для новых кампаний по этой зацепке.
-         */
-        post: operations["save_intro_api_admin_modules__module_id__intro_save_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/intro/voice/{voice_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Intro Voice
-         * @description Запись вступления для прослушивания в карточке приключения.
-         */
-        get: operations["intro_voice_api_admin_modules__module_id__intro_voice__voice_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/maps": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload Map
-         * @description Карта места картинкой. Если книга уже разобрана, модель сразу ищет на ней номера комнат.
-         */
-        post: operations["upload_map_api_admin_modules__module_id__maps_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/maps/{map_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Marks
-         * @description Админ поправил место карты или отметки номеров.
-         */
-        put: operations["set_marks_api_admin_modules__module_id__maps__map_id__put"];
-        post?: never;
-        /** Delete Map */
-        delete: operations["delete_map_api_admin_modules__module_id__maps__map_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/maps/{map_id}/read": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Read Map
-         * @description Попросить модель найти номера на карте ещё раз.
-         */
-        post: operations["read_map_api_admin_modules__module_id__maps__map_id__read_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/modules/{module_id}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Publish
-         * @description Записать модуль пакетом в БД. Повторная публикация после правок — новая версия пакета.
-         */
-        post: operations["publish_api_admin_modules__module_id__publish_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/admin/providers": {
         parameters: {
             query?: never;
@@ -523,26 +302,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/adventures": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Library
-         * @description Own published versions with a public summary; the bundle is never part of a list.
-         */
-        get: operations["library_api_adventures_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/adventures/catalog": {
         parameters: {
             query?: never;
@@ -552,7 +311,7 @@ export interface paths {
         };
         /**
          * Catalog
-         * @description Latest published Studio worlds and imported JSON adventure projects, newest first.
+         * @description Listed JSON v2 adventure projects, newest first.
          */
         get: operations["catalog_api_adventures_catalog_get"];
         put?: never;
@@ -594,26 +353,9 @@ export interface paths {
         put?: never;
         /**
          * Launch Catalog Imported
-         * @description Launch an imported JSON adventure directly from the Worlds catalog.
+         * @description Launch an imported JSON v2 adventure directly from the Worlds catalog.
          */
         post: operations["launch_catalog_imported_api_adventures_catalog__project_id__games_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/adventures/{version_id}/games": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Launch */
-        post: operations["launch_api_adventures__version_id__games_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -714,6 +456,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/author/adventure-assistant/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adventure Assistant Message */
+        post: operations["adventure_assistant_message_api_author_adventure_assistant_messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/author/adventure-drafts": {
         parameters: {
             query?: never;
@@ -776,8 +535,7 @@ export interface paths {
         /** List Projects */
         get: operations["list_projects_api_author_projects_get"];
         put?: never;
-        /** Create */
-        post: operations["create_api_author_projects_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -800,7 +558,7 @@ export interface paths {
         head?: never;
         /**
          * Rename
-         * @description The title is project metadata: renaming keeps the draft revision and the publication status.
+         * @description The title is project metadata: renaming keeps the draft revision.
          */
         patch: operations["rename_api_author_projects__project_id__patch"];
         trace?: never;
@@ -834,7 +592,7 @@ export interface paths {
         put?: never;
         /**
          * Archive Project
-         * @description Hide the project everywhere. Nothing is deleted: published versions and games stay as they are.
+         * @description Hide the project everywhere. Nothing is deleted: running games stay as they are.
          */
         post: operations["archive_project_api_author_projects__project_id__archive_post"];
         delete?: never;
@@ -853,7 +611,7 @@ export interface paths {
         get?: never;
         /**
          * Set Catalog Visibility
-         * @description Take the world out of the catalog or put it back. Versions and running games are not touched.
+         * @description Take the world out of the catalog or put it back. Running games are not touched.
          */
         put: operations["set_catalog_visibility_api_author_projects__project_id__catalog_put"];
         post?: never;
@@ -915,224 +673,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/author/projects/{project_id}/edits": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Edits */
-        post: operations["edits_api_author_projects__project_id__edits_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/edits/accept-stale": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Accept */
-        post: operations["accept_api_author_projects__project_id__edits_accept_stale_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/edits/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Preview Edits */
-        post: operations["preview_edits_api_author_projects__project_id__edits_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/intro": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Intro View */
-        get: operations["intro_view_api_author_projects__project_id__intro_get"];
-        put?: never;
-        /**
-         * Intro Prepare
-         * @description Write and/or voice the intro as an author job; the chosen source decides the cost.
-         */
-        post: operations["intro_prepare_api_author_projects__project_id__intro_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/intro/text": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Intro Text */
-        put: operations["intro_text_api_author_projects__project_id__intro_text_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/intro/voice/{voice_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Intro Voice */
-        get: operations["intro_voice_api_author_projects__project_id__intro_voice__voice_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Jobs */
-        get: operations["list_jobs_api_author_projects__project_id__jobs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/maps/{location_ref}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Author Map
-         * @description Full authoring map, only on explicit request. Read-only: no visits, no hero, no player knowledge.
-         */
-        get: operations["author_map_api_author_projects__project_id__maps__location_ref__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * World Overview
-         * @description One picture of the prepared world: places with their areas, passages inside them, routes between them,
-         *     who and what is where. Full author view, read-only.
-         */
-        get: operations["world_overview_api_author_projects__project_id__overview_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/plot/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Import Plot
-         * @description A plot made elsewhere passes the architect's server check and then counts as a ready plot stage.
-         */
-        post: operations["import_plot_api_author_projects__project_id__plot_import_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/prepare": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Prepare */
-        post: operations["prepare_api_author_projects__project_id__prepare_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Publish */
-        post: operations["publish_api_author_projects__project_id__publish_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/author/projects/{project_id}/scenario-games": {
         parameters: {
             query?: never;
@@ -1144,112 +684,6 @@ export interface paths {
         put?: never;
         /** Create Project Scenario Game */
         post: operations["create_project_scenario_game_api_author_projects__project_id__scenario_games_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/studio": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Studio */
-        get: operations["get_studio_api_author_projects__project_id__studio_get"];
-        /** Put Studio */
-        put: operations["put_studio_api_author_projects__project_id__studio_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/studio/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Studio Accept */
-        post: operations["studio_accept_api_author_projects__project_id__studio_accept_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/studio/draft": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Studio Draft */
-        post: operations["studio_draft_api_author_projects__project_id__studio_draft_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/studio/review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Studio Review */
-        post: operations["studio_review_api_author_projects__project_id__studio_review_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/tasks/{stage}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Stage Task
-         * @description The stage's prompt and answer schema, to run it by hand in any outside model. Read-only, no model call.
-         */
-        get: operations["stage_task_api_author_projects__project_id__tasks__stage__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/author/projects/{project_id}/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Validate */
-        post: operations["validate_api_author_projects__project_id__validate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1286,8 +720,7 @@ export interface paths {
         /** List Campaigns */
         get: operations["list_campaigns_api_campaigns_get"];
         put?: never;
-        /** Create Campaign */
-        post: operations["create_campaign_api_campaigns_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3102,46 +2535,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/modules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Published Modules
-         * @description Опубликованные приключения для мастера создания кампании (кампании создаёт Admin).
-         */
-        get: operations["published_modules_api_modules_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/modules/{module_id}/maps/{map_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Map Image
-         * @description Картинка карты. Тайн на ней нет — номера комнат и планировка, поэтому её видит любой вошедший.
-         */
-        get: operations["map_image_api_modules__module_id__maps__map_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/party-size": {
         parameters: {
             query?: never;
@@ -3275,15 +2668,6 @@ export interface components {
             /** Wis */
             wis: string;
         };
-        /** AcceptStaleRequest */
-        AcceptStaleRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            /** Refs */
-            refs: string[];
-            /** Request Key */
-            request_key: string;
-        };
         /** ActorDerived */
         ActorDerived: {
             /** Ac */
@@ -3299,12 +2683,45 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** AdventureAssistantReply */
+        AdventureAssistantReply: {
+            /** Base Revision */
+            base_revision: number;
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id: string;
+            proposal?: components["schemas"]["NodeProposal"] | null;
+        };
+        /** AdventureAssistantRequest */
+        AdventureAssistantRequest: {
+            /** History */
+            history?: components["schemas"]["AssistantHistoryEntry"][];
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id: string;
+            /** Source */
+            source: components["schemas"]["PreviewAssistantSource"] | components["schemas"]["DraftAssistantSource"] | components["schemas"]["ProjectAssistantSource"];
+        };
         /** AnswerIn */
         AnswerIn: {
             /** Answer */
             answer: string;
             /** Expected Revision */
             expected_revision: number;
+        };
+        /** AssistantHistoryEntry */
+        AssistantHistoryEntry: {
+            /** Content */
+            content: string;
+            /** Node Id */
+            node_id?: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
         };
         /** AudioAttribution */
         AudioAttribution: {
@@ -3391,52 +2808,6 @@ export interface components {
             name: string;
             /** User Id */
             user_id: string;
-        };
-        /** AuthorMapArea */
-        AuthorMapArea: {
-            /** Area Ref */
-            area_ref: string;
-            /** Name */
-            name: string;
-            /** Ports */
-            ports?: {
-                [key: string]: unknown;
-            };
-            /** Sketch */
-            sketch: {
-                [key: string]: unknown;
-            };
-        };
-        /** AuthorMapOut */
-        AuthorMapOut: {
-            /** Areas */
-            areas: components["schemas"]["AuthorMapArea"][];
-            /** Layout Quality */
-            layout_quality?: string | null;
-            /** Location Ref */
-            location_ref: string;
-            /** Name */
-            name: string;
-        };
-        /** AuthorProjectCreate */
-        AuthorProjectCreate: {
-            brief?: components["schemas"]["BriefIn"];
-            /** Budget Usd */
-            budget_usd?: number | null;
-            /**
-             * Difficulty
-             * @default normal
-             * @enum {string}
-             */
-            difficulty?: "easy" | "normal" | "hard" | "deadly";
-            master?: components["schemas"]["MasterIn"];
-            /** Pack Id */
-            pack_id?: string | null;
-            /** Pack Version */
-            pack_version?: string | null;
-            studio?: components["schemas"]["StudioFields"] | null;
-            /** Title */
-            title: string;
         };
         /** AuthorProjectRename */
         AuthorProjectRename: {
@@ -3532,137 +2903,6 @@ export interface components {
             world: string | null;
             /** World Version */
             world_version: string | null;
-        };
-        /** CampaignCreateIn */
-        CampaignCreateIn: {
-            /**
-             * @default {
-             *       "emotions": [],
-             *       "pillars": {},
-             *       "wishes": ""
-             *     }
-             */
-            brief?: components["schemas"]["BriefIn"];
-            /**
-             * Collect Window Sec
-             * @description окно сбора реплик до ответа мастера
-             * @default 60
-             */
-            collect_window_sec?: number;
-            /**
-             * @default {
-             *       "ability_methods": [
-             *         "standard_array",
-             *         "point_buy",
-             *         "roll"
-             *       ],
-             *       "review": "master",
-             *       "start_level": 1
-             *     }
-             */
-            creation_rules?: components["schemas"]["CreationRulesIn"];
-            /**
-             * Difficulty
-             * @default normal
-             * @enum {string}
-             */
-            difficulty?: "easy" | "normal" | "hard" | "deadly";
-            /** Excluded Themes */
-            excluded_themes?: string[];
-            /**
-             * Leveling
-             * @description рост уровней: xp — по опыту SRD, milestone — по вехам сюжета
-             * @default xp
-             * @enum {string}
-             */
-            leveling?: "xp" | "milestone";
-            /**
-             * @default {
-             *       "type": "agent"
-             *     }
-             */
-            master?: components["schemas"]["MasterIn"];
-            /**
-             * Module Hook
-             * @description зацепка книги для вступления
-             */
-            module_hook?: string | null;
-            /**
-             * Module Id
-             * @description готовое приключение вместо анкеты и пакета мира
-             */
-            module_id?: string | null;
-            /** Name */
-            name: string;
-            narrative?: components["schemas"]["NarrativeSettingsIn"] | null;
-            /**
-             * Narrative Mode
-             * @description Режим адаптации сюжета
-             * @default adaptive
-             * @enum {string}
-             */
-            narrative_mode?: "strict" | "adaptive";
-            /**
-             * Owner Plays
-             * @description владелец, если он не мастер, сразу занимает место игрока
-             * @default true
-             */
-            owner_plays?: boolean;
-            /** Pack Id */
-            pack_id?: string | null;
-            /** Pack Version */
-            pack_version?: string | null;
-            /** Players */
-            players?: number | null;
-            /**
-             * Public Intro
-             * @default
-             */
-            public_intro?: string;
-            /**
-             * Test Mode
-             * @description тестовая кампания: видны черновые записи пакета
-             * @default false
-             */
-            test_mode?: boolean;
-            /**
-             * Tts Enabled
-             * @description TTS Enabled
-             * @default true
-             */
-            tts_enabled?: boolean;
-            /** Tts Intro Enabled */
-            tts_intro_enabled?: boolean | null;
-            /** Tts Intro Voice */
-            tts_intro_voice?: string | null;
-            /** Tts Line Enabled */
-            tts_line_enabled?: boolean | null;
-            /** Tts Line Provider */
-            tts_line_provider?: ("gemini" | "voicestudio") | null;
-            /** Tts Line Voice */
-            tts_line_voice?: string | null;
-            /**
-             * Tts Provider
-             * @description TTS Provider
-             * @default gemini
-             */
-            tts_provider?: string;
-            /** Tts Text Enabled */
-            tts_text_enabled?: boolean | null;
-            /** Tts Text Provider */
-            tts_text_provider?: ("gemini" | "voicestudio") | null;
-            /** Tts Text Voice */
-            tts_text_voice?: string | null;
-            /**
-             * Tts Voice
-             * @description голос озвучки мастера (TTS)
-             */
-            tts_voice?: string | null;
-            /**
-             * Turn Timeout Sec
-             * @default 300
-             */
-            turn_timeout_sec?: number;
         };
         /** CampaignOut */
         CampaignOut: {
@@ -3771,8 +3011,6 @@ export interface components {
             tts_text_voice?: string | null;
             /** Tts Voice */
             tts_voice?: string | null;
-            /** Turn Limit */
-            turn_limit?: number | null;
             /** Turn Timeout Sec */
             turn_timeout_sec?: number | null;
             /** Voting Duration Sec */
@@ -3855,7 +3093,7 @@ export interface components {
         };
         /**
          * CatalogEntryOut
-         * @description A published world in the shared catalog: the public summary only, never the bundle.
+         * @description A listed JSON v2 world in the shared catalog: public summary only, never the author document.
          */
         CatalogEntryOut: {
             /** Author Name */
@@ -3864,7 +3102,7 @@ export interface components {
             cover_thumbnail_url?: string | null;
             /**
              * Imported Adventure
-             * @default false
+             * @default true
              */
             imported_adventure?: boolean;
             /** Project Id */
@@ -4066,24 +3304,6 @@ export interface components {
             /** Thumbnail Url */
             thumbnail_url: string | null;
         };
-        /** CreationDialogue */
-        CreationDialogue: {
-            /** Notes */
-            notes?: string[];
-            /** Project Id */
-            project_id: string;
-            /** Question */
-            question?: string | null;
-            /** Source Revision */
-            source_revision: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "questions" | "ready";
-            /** Suggestions */
-            suggestions?: components["schemas"]["FieldSuggestion"][];
-        };
         /** CreationIn */
         CreationIn: {
             /** Campaign Id */
@@ -4092,31 +3312,24 @@ export interface components {
             /** Target Id */
             target_id?: string | null;
         };
-        /**
-         * CreationRulesIn
-         * @description Настройки создания персонажа (раздел 5.1).
-         */
-        CreationRulesIn: {
+        /** DraftAssistantSource */
+        DraftAssistantSource: {
+            /** Base Revision */
+            base_revision: number;
+            /** Document */
+            document?: {
+                [key: string]: unknown;
+            } | null;
             /**
-             * Ability Methods
-             * @default [
-             *       "standard_array",
-             *       "point_buy",
-             *       "roll"
-             *     ]
+             * Draft Id
+             * Format: uuid
              */
-            ability_methods?: ("standard_array" | "point_buy" | "roll")[];
+            draft_id: string;
             /**
-             * Review
-             * @default master
+             * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            review?: "master" | "auto";
-            /**
-             * Start Level
-             * @default 1
-             */
-            start_level?: number;
+            kind: "draft";
         };
         /** DraftDetail */
         DraftDetail: {
@@ -4130,11 +3343,6 @@ export interface components {
             revision: number;
             /** Title */
             title: string;
-        };
-        /** DraftPatch */
-        DraftPatch: {
-            /** Operations */
-            operations?: (components["schemas"]["SetLore"] | components["schemas"]["SetPlotText"] | components["schemas"]["UpdatePlotObject"] | components["schemas"]["UpdateItem"] | components["schemas"]["SetPlacement"] | components["schemas"]["UpsertRoute"] | components["schemas"]["RemoveObject"] | components["schemas"]["EditMap"])[];
         };
         /** DraftSummary */
         DraftSummary: {
@@ -4157,70 +3365,6 @@ export interface components {
         /** EditIn */
         EditIn: {
             edit: components["schemas"]["HeroEdit"];
-            /** Request Key */
-            request_key: string;
-        };
-        /** EditMap */
-        EditMap: {
-            /** Location Ref */
-            location_ref: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "edit_map";
-            /** Spatial */
-            spatial: {
-                [key: string]: unknown;
-            };
-        };
-        /** EditProposal */
-        EditProposal: {
-            /**
-             * Affected
-             * @default []
-             */
-            affected?: components["schemas"]["ResultRef"][];
-            /** Base Revision */
-            base_revision: number;
-            patch: components["schemas"]["DraftPatch"];
-            /**
-             * Summary
-             * @default
-             */
-            summary?: string;
-        };
-        /** EditRequest */
-        EditRequest: {
-            /** Base Revision */
-            base_revision: number;
-            /** Instruction */
-            instruction: string;
-        };
-        /** EditResult */
-        EditResult: {
-            /**
-             * Affected
-             * @default []
-             */
-            affected?: components["schemas"]["ResultRef"][];
-            /** Applied */
-            applied: boolean;
-            /**
-             * Blocked By
-             * @default []
-             */
-            blocked_by?: components["schemas"]["ResultRef"][];
-            /** Draft Revision */
-            draft_revision: number;
-            /** Event Id */
-            event_id?: string | null;
-        };
-        /** EditsRequest */
-        EditsRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            patch: components["schemas"]["DraftPatch"];
             /** Request Key */
             request_key: string;
         };
@@ -4789,19 +3933,6 @@ export interface components {
              */
             type: "state.snapshot";
         };
-        /**
-         * FieldSuggestion
-         * @description A proposal for one text field. Only the author applies it; secrets are never suggested.
-         */
-        FieldSuggestion: {
-            /**
-             * Field
-             * @enum {string}
-             */
-            field: "premise" | "world" | "laws" | "inhabitants" | "powers" | "history" | "start" | "style" | "public_text";
-            /** Text */
-            text: string;
-        };
         /** GameItemAction */
         GameItemAction: {
             /** Item Id */
@@ -4849,21 +3980,6 @@ export interface components {
             status: "unexamined" | "pending" | "ready" | "blocked";
             /** Target Id */
             target_id: string;
-        };
-        /** Grid */
-        Grid: {
-            /** Bottom */
-            bottom: number;
-            /** Cols */
-            cols: number;
-            /** Left */
-            left: number;
-            /** Right */
-            right: number;
-            /** Rows */
-            rows: number;
-            /** Top */
-            top: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -5030,155 +4146,6 @@ export interface components {
              */
             server_provider: "comfyui" | "gemini";
         };
-        /** ImportIn */
-        ImportIn: {
-            /**
-             * Note
-             * @default
-             */
-            note?: string;
-        };
-        /** ImportPlotRequest */
-        ImportPlotRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            /** Plan */
-            plan: {
-                [key: string]: unknown;
-            };
-            /** Request Key */
-            request_key: string;
-        };
-        /** ImportResult */
-        ImportResult: {
-            /**
-             * Cleared Entities
-             * @default 0
-             */
-            cleared_entities?: number;
-            /** Plan Version Id */
-            plan_version_id: string;
-            /**
-             * Source
-             * @default import
-             */
-            source?: string;
-        };
-        /**
-         * InstanceOptions
-         * @description The table settings of the campaign wizard; the adventure itself comes from the version.
-         */
-        InstanceOptions: {
-            creation_rules?: components["schemas"]["CreationRulesIn"];
-            /** Excluded Themes */
-            excluded_themes?: string[];
-            /**
-             * Leveling
-             * @default xp
-             * @enum {string}
-             */
-            leveling?: "xp" | "milestone";
-            master?: components["schemas"]["MasterIn"];
-            /** Name */
-            name: string;
-            /**
-             * Owner Plays
-             * @default true
-             */
-            owner_plays?: boolean;
-            /**
-             * Players
-             * @default 4
-             */
-            players?: number;
-            /** Public Intro */
-            public_intro?: string | null;
-            /**
-             * Tts Enabled
-             * @default true
-             */
-            tts_enabled?: boolean;
-        };
-        /** IntroDraftIn */
-        IntroDraftIn: {
-            /** Hook Id */
-            hook_id?: string | null;
-            /** Provider */
-            provider?: string | null;
-            /**
-             * Text
-             * @description свой текст: только озвучить его
-             */
-            text?: string | null;
-            /** Voice */
-            voice?: string | null;
-        };
-        /** IntroOut */
-        IntroOut: {
-            /**
-             * Current
-             * @default false
-             */
-            current?: boolean;
-            /**
-             * Parts
-             * @default 0
-             */
-            parts?: number;
-            /** Provider */
-            provider?: string | null;
-            /** Providers */
-            providers?: {
-                [key: string]: boolean;
-            };
-            /**
-             * Text
-             * @default
-             */
-            text?: string;
-            /** Voice */
-            voice?: string | null;
-            /** Voices */
-            voices?: components["schemas"]["IntroVoiceOut"][];
-        };
-        /** IntroRequest */
-        IntroRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            /**
-             * Provider
-             * @enum {string}
-             */
-            provider: "voicestudio" | "gemini" | "none";
-            /** Request Key */
-            request_key: string;
-            /**
-             * Rewrite
-             * @default true
-             */
-            rewrite?: boolean;
-            /** Voice */
-            voice?: string | null;
-            /**
-             * Voiced
-             * @default true
-             */
-            voiced?: boolean;
-        };
-        /** IntroTextRequest */
-        IntroTextRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            /** Text */
-            text: string;
-        };
-        /** IntroVoiceOut */
-        IntroVoiceOut: {
-            /** Duration */
-            duration?: number | null;
-            /** Id */
-            id: string;
-        };
         /** InvestmentAnswer */
         InvestmentAnswer: {
             /**
@@ -5234,24 +4201,6 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
-        /** JobOut */
-        JobOut: {
-            /**
-             * Attempt Count
-             * @default 0
-             */
-            attempt_count?: number;
-            /** Error Code */
-            error_code?: string | null;
-            /** Id */
-            id: string;
-            /** Source Revision */
-            source_revision: number;
-            /** Stage */
-            stage: string;
-            /** Status */
-            status: string;
-        };
         /** KnowledgeRevealed */
         KnowledgeRevealed: {
             /** Entity Id */
@@ -5263,21 +4212,6 @@ export interface components {
             level?: unknown;
             /** Name */
             name: string | null;
-        };
-        /** LaunchReceipt */
-        LaunchReceipt: {
-            /** Adventure Version Id */
-            adventure_version_id: string;
-            /** Campaign Id */
-            campaign_id: string;
-            /** Url */
-            url: string;
-        };
-        /** LaunchRequest */
-        LaunchRequest: {
-            options?: components["schemas"]["InstanceOptions"] | null;
-            /** Request Key */
-            request_key: string;
         };
         /** LocationArtworkIn */
         LocationArtworkIn: {
@@ -6026,29 +4960,6 @@ export interface components {
              */
             to?: string | null;
         };
-        /** Mark */
-        Mark: {
-            /** Blocked */
-            blocked?: number[][];
-            /** Cells */
-            cells?: number[][];
-            /** Number */
-            number: string;
-            /** Passages */
-            passages?: components["schemas"]["PassageMark"][];
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
-        };
-        /** MarksIn */
-        MarksIn: {
-            grid?: components["schemas"]["Grid"] | null;
-            /** Location Id */
-            location_id: string;
-            /** Marks */
-            marks?: components["schemas"]["Mark"][];
-        };
         /** MasterCharacterIn */
         MasterCharacterIn: {
             /** Core */
@@ -6385,6 +5296,33 @@ export interface components {
             /** Policy Version */
             policy_version?: string | null;
         };
+        /** NodeFieldChange */
+        NodeFieldChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "title" | "description" | "objective" | "npc_line";
+            /** Line Index */
+            line_index?: number | null;
+            /** Npc Id */
+            npc_id?: string | null;
+            /** Npc Title */
+            npc_title?: string | null;
+        };
+        /** NodeProposal */
+        NodeProposal: {
+            /** Base Revision */
+            base_revision: number;
+            /** Changes */
+            changes: components["schemas"]["NodeFieldChange"][];
+            /** Node Id */
+            node_id: string;
+        };
         /** NoteIn */
         NoteIn: {
             /** Cause */
@@ -6498,88 +5436,6 @@ export interface components {
             /** Location Id */
             location_id: string;
         };
-        /** OverviewArea */
-        OverviewArea: {
-            /** Area Ref */
-            area_ref: string;
-            /**
-             * Entry
-             * @default false
-             */
-            entry?: boolean;
-            /** Items */
-            items?: string[];
-            /** Name */
-            name: string;
-            /** Npcs */
-            npcs?: string[];
-            /**
-             * Secret
-             * @default false
-             */
-            secret?: boolean;
-        };
-        /** OverviewLocation */
-        OverviewLocation: {
-            /** Areas */
-            areas?: components["schemas"]["OverviewArea"][];
-            /** Name */
-            name: string;
-            /** Passages */
-            passages?: components["schemas"]["OverviewPassage"][];
-            /** Ref */
-            ref: string;
-            /** Region */
-            region?: string | null;
-        };
-        /**
-         * OverviewPassage
-         * @description A passage inside one place, between two of its areas, or out of the place (``to_area`` is None).
-         */
-        OverviewPassage: {
-            /** From Area */
-            from_area: string;
-            /**
-             * Hidden
-             * @default false
-             */
-            hidden?: boolean;
-            /**
-             * Kind
-             * @default
-             */
-            kind?: string;
-            /**
-             * Name
-             * @default
-             */
-            name?: string;
-            /** To Area */
-            to_area?: string | null;
-        };
-        /** OverviewRoute */
-        OverviewRoute: {
-            /**
-             * Bidirectional
-             * @default true
-             */
-            bidirectional?: boolean;
-            /** From Area */
-            from_area?: string | null;
-            /** From Ref */
-            from_ref: string;
-            /**
-             * Hidden
-             * @default false
-             */
-            hidden?: boolean;
-            /** Ref */
-            ref: string;
-            /** To Area */
-            to_area?: string | null;
-            /** To Ref */
-            to_ref: string;
-        };
         /** PartyMember */
         PartyMember: {
             /** Hero Name */
@@ -6614,24 +5470,6 @@ export interface components {
             names: string[];
             /** Place */
             place: string | null;
-        };
-        /** PassageMark */
-        PassageMark: {
-            /** Cell */
-            cell: number[];
-            /**
-             * Kind
-             * @default passage
-             * @enum {string}
-             */
-            kind?: "passage" | "door" | "arch" | "stairs" | "hatch" | "gap" | "bars";
-            /**
-             * Side
-             * @enum {string}
-             */
-            side: "n" | "e" | "s" | "w";
-            /** To */
-            to: string;
         };
         /** PasswordIn */
         PasswordIn: {
@@ -6782,55 +5620,6 @@ export interface components {
             /** Variants */
             variants: components["schemas"]["Variant"][];
         };
-        /** PreparationView */
-        PreparationView: {
-            /** Budget Usd */
-            budget_usd?: number | null;
-            /** Content */
-            content?: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Cost Unknown
-             * @default false
-             */
-            cost_unknown?: boolean;
-            /** Draft Revision */
-            draft_revision: number;
-            /** Project Id */
-            project_id: string;
-            /**
-             * Spent Usd
-             * @default 0
-             */
-            spent_usd?: number;
-            /**
-             * Stages
-             * @default []
-             */
-            stages?: components["schemas"]["StageStatus"][];
-            /**
-             * Stale
-             * @default []
-             */
-            stale?: string[];
-        };
-        /** PrepareRequest */
-        PrepareRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            /**
-             * Regenerate
-             * @default false
-             */
-            regenerate?: boolean;
-            /** Request Key */
-            request_key: string;
-            /** Stage */
-            stage: string;
-            /** Target Ref */
-            target_ref?: string | null;
-        };
         /** PresenceChanged */
         PresenceChanged: {
             /** Seat Id */
@@ -6840,6 +5629,18 @@ export interface components {
              * @enum {string}
              */
             status: "online" | "reconnecting" | "offline";
+        };
+        /** PreviewAssistantSource */
+        PreviewAssistantSource: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "preview";
         };
         /** ProfileOut */
         ProfileOut: {
@@ -6858,6 +5659,22 @@ export interface components {
             };
             user: components["schemas"]["UserOut"];
         };
+        /** ProjectAssistantSource */
+        ProjectAssistantSource: {
+            /** Base Revision */
+            base_revision: number;
+            /** Document */
+            document?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "project";
+            /** Project Id */
+            project_id: string;
+        };
         /** ProjectDetail */
         ProjectDetail: {
             brief?: components["schemas"]["BriefIn"];
@@ -6869,7 +5686,7 @@ export interface components {
             id: string;
             /**
              * Imported Adventure
-             * @default false
+             * @default true
              */
             imported_adventure?: boolean;
             /** Latest Version */
@@ -6903,7 +5720,7 @@ export interface components {
             id: string;
             /**
              * Imported Adventure
-             * @default false
+             * @default true
              */
             imported_adventure?: boolean;
             /** Latest Version */
@@ -6922,16 +5739,9 @@ export interface components {
             /** Title */
             title: string;
         };
-        /**
-         * ProjectView
-         * @description Summary and full are different DTOs: the spoiler-free one has no ``content`` field at all.
-         */
+        /** ProjectView */
         ProjectView: {
-            preparation: components["schemas"]["PreparationView"];
             project: components["schemas"]["ProjectDetail"];
-            /** Published */
-            published?: components["schemas"]["PublishedBrief"][];
-            validation?: components["schemas"]["ValidationSummary"] | null;
         };
         /** PromoteAdventureDraft */
         PromoteAdventureDraft: {
@@ -6966,24 +5776,6 @@ export interface components {
             technical_model: string | null;
             /** Title */
             title: string;
-        };
-        /** PublishRequest */
-        PublishRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            /** Request Key */
-            request_key: string;
-        };
-        /** PublishedBrief */
-        PublishedBrief: {
-            /** Id */
-            id: string;
-            /** Published At */
-            published_at: string;
-            /** Source Revision */
-            source_revision: number;
-            /** Version */
-            version: number;
         };
         /** QuestEvidence */
         QuestEvidence: {
@@ -7045,27 +5837,10 @@ export interface components {
             /** Password */
             password: string;
         };
-        /** RemoveObject */
-        RemoveObject: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "remove_object";
-            /** Ref */
-            ref: string;
-        };
         /** RequestKey */
         RequestKey: {
             /** Request Key */
             request_key: string;
-        };
-        /** ResultRef */
-        ResultRef: {
-            /** Kind */
-            kind: string;
-            /** Ref */
-            ref: string;
         };
         /** RevisionIn */
         RevisionIn: {
@@ -7170,8 +5945,6 @@ export interface components {
              * @default 60
              */
             roll_duration_sec?: number;
-            /** Turn Limit */
-            turn_limit?: number | null;
             /**
              * Voting Duration Sec
              * @default 60
@@ -7194,7 +5967,7 @@ export interface components {
             roll_duration_sec: number;
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              */
             schema_version?: number;
             /** Session Id */
@@ -7203,8 +5976,6 @@ export interface components {
             settings_locked: boolean;
             /** Status */
             status: string;
-            /** Turn Limit */
-            turn_limit?: number | null;
             /** Turns Played */
             turns_played: number;
             /** Url */
@@ -7354,7 +6125,7 @@ export interface components {
             roll_duration_sec: number;
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              */
             schema_version?: number;
             /** Session Id */
@@ -7367,8 +6138,6 @@ export interface components {
             } | null;
             /** Status */
             status: string;
-            /** Turn Limit */
-            turn_limit?: number | null;
             /** Turn Number */
             turn_number?: number | null;
             /** Turns Played */
@@ -7424,8 +6193,6 @@ export interface components {
             collect_duration_sec?: number | null;
             /** Roll Duration Sec */
             roll_duration_sec?: number | null;
-            /** Turn Limit */
-            turn_limit?: number | null;
             /** Voting Duration Sec */
             voting_duration_sec?: number | null;
         };
@@ -7523,7 +6290,7 @@ export interface components {
             scene_ready_count?: number;
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              */
             schema_version?: number;
             /** Selected Card Id */
@@ -7539,11 +6306,6 @@ export interface components {
             status: string;
             /** Submitted Count */
             submitted_count: number;
-            /**
-             * Turn Limit
-             * @default null
-             */
-            turn_limit?: number | null;
             /**
              * Turn Number
              * @default null
@@ -7570,7 +6332,7 @@ export interface components {
             roll_duration_sec: number;
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              */
             schema_version?: number;
             /** Session Id */
@@ -7579,8 +6341,6 @@ export interface components {
             settings_locked: boolean;
             /** Status */
             status: string;
-            /** Turn Limit */
-            turn_limit?: number | null;
             /** Turns Played */
             turns_played: number;
             /** Voting Duration Sec */
@@ -7600,7 +6360,7 @@ export interface components {
             roll_duration_sec: number;
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              */
             schema_version: number;
             /** Session Id */
@@ -7609,8 +6369,6 @@ export interface components {
             settings_locked: boolean;
             /** Status */
             status: string;
-            /** Turn Limit */
-            turn_limit: number | null;
             /** Turns Played */
             turns_played: number;
             /** Voting Duration Sec */
@@ -7755,48 +6513,6 @@ export interface components {
             /** Recap */
             recap: string;
         };
-        /** SetLore */
-        SetLore: {
-            /** Fields */
-            fields: {
-                [key: string]: string | string[] | {
-                    [key: string]: string;
-                }[];
-            };
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "set_lore";
-        };
-        /** SetPlacement */
-        SetPlacement: {
-            /** Area Ref */
-            area_ref?: string | null;
-            /** Container Ref */
-            container_ref?: string | null;
-            /** Location Ref */
-            location_ref: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "set_placement";
-            /** Ref */
-            ref: string;
-        };
-        /** SetPlotText */
-        SetPlotText: {
-            /** Fields */
-            fields: {
-                [key: string]: string;
-            };
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "set_plot_text";
-        };
         /** SfxInput */
         SfxInput: {
             /**
@@ -7874,48 +6590,6 @@ export interface components {
             pinned?: boolean | null;
             /** Title */
             title?: string | null;
-        };
-        /** StageReceipt */
-        StageReceipt: {
-            /** Job Id */
-            job_id: string;
-            /** Source Revision */
-            source_revision: number;
-            /** Stage */
-            stage: string;
-            /** Status */
-            status: string;
-        };
-        /** StageStatus */
-        StageStatus: {
-            /** Error Code */
-            error_code?: string | null;
-            /** Job Id */
-            job_id?: string | null;
-            /** Source Revision */
-            source_revision?: number | null;
-            /** Stage */
-            stage: string;
-            /**
-             * Status
-             * @default not_requested
-             */
-            status?: string;
-        };
-        /** StageTask */
-        StageTask: {
-            /** How */
-            how: string;
-            /** Schema */
-            schema: {
-                [key: string]: unknown;
-            };
-            /** Stage */
-            stage: string;
-            /** System */
-            system: string;
-            /** User */
-            user: string;
         };
         /** StandIn */
         StandIn: {
@@ -8095,153 +6769,6 @@ export interface components {
             /** Votes */
             votes: components["schemas"]["Vote"][];
         };
-        /**
-         * StudioDraft
-         * @description Proposed text for the fields; an empty string means "nothing offered".
-         */
-        StudioDraft: {
-            /**
-             * History
-             * @default
-             */
-            history?: string;
-            /**
-             * Inhabitants
-             * @default
-             */
-            inhabitants?: string;
-            /**
-             * Laws
-             * @default
-             */
-            laws?: string;
-            /**
-             * Powers
-             * @default
-             */
-            powers?: string;
-            /**
-             * Premise
-             * @default
-             */
-            premise?: string;
-            /**
-             * Public Text
-             * @default
-             */
-            public_text?: string;
-            /**
-             * Start
-             * @default
-             */
-            start?: string;
-            /**
-             * Style
-             * @default
-             */
-            style?: string;
-            /**
-             * World
-             * @default
-             */
-            world?: string;
-        };
-        /** StudioDraftRequest */
-        StudioDraftRequest: {
-            /** Idea */
-            idea: string;
-        };
-        /**
-         * StudioFields
-         * @description Author-owned world facts. Only public_text is intended for players before play.
-         */
-        StudioFields: {
-            /**
-             * Difficulty
-             * @default normal
-             * @enum {string}
-             */
-            difficulty?: "easy" | "normal" | "hard" | "deadly";
-            /** Excluded Themes */
-            excluded_themes?: string[];
-            /**
-             * History
-             * @default
-             */
-            history?: string;
-            /**
-             * Inhabitants
-             * @default
-             */
-            inhabitants?: string;
-            /**
-             * Laws
-             * @default
-             */
-            laws?: string;
-            /**
-             * Powers
-             * @default
-             */
-            powers?: string;
-            /**
-             * Premise
-             * @default
-             */
-            premise?: string;
-            /**
-             * Public Text
-             * @default
-             */
-            public_text?: string;
-            /**
-             * Secret Text
-             * @default
-             */
-            secret_text?: string;
-            /**
-             * Start
-             * @default
-             */
-            start?: string;
-            /**
-             * Style
-             * @default
-             */
-            style?: string;
-            /** Title */
-            title: string;
-            /**
-             * World
-             * @default
-             */
-            world?: string;
-        };
-        /** StudioReviewRequest */
-        StudioReviewRequest: {
-            /**
-             * Answer
-             * @default
-             */
-            answer?: string;
-            /** Expected Revision */
-            expected_revision: number;
-        };
-        /** StudioSaveRequest */
-        StudioSaveRequest: {
-            /** Expected Revision */
-            expected_revision: number;
-            fields: components["schemas"]["StudioFields"];
-        };
-        /** StudioView */
-        StudioView: {
-            /** Draft Revision */
-            draft_revision: number;
-            fields: components["schemas"]["StudioFields"];
-            /** Project Id */
-            project_id: string;
-            review?: components["schemas"]["CreationDialogue"] | null;
-        };
         /** TokenOut */
         TokenOut: {
             /** Token */
@@ -8384,58 +6911,6 @@ export interface components {
              */
             xp?: string;
         };
-        /** UpdateItem */
-        UpdateItem: {
-            /** Fields */
-            fields: {
-                [key: string]: string;
-            };
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "update_item";
-            /** Ref */
-            ref: string;
-        };
-        /** UpdatePlotObject */
-        UpdatePlotObject: {
-            /** Fields */
-            fields: {
-                [key: string]: string;
-            };
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "update_plot_object";
-            /** Ref */
-            ref: string;
-        };
-        /** UpsertRoute */
-        UpsertRoute: {
-            /**
-             * Bidirectional
-             * @default true
-             */
-            bidirectional?: boolean;
-            /** From */
-            from: string;
-            /**
-             * Hidden
-             * @default false
-             */
-            hidden?: boolean;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "upsert_route";
-            /** Ref */
-            ref: string;
-            /** To */
-            to: string;
-        };
         /** UserCreateIn */
         UserCreateIn: {
             /** Name */
@@ -8483,55 +6958,6 @@ export interface components {
             /** Error Type */
             type: string;
         };
-        /** ValidationIssue */
-        ValidationIssue: {
-            /** Code */
-            code: string;
-            /**
-             * Message
-             * @default
-             */
-            message?: string;
-            /** Object Ref */
-            object_ref?: string | null;
-            /**
-             * Related Refs
-             * @default []
-             */
-            related_refs?: string[];
-        };
-        /** ValidationReport */
-        ValidationReport: {
-            /** Coverage */
-            coverage?: {
-                [key: string]: number;
-            };
-            /**
-             * Errors
-             * @default []
-             */
-            errors?: components["schemas"]["ValidationIssue"][];
-            /** Source Digest */
-            source_digest: string;
-            /** Source Revision */
-            source_revision: number;
-            /**
-             * Warnings
-             * @default []
-             */
-            warnings?: components["schemas"]["ValidationIssue"][];
-        };
-        /** ValidationSummary */
-        ValidationSummary: {
-            /** Current */
-            current: boolean;
-            /** Errors */
-            errors: number;
-            /** Source Revision */
-            source_revision: number;
-            /** Warnings */
-            warnings: number;
-        };
         /** Variant */
         Variant: {
             /** Id */
@@ -8540,25 +6966,6 @@ export interface components {
             image_url: string;
             /** Thumbnail Url */
             thumbnail_url: string;
-        };
-        /** VersionOut */
-        VersionOut: {
-            /** Id */
-            id: string;
-            /** Project Id */
-            project_id: string;
-            /** Project Title */
-            project_title?: string | null;
-            /** Public Summary */
-            public_summary: {
-                [key: string]: unknown;
-            };
-            /** Published At */
-            published_at: string;
-            /** Source Revision */
-            source_revision: number;
-            /** Version */
-            version: number;
         };
         /** Vote */
         Vote: {
@@ -8588,17 +6995,6 @@ export interface components {
             /** Who */
             who: string;
         };
-        /** WorldOverview */
-        WorldOverview: {
-            /** Locations */
-            locations?: components["schemas"]["OverviewLocation"][];
-            /** Regions */
-            regions?: {
-                [key: string]: string;
-            };
-            /** Routes */
-            routes?: components["schemas"]["OverviewRoute"][];
-        };
     };
     responses: never;
     parameters: never;
@@ -8607,24 +7003,22 @@ export interface components {
     pathItems: never;
 }
 export type AbilityScores = components['schemas']['AbilityScores'];
-export type AcceptStaleRequest = components['schemas']['AcceptStaleRequest'];
 export type ActorDerived = components['schemas']['ActorDerived'];
+export type AdventureAssistantReply = components['schemas']['AdventureAssistantReply'];
+export type AdventureAssistantRequest = components['schemas']['AdventureAssistantRequest'];
 export type AnswerIn = components['schemas']['AnswerIn'];
+export type AssistantHistoryEntry = components['schemas']['AssistantHistoryEntry'];
 export type AudioAttribution = components['schemas']['AudioAttribution'];
 export type AudioSfxReady = components['schemas']['AudioSfxReady'];
 export type AudioState = components['schemas']['AudioState'];
 export type AudioTrack = components['schemas']['AudioTrack'];
 export type AuthOk = components['schemas']['AuthOk'];
-export type AuthorMapArea = components['schemas']['AuthorMapArea'];
-export type AuthorMapOut = components['schemas']['AuthorMapOut'];
-export type AuthorProjectCreate = components['schemas']['AuthorProjectCreate'];
 export type AuthorProjectRename = components['schemas']['AuthorProjectRename'];
 export type Bond = components['schemas']['Bond'];
 export type BondAnswerIn = components['schemas']['BondAnswerIn'];
 export type BondsIn = components['schemas']['BondsIn'];
 export type BriefIn = components['schemas']['BriefIn'];
 export type CampaignCard = components['schemas']['CampaignCard'];
-export type CampaignCreateIn = components['schemas']['CampaignCreateIn'];
 export type CampaignOut = components['schemas']['CampaignOut'];
 export type CampaignPatchIn = components['schemas']['CampaignPatchIn'];
 export type CampaignPersonaOut = components['schemas']['CampaignPersonaOut'];
@@ -8647,19 +7041,12 @@ export type ChatMessage = components['schemas']['ChatMessage'];
 export type CompanionPublic = components['schemas']['CompanionPublic'];
 export type CoverIn = components['schemas']['CoverIn'];
 export type CoverOut = components['schemas']['CoverOut'];
-export type CreationDialogue = components['schemas']['CreationDialogue'];
 export type CreationIn = components['schemas']['CreationIn'];
-export type CreationRulesIn = components['schemas']['CreationRulesIn'];
+export type DraftAssistantSource = components['schemas']['DraftAssistantSource'];
 export type DraftDetail = components['schemas']['DraftDetail'];
-export type DraftPatch = components['schemas']['DraftPatch'];
 export type DraftSummary = components['schemas']['DraftSummary'];
 export type DraftWrite = components['schemas']['DraftWrite'];
 export type EditIn = components['schemas']['EditIn'];
-export type EditMap = components['schemas']['EditMap'];
-export type EditProposal = components['schemas']['EditProposal'];
-export type EditRequest = components['schemas']['EditRequest'];
-export type EditResult = components['schemas']['EditResult'];
-export type EditsRequest = components['schemas']['EditsRequest'];
 export type Empty = components['schemas']['Empty'];
 export type EntityCard = components['schemas']['EntityCard'];
 export type Epilogue = components['schemas']['Epilogue'];
@@ -8705,12 +7092,10 @@ export type Event_session_summary = components['schemas']['Event_session_summary
 export type Event_stat_explained = components['schemas']['Event_stat_explained'];
 export type Event_state_actions = components['schemas']['Event_state_actions'];
 export type Event_state_snapshot = components['schemas']['Event_state_snapshot'];
-export type FieldSuggestion = components['schemas']['FieldSuggestion'];
 export type GameItemAction = components['schemas']['GameItemAction'];
 export type GenerateIn = components['schemas']['GenerateIn'];
 export type GeneratedObject = components['schemas']['GeneratedObject'];
 export type GenerationStatusOut = components['schemas']['GenerationStatusOut'];
-export type Grid = components['schemas']['Grid'];
 export type HTTPValidationError = components['schemas']['HTTPValidationError'];
 export type HeroBudget = components['schemas']['HeroBudget'];
 export type HeroCard = components['schemas']['HeroCard'];
@@ -8720,24 +7105,12 @@ export type HeroPublic = components['schemas']['HeroPublic'];
 export type ImageGenerationCheckOut = components['schemas']['ImageGenerationCheckOut'];
 export type ImageGenerationIn = components['schemas']['ImageGenerationIn'];
 export type ImageGenerationOut = components['schemas']['ImageGenerationOut'];
-export type ImportIn = components['schemas']['ImportIn'];
-export type ImportPlotRequest = components['schemas']['ImportPlotRequest'];
-export type ImportResult = components['schemas']['ImportResult'];
-export type InstanceOptions = components['schemas']['InstanceOptions'];
-export type IntroDraftIn = components['schemas']['IntroDraftIn'];
-export type IntroOut = components['schemas']['IntroOut'];
-export type IntroRequest = components['schemas']['IntroRequest'];
-export type IntroTextRequest = components['schemas']['IntroTextRequest'];
-export type IntroVoiceOut = components['schemas']['IntroVoiceOut'];
 export type InvestmentAnswer = components['schemas']['InvestmentAnswer'];
 export type InvestmentDecision = components['schemas']['InvestmentDecision'];
 export type InviteCreateIn = components['schemas']['InviteCreateIn'];
 export type InviteOut = components['schemas']['InviteOut'];
 export type InvitePreviewOut = components['schemas']['InvitePreviewOut'];
-export type JobOut = components['schemas']['JobOut'];
 export type KnowledgeRevealed = components['schemas']['KnowledgeRevealed'];
-export type LaunchReceipt = components['schemas']['LaunchReceipt'];
-export type LaunchRequest = components['schemas']['LaunchRequest'];
 export type LocationArtworkIn = components['schemas']['LocationArtworkIn'];
 export type LocationArtworkOut = components['schemas']['LocationArtworkOut'];
 export type LocationPresentation = components['schemas']['LocationPresentation'];
@@ -8769,8 +7142,6 @@ export type MapThing = components['schemas']['MapThing'];
 export type MapToken = components['schemas']['MapToken'];
 export type MapTraverseResult = components['schemas']['MapTraverseResult'];
 export type MapUnplacedExit = components['schemas']['MapUnplacedExit'];
-export type Mark = components['schemas']['Mark'];
-export type MarksIn = components['schemas']['MarksIn'];
 export type MasterCharacterIn = components['schemas']['MasterCharacterIn'];
 export type MasterDraftIn = components['schemas']['MasterDraftIn'];
 export type MasterIn = components['schemas']['MasterIn'];
@@ -8797,6 +7168,8 @@ export type MessageWithdrawn = components['schemas']['MessageWithdrawn'];
 export type ModelCheckIn = components['schemas']['ModelCheckIn'];
 export type NarrationRetryOut = components['schemas']['NarrationRetryOut'];
 export type NarrativeSettingsIn = components['schemas']['NarrativeSettingsIn'];
+export type NodeFieldChange = components['schemas']['NodeFieldChange'];
+export type NodeProposal = components['schemas']['NodeProposal'];
 export type NoteIn = components['schemas']['NoteIn'];
 export type ObjectIconIn = components['schemas']['ObjectIconIn'];
 export type ObjectIconItem = components['schemas']['ObjectIconItem'];
@@ -8806,13 +7179,8 @@ export type Option = components['schemas']['Option'];
 export type OrderEntry = components['schemas']['OrderEntry'];
 export type OrientationMapIn = components['schemas']['OrientationMapIn'];
 export type OrientationMapOut = components['schemas']['OrientationMapOut'];
-export type OverviewArea = components['schemas']['OverviewArea'];
-export type OverviewLocation = components['schemas']['OverviewLocation'];
-export type OverviewPassage = components['schemas']['OverviewPassage'];
-export type OverviewRoute = components['schemas']['OverviewRoute'];
 export type PartyMember = components['schemas']['PartyMember'];
 export type PartyPart = components['schemas']['PartyPart'];
-export type PassageMark = components['schemas']['PassageMark'];
 export type PasswordIn = components['schemas']['PasswordIn'];
 export type PendingReply = components['schemas']['PendingReply'];
 export type PersonaChoiceIn = components['schemas']['PersonaChoiceIn'];
@@ -8823,10 +7191,10 @@ export type Place = components['schemas']['Place'];
 export type PointAllocation = components['schemas']['PointAllocation'];
 export type PortraitIn = components['schemas']['PortraitIn'];
 export type PortraitsOut = components['schemas']['PortraitsOut'];
-export type PreparationView = components['schemas']['PreparationView'];
-export type PrepareRequest = components['schemas']['PrepareRequest'];
 export type PresenceChanged = components['schemas']['PresenceChanged'];
+export type PreviewAssistantSource = components['schemas']['PreviewAssistantSource'];
 export type ProfileOut = components['schemas']['ProfileOut'];
+export type ProjectAssistantSource = components['schemas']['ProjectAssistantSource'];
 export type ProjectDetail = components['schemas']['ProjectDetail'];
 export type ProjectSummary = components['schemas']['ProjectSummary'];
 export type ProjectView = components['schemas']['ProjectView'];
@@ -8834,16 +7202,12 @@ export type PromoteAdventureDraft = components['schemas']['PromoteAdventureDraft
 export type PromotedAdventureProject = components['schemas']['PromotedAdventureProject'];
 export type ProviderActivePatch = components['schemas']['ProviderActivePatch'];
 export type ProviderOut = components['schemas']['ProviderOut'];
-export type PublishRequest = components['schemas']['PublishRequest'];
-export type PublishedBrief = components['schemas']['PublishedBrief'];
 export type QuestEvidence = components['schemas']['QuestEvidence'];
 export type QuestProgress = components['schemas']['QuestProgress'];
 export type QuestTaskProgress = components['schemas']['QuestTaskProgress'];
 export type ReactionPrompt = components['schemas']['ReactionPrompt'];
 export type RegisterByInviteIn = components['schemas']['RegisterByInviteIn'];
-export type RemoveObject = components['schemas']['RemoveObject'];
 export type RequestKey = components['schemas']['RequestKey'];
-export type ResultRef = components['schemas']['ResultRef'];
 export type RevisionIn = components['schemas']['RevisionIn'];
 export type ScenarioCard = components['schemas']['ScenarioCard'];
 export type ScenarioDecisionPublic = components['schemas']['ScenarioDecisionPublic'];
@@ -8873,18 +7237,12 @@ export type SecretsIn = components['schemas']['SecretsIn'];
 export type SelectIn = components['schemas']['SelectIn'];
 export type ServerEvent = components['schemas']['ServerEvent'];
 export type SessionSummary = components['schemas']['SessionSummary'];
-export type SetLore = components['schemas']['SetLore'];
-export type SetPlacement = components['schemas']['SetPlacement'];
-export type SetPlotText = components['schemas']['SetPlotText'];
 export type SfxInput = components['schemas']['SfxInput'];
 export type SignupIn = components['schemas']['SignupIn'];
 export type SnapshotCampaign = components['schemas']['SnapshotCampaign'];
 export type SnapshotMe = components['schemas']['SnapshotMe'];
 export type SnapshotSession = components['schemas']['SnapshotSession'];
 export type SoundPatch = components['schemas']['SoundPatch'];
-export type StageReceipt = components['schemas']['StageReceipt'];
-export type StageStatus = components['schemas']['StageStatus'];
-export type StageTask = components['schemas']['StageTask'];
 export type StandIn = components['schemas']['StandIn'];
 export type StartingArmor = components['schemas']['StartingArmor'];
 export type StartingEquipment = components['schemas']['StartingEquipment'];
@@ -8892,31 +7250,17 @@ export type StartingWeapon = components['schemas']['StartingWeapon'];
 export type StatExplained = components['schemas']['StatExplained'];
 export type StateActions = components['schemas']['StateActions'];
 export type StateSnapshot = components['schemas']['StateSnapshot'];
-export type StudioDraft = components['schemas']['StudioDraft'];
-export type StudioDraftRequest = components['schemas']['StudioDraftRequest'];
-export type StudioFields = components['schemas']['StudioFields'];
-export type StudioReviewRequest = components['schemas']['StudioReviewRequest'];
-export type StudioSaveRequest = components['schemas']['StudioSaveRequest'];
-export type StudioView = components['schemas']['StudioView'];
 export type TokenOut = components['schemas']['TokenOut'];
 export type Turn = components['schemas']['Turn'];
 export type TurnEconomy = components['schemas']['TurnEconomy'];
 export type UniversalGameCard = components['schemas']['UniversalGameCard'];
 export type UniversalSheet = components['schemas']['UniversalSheet'];
-export type UpdateItem = components['schemas']['UpdateItem'];
-export type UpdatePlotObject = components['schemas']['UpdatePlotObject'];
-export type UpsertRoute = components['schemas']['UpsertRoute'];
 export type UserCreateIn = components['schemas']['UserCreateIn'];
 export type UserOut = components['schemas']['UserOut'];
 export type UserRoleIn = components['schemas']['UserRoleIn'];
 export type ValidationError = components['schemas']['ValidationError'];
-export type ValidationIssue = components['schemas']['ValidationIssue'];
-export type ValidationReport = components['schemas']['ValidationReport'];
-export type ValidationSummary = components['schemas']['ValidationSummary'];
 export type Variant = components['schemas']['Variant'];
-export type VersionOut = components['schemas']['VersionOut'];
 export type Vote = components['schemas']['Vote'];
-export type WorldOverview = components['schemas']['WorldOverview'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_audio_api_admin_audio_get: {
@@ -9177,503 +7521,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageGenerationCheckOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_modules_api_admin_modules_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
-                };
-            };
-        };
-    };
-    upload_module_api_admin_modules_post: {
-        parameters: {
-            query?: {
-                name?: string;
-                note?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_module_api_admin_modules__module_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_module_api_admin_modules__module_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reimport_api_admin_modules__module_id__import_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_intro_api_admin_modules__module_id__intro_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    make_intro_draft_api_admin_modules__module_id__intro_draft_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntroDraftIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    discard_intro_api_admin_modules__module_id__intro_draft_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    save_intro_api_admin_modules__module_id__intro_save_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    intro_voice_api_admin_modules__module_id__intro_voice__voice_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-                voice_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    upload_map_api_admin_modules__module_id__maps_post: {
-        parameters: {
-            query?: {
-                name?: string;
-            };
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_marks_api_admin_modules__module_id__maps__map_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-                map_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MarksIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_map_api_admin_modules__module_id__maps__map_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-                map_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_map_api_admin_modules__module_id__maps__map_id__read_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-                map_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    publish_api_admin_modules__module_id__publish_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
                 };
             };
             /** @description Validation Error */
@@ -10022,26 +7869,6 @@ export interface operations {
             };
         };
     };
-    library_api_adventures_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VersionOut"][];
-                };
-            };
-        };
-    };
     catalog_api_adventures_catalog_get: {
         parameters: {
             query?: never;
@@ -10116,41 +7943,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScenarioGameReceipt"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    launch_api_adventures__version_id__games_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LaunchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LaunchReceipt"];
                 };
             };
             /** @description Validation Error */
@@ -10316,6 +8108,39 @@ export interface operations {
             };
         };
     };
+    adventure_assistant_message_api_author_adventure_assistant_messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdventureAssistantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdventureAssistantReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_drafts_api_author_adventure_drafts_get: {
         parameters: {
             query?: never;
@@ -10457,44 +8282,9 @@ export interface operations {
             };
         };
     };
-    create_api_author_projects_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AuthorProjectCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     project_view_api_author_projects__project_id__get: {
         parameters: {
-            query?: {
-                view?: "summary" | "full";
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: string;
@@ -10818,443 +8608,6 @@ export interface operations {
             };
         };
     };
-    edits_api_author_projects__project_id__edits_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EditsRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EditResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    accept_api_author_projects__project_id__edits_accept_stale_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptStaleRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EditResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    preview_edits_api_author_projects__project_id__edits_preview_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EditRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EditProposal"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    intro_view_api_author_projects__project_id__intro_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntroOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    intro_prepare_api_author_projects__project_id__intro_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntroRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageReceipt"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    intro_text_api_author_projects__project_id__intro_text_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntroTextRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IntroOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    intro_voice_api_author_projects__project_id__intro_voice__voice_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-                voice_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_jobs_api_author_projects__project_id__jobs_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    author_map_api_author_projects__project_id__maps__location_ref__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-                location_ref: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthorMapOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    world_overview_api_author_projects__project_id__overview_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorldOverview"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    import_plot_api_author_projects__project_id__plot_import_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportPlotRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    prepare_api_author_projects__project_id__prepare_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PrepareRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageReceipt"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    publish_api_author_projects__project_id__publish_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PublishRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VersionOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     create_project_scenario_game_api_author_projects__project_id__scenario_games_post: {
         parameters: {
             query?: never;
@@ -11277,242 +8630,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScenarioGameReceipt"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_studio_api_author_projects__project_id__studio_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    put_studio_api_author_projects__project_id__studio_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StudioSaveRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    studio_accept_api_author_projects__project_id__studio_accept_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PublishRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VersionOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    studio_draft_api_author_projects__project_id__studio_draft_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StudioDraftRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StudioDraft"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    studio_review_api_author_projects__project_id__studio_review_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StudioReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreationDialogue"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    stage_task_api_author_projects__project_id__tasks__stage__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-                stage: "lore" | "plot";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageTask"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    validate_api_author_projects__project_id__validate_post: {
-        parameters: {
-            query?: {
-                view?: "summary" | "full";
-            };
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationReport"];
                 };
             };
             /** @description Validation Error */
@@ -11564,39 +8681,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignOut"][];
-                };
-            };
-        };
-    };
-    create_campaign_api_campaigns_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CampaignCreateIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CampaignOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -15762,60 +12846,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-        };
-    };
-    published_modules_api_modules_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
-                };
-            };
-        };
-    };
-    map_image_api_modules__module_id__maps__map_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-                map_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
