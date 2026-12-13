@@ -243,7 +243,7 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             intro_v2 = wait_phase(ws2, "voting", min_round=1)
             assert intro_v1["round_kind"] == "intro"
             assert len(intro_v1["cards"]) == 2
-            assert all(c["votes"] is None for c in intro_v1["cards"])
+            assert [c["votes"] for c in intro_v1["cards"]] == [0, 0]
             assert intro_v2["phase"] == "voting"
 
             team_card_id = next(c["card_id"] for c in intro_v1["cards"] if c["text"] == "Искатели")
@@ -280,14 +280,19 @@ def test_scenario_ws_privacy_turns_reconnect_and_no_maps(settings, monkeypatch):
             vote_st2 = wait_phase(ws2, "voting", min_round=2)
             assert vote_st1["phase"] == "voting"
             assert len(vote_st1["cards"]) == 2
-            assert all(c["votes"] is None for c in vote_st1["cards"])
+            assert [c["votes"] for c in vote_st1["cards"]] == [0, 0]
             assert vote_st2["phase"] == "voting"
 
             # Both vote for p1's card -> deciding -> AI master decides check -> awaiting_roll!
             p1_card_id = next(c["card_id"] for c in vote_st1["cards"] if c["text"] == "Убедить Корнеля")
             ws1.send_json({"type": "scenario.vote.cast", "payload": {"round_number": 2, "card_id": p1_card_id}})
-            next_of(ws1, "scenario.state")
-            next_of(ws2, "scenario.state")
+            for ws in (ws1, ws2):
+                update = wait_phase(ws, "voting", min_round=2)
+                assert update["voted_count"] == 1
+                assert {c["card_id"]: c["votes"] for c in update["cards"]} == {
+                    c["card_id"]: int(c["card_id"] == p1_card_id) for c in vote_st1["cards"]
+                }
+                assert update["my_entry"]["vote_card_id"] == (p1_card_id if ws is ws1 else None)
 
             ws2.send_json({"type": "scenario.vote.cast", "payload": {"round_number": 2, "card_id": p1_card_id}})
 

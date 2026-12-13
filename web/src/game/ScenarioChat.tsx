@@ -523,16 +523,25 @@ export default function ScenarioChat({
                     {scenario.cards.map((card) => {
                       const chosen = scenario.my_entry?.vote_card_id === card.card_id;
                       return (
-                        <div
+                        <article
                           key={card.card_id}
                           className={`flex flex-col justify-between gap-2 rounded-xl border p-3 ${
                             chosen ? "border-accent bg-accent/10" : "border-line bg-raised"
                           }`}
                         >
                           <div>
-                            <p className="text-xs font-semibold text-patina">
-                              {card.character_name || card.user_name || "Игрок"}
-                            </p>
+                            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                              <p className="text-xs font-semibold text-patina">
+                                {card.character_name || card.user_name || "Игрок"}
+                              </p>
+                              {card.votes != null && (
+                                <span className={`rounded-full border px-2 py-0.5 text-xs tabular-nums ${
+                                  card.votes > 0 ? "border-accent/40 bg-accent/10 font-semibold text-ink" : "border-line text-muted"
+                                }`}>
+                                  Голосов: {card.votes}
+                                </span>
+                              )}
+                            </div>
                             <p className="mt-1 text-sm text-ink">{card.text}</p>
                           </div>
                           {scenario.is_participant && (
@@ -545,7 +554,7 @@ export default function ScenarioChat({
                               {chosen ? "Выбрано" : "Голосовать"}
                             </button>
                           )}
-                        </div>
+                        </article>
                       );
                     })}
                   </div>

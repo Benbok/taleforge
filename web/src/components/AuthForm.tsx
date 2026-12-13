@@ -16,7 +16,7 @@ export default function AuthForm({
 }: {
   inviteToken?: string;
   initial?: Mode;
-  onDone?: (joinedByInvite: boolean) => void;
+  onDone?: (campaignId: string | null) => void;
 }) {
   const [mode, setMode] = useState<Mode>(initial);
   const [name, setName] = useState("");
@@ -28,11 +28,11 @@ export default function AuthForm({
     e.preventDefault();
     const url =
       mode === "login" ? "/api/auth/login" : inviteToken ? `/api/auth/register/${inviteToken}` : "/api/auth/signup";
-    const r = await run(() => api<{ token: string; user: User }>(url, { body: { name: name.trim(), password } }));
+    const r = await run(() => api<{ token: string; user: User; campaign_id?: string }>(url, { body: { name: name.trim(), password } }));
     if (r) {
       signIn(r.token, r.user);
       toast.ok(mode === "login" ? `С возвращением, ${r.user.name}` : `Добро пожаловать в команду, ${r.user.name}`);
-      onDone?.(mode === "signup" && !!inviteToken);
+      onDone?.(r.campaign_id ?? null);
     }
   }
 

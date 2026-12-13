@@ -135,7 +135,10 @@ def test_invite_flow_and_visibility(client, admin):
     preview = client.get(f"/api/invites/{inv['token']}").json()
     assert preview["valid"] and preview["free_seats"] == 2 and preview["campaign_name"] == "Тест"
 
-    p1 = register(client, inv["token"], "Арагорн")
+    registration = client.post(f"/api/auth/register/{inv['token']}", json={"name": "Арагорн", "password": "pass123"})
+    assert registration.status_code == 200, registration.text
+    assert registration.json()["campaign_id"] == c["id"]
+    p1 = {"Authorization": f"Bearer {registration.json()['token']}"}
     p2 = register(client, inv["token"], "Гимли")
     assert client.get(f"/api/invites/{inv['token']}").json()["valid"] is False  # мест и использований не осталось
     r = client.post(f"/api/auth/register/{inv['token']}", json={"name": "Леголас", "password": "pass123"})

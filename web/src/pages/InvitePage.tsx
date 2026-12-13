@@ -10,7 +10,7 @@ import { useSession } from "../stores/session";
 import { toast } from "../stores/toasts";
 import { Spinner } from "../components/ActionButton";
 
-/** Вход по ссылке: обложка кампании и публичная вводная, имя и пароль — и сразу в лобби. */
+/** Вход по ссылке: занять место и открыть подготовку героя до игры. */
 export default function InvitePage() {
   const { token = "" } = useParams();
   const user = useSession((s) => s.user);
@@ -21,10 +21,14 @@ export default function InvitePage() {
     queryFn: () => api<InvitePreview>(`/api/invites/${token}`),
   });
 
+  function prepareHero(id: string) {
+    toast.ok("Вы заняли место за столом. Соберите героя, чтобы вступить в игру.");
+    navigate(`/c/${id}/hero`, { replace: true });
+  }
+
   async function accept() {
     const c = await run(() => api<Pick<CampaignCard, "id">>(`/api/invites/${token}/accept`, { method: "POST" }));
-    if (c) toast.ok("Вы заняли место за столом. Соберите героя, чтобы вступить в игру.");
-    if (c) navigate(`/c/${c.id}`, { replace: true });
+    if (c) prepareHero(c.id);
   }
 
   const p = preview.data;
@@ -108,7 +112,7 @@ export default function InvitePage() {
               <AuthForm
                 inviteToken={token}
                 initial="signup"
-                onDone={(joined) => (joined ? navigate("/", { replace: true }) : void accept())}
+                onDone={(campaignId) => (campaignId ? prepareHero(campaignId) : void accept())}
               />
             </div>
           ))}

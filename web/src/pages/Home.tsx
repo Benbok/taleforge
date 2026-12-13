@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import CampaignCardView from "../components/CampaignCardView";
-import CustomSelect from "../components/CustomSelect";
 import Header from "../components/Header";
 import PortraitImage from "../components/PortraitImage";
 import { hue, initials } from "../components/Avatar";
@@ -14,7 +13,17 @@ import { HeroesLibrarySection, WorldsSection } from "./HomeSections";
 
 type Tab = "tables" | "heroes" | "worlds";
 type Filter = "all" | "master" | "player";
-type StatusFilter = "all" | "completed" | "unfinished";
+type StatusFilter = "active" | "all" | "completed";
+const STATUS_FILTERS = [
+  ["active", "Активные"],
+  ["all", "Все столы"],
+  ["completed", "Завершённые"],
+] as const;
+const ROLE_FILTERS = [
+  ["all", "Любая роль"],
+  ["master", "Я мастер"],
+  ["player", "Я игрок"],
+] as const;
 const TABS: [Tab, string, string][] = [
   ["tables", "Столы", "◇"],
   ["heroes", "Мои герои", "♙"],
@@ -22,6 +31,35 @@ const TABS: [Tab, string, string][] = [
 ];
 const isMaster = (c: CampaignCard) =>
   c.my_role === "master" || (c.is_owner && !c.my_role);
+const matchesRole = (c: CampaignCard, role: Filter) =>
+  role === "all" || (role === "master" ? isMaster(c) : c.my_role === "player");
+const matchesStatus = (c: CampaignCard, status: StatusFilter) =>
+  status === "all" || c.status === (status === "active" ? "active" : "ended");
+
+function TableFilters<T extends string>({ label, options, selected, onSelect, count }: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  selected: T;
+  onSelect: (value: T) => void;
+  count: (value: T) => number;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1 rounded-xl border border-line-soft bg-bg p-1">
+      {options.map(([value, text]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={selected === value}
+          onClick={() => onSelect(value)}
+          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-transparent px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent aria-pressed:border-accent/45 aria-pressed:bg-accent/10 aria-pressed:text-copper-hi sm:px-3"
+        >
+          {text}
+          <span className="min-w-5 rounded-full bg-surface-2 px-1 py-0.5 text-center text-[10px] tabular-nums">{count(value)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
   const user = useSession((s) => s.user)!;
@@ -36,7 +74,7 @@ export default function Home() {
     return next;
   }, { replace: true });
   const [filter, setFilter] = useState<Filter>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
   const cardsQuery = useQuery({
     queryKey: ["my-campaigns"],
     queryFn: () => api<CampaignCard[]>("/api/me/campaigns"),
@@ -48,12 +86,9 @@ export default function Home() {
   });
   const list = cardsQuery.data ?? [];
   const heroes = heroesQuery.data ?? [];
-  const filtered = list.filter(
-    (c) =>
-      (filter === "all" ||
-        (filter === "master" ? isMaster(c) : c.my_role === "player")) &&
-      (statusFilter === "all" || (statusFilter === "completed") === (c.status === "ended")),
-  );
+  const byRole = list.filter((c) => matchesRole(c, filter));
+  const byStatus = list.filter((c) => matchesStatus(c, statusFilter));
+  const filtered = byRole.filter((c) => matchesStatus(c, statusFilter));
   const recent = [...filtered]
     .filter((c) => c.status !== "ended")
     .sort(
@@ -66,11 +101,7 @@ export default function Home() {
     (c) => c.session_live || c.status === "active" || c.status === "paused",
   );
   const remaining = filtered.filter((c) => c.id !== featured?.id);
-  const filters: [Filter, string, number][] = [
-    ["all", "Все", list.length],
-    ["master", "Я мастер", list.filter(isMaster).length],
-    ["player", "Я игрок", list.filter((c) => c.my_role === "player").length],
-  ];
+
   const online = list
     .flatMap((c) => c.party)
     .filter((p) => p.occupant_type === "human" && p.online).length;
@@ -109,39 +140,29 @@ export default function Home() {
             </div>
             <div className="grid flex-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_280px]">
               <div className="min-w-0">
-                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line-soft pb-4">
-                  <h2 className="text-sm font-semibold">
-                    Ваши столы{" "}
-                    <span className="ml-1 font-normal text-muted">
-                      / {list.length}
-                    </span>
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <div role="group" aria-label="Роль за столом" className="flex flex-wrap gap-1.5">
-                      {filters.map(([value, label, count]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={filter === value}
-                          onClick={() => setFilter(value)}
-                          className={`min-h-10 rounded-full border px-3 text-xs transition-colors ${filter === value ? "border-accent/50 bg-accent/10 text-copper-hi" : "border-transparent text-muted hover:border-line hover:text-ink"}`}
-                        >
-                          {label} · {count}
-                        </button>
-                      ))}
-                    </div>
-                    <CustomSelect<StatusFilter>
-                      ariaLabel="Статус стола"
-                      className="max-w-full basis-44"
-                      buttonClassName="min-h-10"
-                      size="sm"
-                      value={statusFilter}
-                      onChange={setStatusFilter}
-                      options={[
-                        ["all", "Все статусы"],
-                        ["completed", "Завершённые"],
-                        ["unfinished", "Незавершённые"],
-                      ]}
+                <div className="mb-6 border-b border-line-soft pb-4">
+                  <div className="mb-3 flex items-baseline justify-between gap-2">
+                    <h2 className="font-narration text-xl font-semibold">Ваши столы</h2>
+                    {cardsQuery.isSuccess && (
+                      <p className="text-xs text-muted tabular-nums" role="status">
+                        Показано {filtered.length} из {list.length}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                    <TableFilters
+                      label="Статус стола"
+                      options={STATUS_FILTERS}
+                      selected={statusFilter}
+                      onSelect={setStatusFilter}
+                      count={(status) => byRole.filter((c) => matchesStatus(c, status)).length}
+                    />
+                    <TableFilters
+                      label="Роль за столом"
+                      options={ROLE_FILTERS}
+                      selected={filter}
+                      onSelect={setFilter}
+                      count={(role) => byStatus.filter((c) => matchesRole(c, role)).length}
                     />
                   </div>
                 </div>
@@ -198,12 +219,16 @@ export default function Home() {
                     </div>
                     <h2 className="font-narration text-2xl font-medium">
                       {list.length
-                        ? "Здесь пока нет столов"
+                        ? statusFilter === "active"
+                          ? "Нет активных столов"
+                          : "Нет столов по выбранным фильтрам"
                         : "Каждая история начинается с первого шага"}
                     </h2>
                     <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted">
                       {list.length
-                        ? "Измените фильтры, чтобы найти своё приключение."
+                        ? statusFilter === "active"
+                          ? "Столы в ожидании, на паузе и завершённые доступны в общем списке."
+                          : "Измените фильтры, чтобы найти своё приключение."
                         : isAdmin
                           ? "Выберите мир, соберите отряд и начните своё приключение."
                           : "Присоединитесь к столу по приглашению ведущего. А пока можно создать героя для будущих историй."}

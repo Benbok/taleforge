@@ -243,6 +243,9 @@ def v2_retry_is_available(approach: dict[str, Any], state: dict[str, Any]) -> bo
 
 def v2_destination_location(document: dict[str, Any], state: dict[str, Any], node: dict[str, Any]) -> str:
     accessible = accessible_location_ids(document, state)
+    current = state.get("location_id")
+    if current and current in node["location_ids"] and current in accessible:
+        return current
     for location_id in node["location_ids"]:
         if location_id in accessible:
             return location_id

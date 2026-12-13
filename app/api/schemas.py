@@ -38,6 +38,10 @@ class TokenOut(Out):
     user: UserOut
 
 
+class InviteRegistrationOut(TokenOut):
+    campaign_id: str
+
+
 class UserOut(Out):
     id: str
     name: str

@@ -9,7 +9,8 @@ export interface SavedHero {
 }
 
 export interface CampaignHero extends SavedHero {
-  combat?: { inventory: { id: string; kind: string; name: string; description?: string }[] } | null;
+  combat?: { admission_pending?: boolean; inventory: { id: string; kind: string; name: string; description?: string }[] } | null;
+  progression?: { admission_pending?: boolean } | null;
   seat_id: string | null;
   status: string;
   reviewer?: "ai" | "master" | null;

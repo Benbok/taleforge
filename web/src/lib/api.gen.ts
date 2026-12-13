@@ -4218,6 +4218,14 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
+        /** InviteRegistrationOut */
+        InviteRegistrationOut: {
+            /** Campaign Id */
+            campaign_id: string;
+            /** Token */
+            token: string;
+            user: components["schemas"]["UserOut"];
+        };
         /** KnowledgeRevealed */
         KnowledgeRevealed: {
             /** Entity Id */
@@ -7138,6 +7146,7 @@ export type InvestmentDecision = components['schemas']['InvestmentDecision'];
 export type InviteCreateIn = components['schemas']['InviteCreateIn'];
 export type InviteOut = components['schemas']['InviteOut'];
 export type InvitePreviewOut = components['schemas']['InvitePreviewOut'];
+export type InviteRegistrationOut = components['schemas']['InviteRegistrationOut'];
 export type KnowledgeRevealed = components['schemas']['KnowledgeRevealed'];
 export type LocationArtworkIn = components['schemas']['LocationArtworkIn'];
 export type LocationArtworkOut = components['schemas']['LocationArtworkOut'];
@@ -8090,7 +8099,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenOut"];
+                    "application/json": components["schemas"]["InviteRegistrationOut"];
                 };
             };
             /** @description Validation Error */

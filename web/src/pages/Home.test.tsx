@@ -100,35 +100,47 @@ it("выбирает недавнее незавершённое приключ�
   expect(screen.getByRole("heading", { name: "Стол older" })).toBeTruthy();
 });
 
-it("фильтрует столы по статусу и роли и сбрасывает оба фильтра", async () => {
+it("по умолчанию показывает только активные столы, не скрывая остальные из режима «Все столы»", async () => {
   mount([
     card("completed", { status: "ended" }),
     card("active"),
-    card("paused", { status: "paused" }),
+    card("paused", { status: "paused", session_live: true }),
     card("lobby", { status: "lobby", my_role: "master" }),
   ]);
-  await screen.findByRole("heading", { name: "Стол completed" });
-  const statusFilter = screen.getByRole("button", { name: "Статус стола" });
+  await screen.findByRole("heading", { name: "Стол active" });
+  const statuses = within(screen.getByRole("group", { name: "Статус стола" }));
   const visibleTables = () => screen.queryAllByRole("heading", { name: /^Стол / })
     .map((heading) => heading.textContent);
 
-  fireEvent.click(statusFilter);
-  expect(screen.getByRole("option", { name: "Все статусы", selected: true })).toBeTruthy();
-  fireEvent.click(screen.getByRole("option", { name: "Незавершённые" }));
-  expect(visibleTables()).toEqual(["Стол active", "Стол paused", "Стол lobby"]);
-  fireEvent.click(statusFilter);
-  fireEvent.click(screen.getByRole("option", { name: "Завершённые" }));
-  expect(visibleTables()).toEqual(["Стол completed"]);
-
-  fireEvent.click(screen.getByRole("button", { name: /Я мастер/ }));
-  expect(visibleTables()).toEqual([]);
-  fireEvent.click(screen.getByRole("button", { name: "Показать все столы" }));
+  expect(statuses.getByRole("button", { name: /Активные.*1/, pressed: true })).toBeTruthy();
+  expect(visibleTables()).toEqual(["Стол active"]);
+  fireEvent.click(statuses.getByRole("button", { name: /Все столы.*4/ }));
   expect(visibleTables()).toHaveLength(4);
-  expect(statusFilter.textContent).toBe("Все статусы");
+  fireEvent.click(statuses.getByRole("button", { name: /Завершённые.*1/ }));
+  expect(visibleTables()).toEqual(["Стол completed"]);
+});
+
+it("согласует счётчики с другой группой фильтров и сбрасывает их из пустого списка", async () => {
+  mount([
+    card("active"),
+    card("lobby", { status: "lobby", my_role: "master" }),
+  ]);
+  await screen.findByRole("heading", { name: "Стол active" });
+  const roles = within(screen.getByRole("group", { name: "Роль за столом" }));
+  const statuses = within(screen.getByRole("group", { name: "Статус стола" }));
+  expect(roles.getByRole("button", { name: /Любая роль.*1/, pressed: true })).toBeTruthy();
+  fireEvent.click(roles.getByRole("button", { name: /Я мастер.*0/ }));
+  expect(statuses.getByRole("button", { name: /Активные.*0/, pressed: true })).toBeTruthy();
+  expect(statuses.getByRole("button", { name: /Все столы.*1/ })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Нет активных столов" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Показать все столы" }));
+  expect(screen.getByRole("heading", { name: "Стол active" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Стол lobby" })).toBeTruthy();
 });
 
 it("не выдумывает мир и версию для старого стола", async () => {
   mount([card("legacy", { world: null, status: "lobby", hero: null })]);
+  fireEvent.click(await screen.findByRole("button", { name: /Все столы.*1/ }));
   await screen.findByRole("heading", { name: "Стол legacy" });
   expect(screen.getByText("Авторский мир")).toBeTruthy();
   expect(screen.queryByText(/версия/i)).toBeNull();

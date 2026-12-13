@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { canEnterTable } from "../game/hero";
 import UniversalHeroCard from "../builder/UniversalHeroCard";
 import ActionButton from "../components/ActionButton";
 import Avatar from "../components/Avatar";
@@ -144,6 +146,11 @@ export default function PlayersTab({ room, onRoom }: { room: Room; onRoom: (r: R
                   </div>
                 </div>
 
+                {isMe && !isEmpty && room.status !== "ended" && chars.isSuccess && (!h || !canEnterTable(h)) && (
+                  <Link to={`/c/${id}/hero`} className="btn btn-primary self-start text-xs sm:self-center">
+                    {h ? "Открыть персонажа" : "Выбрать персонажа"}
+                  </Link>
+                )}
                 {room.is_owner && s.occupant_type === "human" && !isMe && (
                   <ActionButton
                     danger

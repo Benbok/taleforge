@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import ActionButton from "../components/ActionButton";
 import BackButton from "../components/BackButton";
 import Header from "../components/Header";
@@ -10,6 +10,7 @@ import { universalCard, emptyDescription, type HeroDialogue } from '../lib/unive
 import HeroCreationDialogue from '../builder/HeroCreationDialogue';
 import HeroDescriptionForm from '../builder/HeroDescriptionForm';
 import EquipmentArtwork from '../game/EquipmentArtwork';
+import { admissionPending, canEnterTable } from "../game/hero";
 import { api } from "../lib/api";
 import { type CampaignHero, type LibraryHero } from "../lib/builder";
 
@@ -25,6 +26,7 @@ interface Room {
 /** Герой в кампании: выбрать готового, взять из профиля или собрать; дальше — проверка мастером. */
 export default function CampaignHeroPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const room = useQuery({ queryKey: ["room", id], queryFn: () => api<Room>(`/api/campaigns/${id}`) });
   const list = useQuery({
@@ -56,6 +58,10 @@ export default function CampaignHeroPage() {
   const hero = mine ? full.data ?? null : null;
   const problem = room.error ?? list.error ?? full.error;
   const loading = room.isLoading || list.isLoading || (!!mine && full.isLoading);
+  const enterTable = async () => {
+    await refresh();
+    navigate(`/c/${id}`, { replace: true });
+  };
 
   let body;
   if (problem) {
@@ -103,7 +109,10 @@ export default function CampaignHeroPage() {
     }} portraitActions={
       <HeroPortraitStudio card={universalCard(hero)!} endpoint={`/api/campaigns/${id}/characters/${hero!.id}/portrait`} onSaved={() => { void refresh(); }} />} />;
   } else if (!hero) {
-    body = <UniversalAdmission id={id} library={library.data ?? []} onDone={refresh} />;
+    body = <UniversalAdmission id={id} library={library.data ?? []} onDone={async () => {
+      void qc.invalidateQueries({ queryKey: ["hero-drafts"] });
+      await enterTable();
+    }} />;
   } else {
     body = <p role="alert">Карточка использует неподдерживаемые правила.</p>;
   }
@@ -111,7 +120,10 @@ export default function CampaignHeroPage() {
   return (
     <>
       <Header>
-        <BackButton fallback={`/c/${id}`} />
+        <BackButton fallback={room.data?.my_role === "player" && (!hero || !canEnterTable(hero)) ? "/" : `/c/${id}`} />
+        {hero && canEnterTable(hero) && (
+          <Link className="btn btn-primary ml-auto" to={`/c/${id}`}>Перейти к столу</Link>
+        )}
       </Header>
 
       <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
@@ -141,20 +153,28 @@ export default function CampaignHeroPage() {
           </div>
         </div>
 
+        {hero && admissionPending(hero) && (
+          <section className="card flex flex-wrap items-center justify-between gap-3 p-4">
+            <p>Герой сохранён, но ещё не вступил в игру. Если сессия идёт, дождитесь паузы.</p>
+            <ActionButton primary run={async () => {
+              await api(`/api/campaigns/${id}/characters/${hero.id}/resume-admission`, { method: "POST" });
+              await enterTable();
+            }}>Завершить вступление</ActionButton>
+          </section>
+        )}
         {body}
       </main>
     </>
   );
 }
 
-function UniversalAdmission({ id, library, onDone }: { id: string; library: LibraryHero[]; onDone: () => Promise<unknown> }) {
+function UniversalAdmission({ id, library, onDone }: { id: string; library: LibraryHero[]; onDone: () => void }) {
   const [dialogueId, setDialogueId] = useState<string | null>(null);
   const [description, setDescription] = useState(emptyDescription);
   const pending = useQuery({ queryKey: ['hero-drafts'], queryFn: () => api<HeroDialogue[]>('/api/hero-creation/dialogues') });
   const drafts = (pending.data ?? []).filter(draft => draft.campaign_id === id && ['questions', 'ready'].includes(draft.status));
   const active = dialogueId ?? drafts[0]?.id;
-  const finish = () => { setDialogueId(null); void pending.refetch(); void onDone(); };
-  if (active) return <HeroCreationDialogue id={active} onCreated={finish} onDeleted={() => { setDialogueId(null); void pending.refetch(); }} />;
+  if (active) return <HeroCreationDialogue id={active} enterTable onCreated={onDone} onDeleted={() => { setDialogueId(null); void pending.refetch(); }} />;
   return <div className="flex flex-col gap-5">
     <section className="card p-5 flex flex-col gap-4">
       <h2 className="font-heading text-xl">Создать героя для этого мира</h2>

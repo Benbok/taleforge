@@ -191,8 +191,8 @@ describe("ScenarioChat", () => {
     const voting = baseScenario({
       phase: "voting",
       cards: [
-        { card_id: "c_u1", user_id: "u1", seat_id: "s1", user_name: "Arty", character_id: "ch1", character_name: "Эрик", text: "Прочесть герб", votes: null },
-        { card_id: "c_u2", user_id: "u2", seat_id: "s2", user_name: "Bob", character_id: "ch2", character_name: "Лира", text: "Идти в крипту", votes: null },
+        { card_id: "c_u1", user_id: "u1", seat_id: "s1", user_name: "Arty", character_id: "ch1", character_name: "Эрик", text: "Прочесть герб", votes: 0 },
+        { card_id: "c_u2", user_id: "u2", seat_id: "s2", user_name: "Bob", character_id: "ch2", character_name: "Лира", text: "Идти в крипту", votes: 0 },
       ],
     });
     const send = setupStore(voting);
@@ -206,6 +206,16 @@ describe("ScenarioChat", () => {
     expect(screen.getByText("Идти в крипту")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Голосовать" })[0]);
     expect(send).toHaveBeenCalledWith("scenario.vote.cast", { round_number: 1, card_id: "c_u1" });
+
+    const myCard = screen.getByText("Прочесть герб").closest("article")!;
+    const otherCard = screen.getByText("Идти в крипту").closest("article")!;
+    expect(within(myCard).getByText("Голосов: 0")).toBeTruthy();
+    act(() => useGame.getState().apply({
+      type: "scenario.state", campaign_id: "c1", seq: null,
+      payload: { ...voting, voted_count: 1, cards: voting.cards.map(card => ({ ...card, votes: card.card_id === "c_u1" ? 1 : 0 })) },
+    }));
+    expect(within(myCard).getByText("Голосов: 1")).toBeTruthy();
+    expect(within(otherCard).getByText("Голосов: 0")).toBeTruthy();
 
     // Non-winner sees waiting message, no roll button.
     useGame.getState().apply({

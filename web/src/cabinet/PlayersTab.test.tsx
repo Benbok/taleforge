@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import type { Room, Seat } from "../lib/campaign";
 import PlayersTab from "./PlayersTab";
 
@@ -51,7 +52,7 @@ function renderTab(room: Room, onRoom = vi.fn()) {
   return {
     ...render(
       <QueryClientProvider client={qc}>
-        <PlayersTab room={room} onRoom={onRoom} />
+        <MemoryRouter><PlayersTab room={room} onRoom={onRoom} /></MemoryRouter>
       </QueryClientProvider>,
     ),
     onRoom,
@@ -65,6 +66,12 @@ afterEach(() => {
 });
 
 describe("PlayersTab — расширение мест и правила допуска", () => {
+  it("даёт владельцу выбрать героя на своём месте, но не на чужом", async () => {
+    vi.stubGlobal("fetch", async () => response([]));
+    renderTab(makeRoom({ my_role: "player", my_seat_id: "s_p1" }));
+    expect(await screen.findByRole("link", { name: "Выбрать персонажа" })).toHaveProperty("pathname", "/c/c1/hero");
+    expect(screen.getAllByRole("link", { name: "Выбрать персонажа" })).toHaveLength(1);
+  });
   it("показывает участнику публичную карточку героя игрока и сворачивает её повторным нажатием", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => response([
       { id: "ch1", seat_id: "s_p1", name: "Лира", status: "active", level: 3, hp: 9, hp_max: 14,

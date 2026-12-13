@@ -26,7 +26,7 @@ from app.core.scenario_game.turns import (
     roll_check,
     submit_proposal,
 )
-from app.db.models import Campaign, Character, Message, ScenarioRound, ScenarioSession, Seat, User
+from app.db.models import Campaign, Character, Message, ScenarioSession, Seat, User
 from app.rules.dice import Dice
 from tests.conftest import login
 
@@ -561,7 +561,10 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
 
     _run(submit_unmatched())
     llm_unm = ScriptedLLM([
-        {"tool_calls": [("submit_scenario_decision_v2", {"approach_id": "$unmatched", "action_summary": "Странный танец"})]},
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "approach_id": "$unmatched",
+            "action_summary": "Странный танец",
+        })]},
         {"tool_calls": [("submit_scenario_resolution_v2", {"outcome_text": "Попытка не срабатывает."})]},
     ])
     r4_decided = _run(decide_scenario_round(client.app.state.sessionmaker, campaign_id, llm_unm, now_fn=clock))
@@ -571,6 +574,72 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
     assert sc_end.ending_id == "n3_end"
     assert sc_end.turns_played == 2
     assert next_none is None
+
+
+def test_v2_destination_location_keeps_current_accessible_location():
+    from app.core.scenario_game.resolution import apply_intro_transition_v2, apply_resolution_v2
+    from app.core.scenario_game.session import build_initial_state
+    from tests.test_adventure_drafts import example_v2
+
+    document = example_v2()
+    state = build_initial_state(document)
+    state["passages"] = {p["id"]: {"open": True} for p in document["world"]["passages"]}
+    state, _ = apply_intro_transition_v2(document, state, team_name="Test", round_number=1)
+    assert state["location_id"] == "pier"
+
+    next_state, outcome = apply_resolution_v2(document, state, approach_id="convince_kornel", success=True)
+    assert outcome["transitioned_to"] == "n2_bell_short"
+    assert next_state["location_id"] == "pier"
+
+
+def test_v2_impossible_decision_stays_in_scene_and_preserves_retry(client, admin, root):
+    from tests.test_adventure_drafts import technical_v2_graph
+
+    doc = technical_v2_graph()
+    cid, sid, u1, u2, _, _ = _setup_two_player_scenario(client, admin, root, document=doc)
+    maker = client.app.state.sessionmaker
+    clock = FakeClock()
+
+    async def choose(round_number, text):
+        async with maker() as db:
+            if round_number > 1:
+                await mark_scene_ready(db, cid, u1, round_number, now_fn=clock)
+                await mark_scene_ready(db, cid, u2, round_number, now_fn=clock)
+            row = await current_round(db, sid, round_number)
+            row.deadline_at = clock() + timedelta(seconds=30)
+            await submit_proposal(db, cid, u1, round_number, text, now_fn=clock)
+            await submit_proposal(db, cid, u2, round_number, text, now_fn=clock)
+            await cast_vote(db, cid, u1, round_number, f"c_{u1}", now_fn=clock)
+            await cast_vote(db, cid, u2, round_number, f"c_{u1}", now_fn=clock)
+            await db.commit()
+
+    _run(choose(1, "Искатели"))
+    intro = ScriptedLLM([{"tool_calls": [("submit_scenario_intro", {"intro_text": "Отряд у двери."})]}])
+    initial, _ = _run(resolve_scenario_intro(maker, cid, intro, now_fn=clock))
+    state_before = copy.deepcopy(initial.state)
+
+    _run(choose(2, "Выломать каменную дверь голыми руками"))
+    impossible_llm = ScriptedLLM([
+        {"tool_calls": [("submit_scenario_decision_v2", {
+            "kind": "impossible",
+            "action_summary": "Выломать дверь голыми руками",
+            "narration": "Дверь слишком крепкая: вы только сбиваете костяшки о камень.",
+        })]},
+    ])
+    next_round = _run(decide_scenario_round(maker, cid, impossible_llm, now_fn=clock))
+    assert next_round is not None and next_round.round_number == 3
+
+    async def verify():
+        async with maker() as db:
+            sc = await db.get(ScenarioSession, sid)
+            r2 = await current_round(db, sid, 2)
+            assert sc is not None and r2 is not None
+            assert sc.state == state_before
+            assert sc.turns_played == 0
+            assert not r2.turn_consumed
+            assert r2.resolution is not None and r2.resolution["kind"] == "impossible"
+
+    _run(verify())
 
 
 async def _roll_async(maker, campaign_id, user_id, round_number, clock):

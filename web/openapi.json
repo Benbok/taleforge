@@ -4891,6 +4891,28 @@
     "title": "InvitePreviewOut",
     "type": "object"
    },
+   "InviteRegistrationOut": {
+    "properties": {
+     "campaign_id": {
+      "title": "Campaign Id",
+      "type": "string"
+     },
+     "token": {
+      "title": "Token",
+      "type": "string"
+     },
+     "user": {
+      "$ref": "#/components/schemas/UserOut"
+     }
+    },
+    "required": [
+     "token",
+     "user",
+     "campaign_id"
+    ],
+    "title": "InviteRegistrationOut",
+    "type": "object"
+   },
    "KnowledgeRevealed": {
     "additionalProperties": false,
     "properties": {
@@ -14121,7 +14143,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/TokenOut"
+         "$ref": "#/components/schemas/InviteRegistrationOut"
         }
        }
       },

@@ -51,6 +51,20 @@ export const DAMAGE_RU: Record<string, string> = {
 
 export const signed = (n: number | null | undefined) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
 
+interface AdmissionCard {
+  status: string;
+  combat?: Record<string, unknown> | null;
+  progression?: Record<string, unknown> | null;
+}
+
+export function admissionPending(hero: AdmissionCard): boolean {
+  return hero.progression?.admission_pending === true || hero.combat?.admission_pending === true;
+}
+
+export function canEnterTable(hero: AdmissionCard): boolean {
+  return (hero.status === "approved" || hero.status === "active") && !admissionPending(hero);
+}
+
 /** Свой герой: живой на месте зрителя (павший — если другого нет). */
 export function myHero(heroes: Record<string, HeroPublic>, seatId: string | null | undefined): HeroPublic | null {
   if (!seatId) return null;

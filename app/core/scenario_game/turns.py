@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import copy
 import random
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -306,6 +307,10 @@ async def _close_collecting(
     return round_row
 
 
+def _vote_counts(entries: Iterable[ScenarioEntry]) -> Counter[str]:
+    return Counter(entry.vote_card_id for entry in entries if entry.vote_card_id is not None)
+
+
 async def _close_voting(
     session: AsyncSession,
     round_row: ScenarioRound,
@@ -313,15 +318,9 @@ async def _close_voting(
     rng: random.Random | None = None,
 ) -> ScenarioRound:
     entries = await _entries_by_user(session, round_row.id)
-    counts: dict[str, int] = {}
-    for entry in entries.values():
-        if entry.vote_card_id:
-            counts[entry.vote_card_id] = counts.get(entry.vote_card_id, 0) + 1
+    counts = _vote_counts(entries.values())
 
-    cards = [
-        {**card, "votes": counts.get(card["card_id"], 0)}
-        for card in (round_row.cards or [])
-    ]
+    cards = [{**card, "votes": counts[card["card_id"]]} for card in (round_row.cards or [])]
     round_row.cards = cards
     max_votes = max(card["votes"] for card in cards)
     leaders = [card for card in cards if card["votes"] == max_votes]
@@ -729,7 +728,7 @@ async def round_view_for_user(
     *,
     now_fn: Callable[[], datetime] = now,
 ) -> dict[str, Any]:
-    """Build per-user projection of the current round respecting draft/tally privacy."""
+    """Expose aggregate tallies while keeping drafts and individual ballots private."""
     round_row = await current_round(session, scenario.id, scenario.current_round_number)
     state = scenario.state or {}
     round_kind = "turn" if state.get("intro_completed") else "intro"
@@ -763,7 +762,7 @@ async def round_view_for_user(
 
     cards: list[dict[str, Any]] = []
     if phase not in (PHASE_COLLECTING, PHASE_PRESENTING):
-        show_votes = phase != PHASE_VOTING
+        live_counts = _vote_counts(entries.values()) if phase == PHASE_VOTING else None
         for card in round_row.cards or []:
             cards.append(
                 {
@@ -774,7 +773,7 @@ async def round_view_for_user(
                     "character_id": card.get("character_id"),
                     "character_name": card.get("character_name"),
                     "text": card["text"],
-                    "votes": card.get("votes", 0) if show_votes else None,
+                    "votes": live_counts[card["card_id"]] if live_counts is not None else card.get("votes", 0),
                 }
             )
 

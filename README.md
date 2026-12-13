@@ -75,6 +75,8 @@ npm --prefix web run build
 
 ## Устройство проекта
 
+Начните с [карты архитектуры](docs/architecture.md): границы подсистем, точки входа и два сквозных сценария со ссылками на код и тесты.
+
 `app/rules/universal` содержит числовые контракты, `app/core/universal` — сохранение и игровые операции, `app/agents/master` — работу мастера. REST находится в `app/api`, доставка событий — в `app/gateway`, клиент — в `web`. Схема изменяется миграциями в `alembic/versions`.
 
 - [Бой](docs/universal-combat.md)

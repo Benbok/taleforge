@@ -79,6 +79,7 @@ function open(path = '/heroes/new') {
   return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path='/heroes/:hid' element={<LibraryHeroPage />} />
     <Route path='/c/:id/hero' element={<CampaignHeroPage />} />
+    <Route path='/c/:id' element={<h1>Игровой стол</h1>} />
   </Routes></MemoryRouter><ConfirmDialog /></QueryClientProvider>);
 }
 afterEach(() => { cleanup(); clients.splice(0).forEach(q => q.clear()); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -268,4 +269,60 @@ it('starts a compatibility dialogue before adding the library copy', async () =>
   fireEvent.click(await screen.findByRole('button', { name: 'Ива: проверить совместимость' }));
   expect(await screen.findByText('Как герой оказался здесь?')).toBeTruthy();
   expect(writes).toEqual(['/api/campaigns/c1/characters/from-library/lc1/admission']);
+});
+
+it.each([false, true])('открывает стол только после успешного подтверждения (из библиотеки: %s)', async (fromLibrary) => {
+  const draft = { id: 'hd1', revision: 2, status: 'ready', description, transcript: [],
+    proposal: { abilities, explanations, equipment }, campaign_id: 'c1', hero_id: null };
+  let admitted = false;
+  let reject = true;
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path === '/api/campaigns/c1') return response({ id: 'c1', my_seat_id: 's1', my_role: 'player' });
+    if (path === '/api/me/characters') return response([original]);
+    if (path === '/api/campaigns/c1/characters') return response(admitted ? [{ id: 'ch1', status: 'approved', seat_id: 's1' }] : []);
+    if (path === '/api/hero-creation/dialogues') return response(fromLibrary || admitted ? [] : [draft]);
+    if (path.endsWith('/from-library/lc1/admission') || path.endsWith('/dialogues/hd1')) return response(draft);
+    if (path.endsWith('/hd1/confirm')) {
+      if (reject) return response({ detail: 'Вступление пока закрыто' }, 409);
+      admitted = true;
+      return response({ hero_id: 'ch1' });
+    }
+    throw new Error(`Unexpected ${path}`);
+  });
+  open('/c/c1/hero');
+  if (fromLibrary) fireEvent.click(await screen.findByRole('button', { name: 'Ива: проверить совместимость' }));
+  await screen.findByRole('region', { name: 'Предложение характеристик' });
+  expect(screen.queryByRole('heading', { name: 'Игровой стол' })).toBeNull();
+  const confirm = screen.getByRole('button', { name: 'Подтвердить и перейти к столу' });
+  fireEvent.click(confirm);
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Вступление пока закрыто');
+  expect(screen.queryByRole('heading', { name: 'Игровой стол' })).toBeNull();
+  reject = false;
+  fireEvent.click(confirm);
+  expect(await screen.findByRole('heading', { name: 'Игровой стол' })).toBeTruthy();
+  expect(admitted).toBe(true);
+});
+
+it('завершает сохранённое, но не законченное вступление с карточки героя', async () => {
+  let pending = true;
+  let resumed = false;
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    const hero = { ...original, id: 'ch1', status: 'approved', seat_id: 's1', combat: { inventory: [], admission_pending: pending } };
+    if (path === '/api/campaigns/c1') return response({ id: 'c1', my_seat_id: 's1', my_role: 'player' });
+    if (path === '/api/campaigns/c1/characters') return response([hero]);
+    if (path === '/api/campaigns/c1/characters/ch1') return response(hero);
+    if (path === '/api/me/characters') return response([]);
+    if (path.endsWith('/ch1/resume-admission') && init.method === 'POST') {
+      resumed = true;
+      pending = false;
+      return response({ ...hero, combat: { ...hero.combat, admission_pending: false } });
+    }
+    throw new Error(`Unexpected ${init.method} ${path}`);
+  });
+  open('/c/c1/hero');
+  const resume = await screen.findByRole('button', { name: 'Завершить вступление' });
+  expect(screen.queryByRole('link', { name: 'Перейти к столу' })).toBeNull();
+  fireEvent.click(resume);
+  expect(await screen.findByRole('heading', { name: 'Игровой стол' })).toBeTruthy();
+  expect(resumed).toBe(true);
 });

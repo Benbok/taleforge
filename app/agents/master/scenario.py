@@ -130,13 +130,13 @@ DECIDE_V2_TOOL = {
     "type": "function",
     "function": {
         "name": "submit_scenario_decision_v2",
-        "description": "Отделить уточнение в текущей сцене от заявки на действие и выбрать способ действия.",
+        "description": "Отделить уточнение или невозможное действие от заявки на действие и выбрать способ.",
         "parameters": {
             "type": "object",
             "additionalProperties": False,
             "required": ["action_summary"],
             "properties": {
-                "kind": {"type": "string", "enum": ["action", "clarification"]},
+                "kind": {"type": "string", "enum": ["action", "clarification", "impossible"]},
                 "approach_id": {"type": "string", "minLength": 1},
                 "dialogue_npc_id": {"type": "string", "minLength": 1},
                 "action_summary": {"type": "string", "minLength": 1},
@@ -331,6 +331,12 @@ def _validate_decision_args_v2(
         raise ScenarioMasterError("активный узел не является игровой сценой")
 
     npc_id = args.get("dialogue_npc_id")
+    if args.get("kind") == "impossible":
+        if approach_id or move_to or used_items or npc_id:
+            raise ScenarioMasterError("для невозможного действия допустимы только action_summary и narration")
+        if not narration:
+            raise ScenarioMasterError("для невозможного действия укажи narration с причиной отказа")
+        return {"kind": "impossible", "action_summary": action_summary, "narration": narration}
     if args.get("kind") == "clarification":
         if approach_id or move_to or used_items:
             raise ScenarioMasterError("для уточнения допустимы только action_summary и dialogue_npc_id собеседника")

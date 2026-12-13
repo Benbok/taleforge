@@ -210,14 +210,18 @@ def test_full_turn_cycle_and_shortened_transitions(client, admin, root):
                 "Поговорить со сторожем Иларом",
             ]
 
-            # During voting, vote counts are hidden (None).
+            # Every card starts with zero votes.
             sc = await db.get(ScenarioSession, scenario_id)
             view_u3 = await round_view_for_user(db, sc, u3, now_fn=clock)
-            assert all(c["votes"] is None for c in view_u3["cards"])
+            assert [c["votes"] for c in view_u3["cards"]] == [0, 0]
 
         # All 3 vote (u3 didn't submit a card, still votes!). u1 wins 2:1, voting closes early.
         async with maker() as db:
             await cast_vote(db, campaign_id, u1, 2, f"c_{u1}", now_fn=clock)
+            sc = await db.get(ScenarioSession, scenario_id)
+            view_u3 = await round_view_for_user(db, sc, u3, now_fn=clock)
+            assert {c["card_id"]: c["votes"] for c in view_u3["cards"]} == {f"c_{u1}": 1, f"c_{u2}": 0}
+            assert view_u3["my_entry"]["vote_card_id"] is None
             with pytest.raises(Conflict):
                 await cast_vote(db, campaign_id, u1, 2, f"c_{u2}", now_fn=clock)
             await cast_vote(db, campaign_id, u2, 2, f"c_{u2}", now_fn=clock)

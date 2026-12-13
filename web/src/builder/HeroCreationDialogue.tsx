@@ -9,10 +9,12 @@ export default function HeroCreationDialogue({
   id,
   onCreated,
   onDeleted,
+  enterTable = false,
 }: {
   id: string;
   onCreated: (id: string) => void;
   onDeleted?: () => void;
+  enterTable?: boolean;
 }) {
   const qc = useQueryClient();
   const query = useQuery({
@@ -66,10 +68,18 @@ export default function HeroCreationDialogue({
             Уточняйте детали, задавайте вопросы и выбирайте то, что подходит вашему герою.
           </p>
         </div>
+        <div className='flex flex-wrap items-center gap-3'>
         <span className={`workshop-status ${isReady ? 'border-patina/50 text-patina bg-patina/10 font-semibold' : ''}`}>
           {isReady ? '✓ Готов к подтверждению' : 'Черновик сохранён'}
         </span>
-      </header>
+        {enterTable && isReady && (
+          <button type='button' className='btn btn-primary' disabled={busy || !draft.proposal?.equipment}
+            onClick={() => void send(true)}>Подтвердить и перейти к столу</button>
+        )}
+        </div>
+        </header>
+
+        {enterTable && error && <p role='alert' className='workshop-notice border-bad text-bad'>{error}</p>}
 
       {/* Раскрывающийся исходный замысел */}
       <details className='rounded-xl border border-line bg-surface-2/40 p-4 transition-colors hover:border-line-soft'>
@@ -149,7 +159,7 @@ export default function HeroCreationDialogue({
         <div className='rounded-xl border border-patina/40 bg-patina/10 p-5 flex flex-col items-start gap-3'>
           <p className='text-sm font-semibold text-patina'>Герой успешно подтверждён и готов к приключениям!</p>
           <button className='btn btn-primary' onClick={() => onCreated(draft.hero_id!)}>
-            Открыть героя
+            {enterTable ? 'Перейти к столу' : 'Открыть героя'}
           </button>
         </div>
       ) : (
@@ -174,7 +184,7 @@ export default function HeroCreationDialogue({
             >
               Ответить мастеру
             </button>
-            {isReady && (
+            {isReady && !enterTable && (
               <button
                 className='btn btn-primary shadow-md shadow-accent/20'
                 disabled={busy || !draft.proposal?.equipment}
@@ -189,7 +199,7 @@ export default function HeroCreationDialogue({
 
       {/* Оповещения статуса */}
       {busy && <p role='status' className='workshop-notice text-muted'>Мастер готовит ответ…</p>}
-      {error && <p role='alert' className='workshop-notice border-bad text-bad'>{error}</p>}
+      {!enterTable && error && <p role='alert' className='workshop-notice border-bad text-bad'>{error}</p>}
       {error && (
         <button className='btn self-start' onClick={() => void query.refetch()}>
           Обновить предложение
