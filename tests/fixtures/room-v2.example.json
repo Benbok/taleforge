@@ -1,0 +1,604 @@
+{
+  "schema_version": 2,
+  "world": {
+    "title": "Комната с четырьмя выходами",
+    "description": "Тесная комната в старой башне: запертая дверь, стол с бумагами, тяжёлый сундук и старый гобелен на стене. За дверью слышны шаги стражи, а времени до обхода всё меньше.",
+    "rules": [
+      "Дверь выдерживает удар, но гулкий стук слышен по всему этажу.",
+      "Смотритель не станет помогать тем, кто уже навёл шум."
+    ],
+    "locations": [
+      {
+        "id": "room",
+        "title": "Запертая комната",
+        "description": "Тесная каменная комната с дубовой дверью, столом у стены и старым гобеленом в углу.",
+        "features": [
+          "Дубовая дверь с тяжёлым засовом",
+          "Стол с ящиками и бумагами",
+          "Старый гобелен на стене",
+          "Окованный сундук в углу"
+        ]
+      },
+      {
+        "id": "corridor",
+        "title": "Коридор за дверью",
+        "description": "Узкий каменный коридор с факелами и шагами стражи вдалеке.",
+        "features": [
+          "Факелы на стенах",
+          "Патруль слышен за поворотом"
+        ]
+      },
+      {
+        "id": "tunnel",
+        "title": "Земляной лаз",
+        "description": "Низкий земляной ход, уходящий в темноту за гобеленом.",
+        "features": [
+          "Сырая земля",
+          "Тихий сквозняк"
+        ]
+      }
+    ],
+    "passages": [
+      {
+        "id": "door",
+        "title": "Запертая дверь",
+        "description": "Дубовая дверь с засовом и замком.",
+        "from": "room",
+        "to": "corridor",
+        "direction": "two_way",
+        "open": false,
+        "hidden": false
+      },
+      {
+        "id": "secret_passage",
+        "title": "Лаз за гобеленом",
+        "description": "Скрытый земляной ход за старым гобеленом.",
+        "from": "room",
+        "to": "tunnel",
+        "direction": "two_way",
+        "open": false,
+        "hidden": true
+      }
+    ],
+    "factions": [],
+    "npcs": [
+      {
+        "id": "keeper",
+        "title": "Смотритель Барн",
+        "description": "Пожилой смотритель этажа в засаленном камзоле. Боится шума и разбирательства.",
+        "location_id": "room",
+        "role": "Смотритель этажа",
+        "motives": [
+          "Не потерять место",
+          "Избежать шума и разбирательства"
+        ],
+        "attitude": 0,
+        "known_fact_ids": [
+          "keeper_hint"
+        ]
+      }
+    ],
+    "objects": [
+      {
+        "id": "desk",
+        "title": "Стол с ящиками",
+        "description": "Тяжёлый письменный стол с бумагами и запертыми ящиками.",
+        "location_id": "room"
+      },
+      {
+        "id": "tapestry",
+        "title": "Старый гобелен",
+        "description": "Выцветший гобелен, за которым тянет холодом.",
+        "location_id": "room"
+      },
+      {
+        "id": "chest",
+        "title": "Окованный сундук",
+        "description": "Пустой сундук с тяжёлой крышкой.",
+        "location_id": "room"
+      }
+    ],
+    "items": [
+      {
+        "id": "door_key",
+        "title": "Ключ от двери",
+        "description": "Тяжёлый железный ключ с биркой смотрителя.",
+        "location_id": "room",
+        "container_id": "desk",
+        "hidden": true,
+        "consumable": false
+      }
+    ]
+  },
+  "adventure": {
+    "title": "Четыре выхода из комнаты",
+    "premise": "Отряд заперт в комнате старой башни. Пока стража не вернулась, нужно найти ключ, уговорить смотрителя, отыскать тайный лаз или выломать дверь.",
+    "hero_requirements": [
+      "Готовность обыскивать, говорить или действовать силой"
+    ],
+    "pregenerated_heroes": [],
+    "main_quest_id": "escape_room",
+    "quests": [
+      {
+        "id": "escape_room",
+        "title": "Выбраться из запертой комнаты",
+        "description": "Покинуть комнату до возвращения стражи.",
+        "task_ids": [
+          "get_out"
+        ]
+      }
+    ],
+    "tasks": [
+      {
+        "id": "get_out",
+        "title": "Покинуть комнату",
+        "description": "Найти любой путь наружу.",
+        "stakes": "Если стража вернётся первой, отряд задержат.",
+        "completion": {
+          "mode": "any",
+          "predicates": [
+            { "kind": "passage_open", "target_id": "door" },
+            { "kind": "passage_open", "target_id": "secret_passage" }
+          ]
+        },
+        "routes": [
+          {
+            "id": "route_search",
+            "title": "Ключ из стола",
+            "description": "Обыскать стол и открыть дверь ключом.",
+            "steps": [
+              { "node_id": "n1_sealed_room", "approach_id": "search_desk" }
+            ]
+          },
+          {
+            "id": "route_ask",
+            "title": "Помощь смотрителя",
+            "description": "Уговорить Барна отпереть дверь.",
+            "steps": [
+              { "node_id": "n1_sealed_room", "approach_id": "ask_keeper" }
+            ]
+          },
+          {
+            "id": "route_secret",
+            "title": "Тайный лаз",
+            "description": "Найти скрытый ход за гобеленом.",
+            "steps": [
+              { "node_id": "n1_sealed_room", "approach_id": "inspect_walls" }
+            ]
+          },
+          {
+            "id": "route_force",
+            "title": "Силой",
+            "description": "Выломать дверь и уйти под шум.",
+            "steps": [
+              { "node_id": "n1_sealed_room", "approach_id": "break_door" }
+            ]
+          }
+        ]
+      }
+    ],
+    "facts": [
+      {
+        "id": "locked_room",
+        "title": "Дверь заперта",
+        "description": "Засов и замок не поддаются изнутри без ключа или силы.",
+        "visibility": "public"
+      },
+      {
+        "id": "keeper_hint",
+        "title": "Слух о ключе",
+        "description": "Смотритель обмолвился, что запасной ключ обычно лежит в ящиках стола.",
+        "visibility": "public"
+      },
+      {
+        "id": "secret_way_fact",
+        "title": "Лаз за гобеленом",
+        "description": "За старым гобеленом скрыт земляной ход, о котором не знает стража.",
+        "visibility": "author"
+      }
+    ],
+    "clues": [
+      {
+        "id": "secret_way_clue",
+        "title": "Сквозняк у гобелена",
+        "description": "Из-за гобелена тянет холодом: за тканью есть щель лаза.",
+        "fact_id": "secret_way_fact",
+        "sources": [
+          { "node_id": "n1_sealed_room", "approach_id": "inspect_walls" }
+        ]
+      }
+    ],
+    "initial_state": {
+      "node_id": "n0_room",
+      "location_id": "room",
+      "existing_fact_ids": [
+        "locked_room",
+        "keeper_hint",
+        "secret_way_fact"
+      ],
+      "revealed_clue_ids": [],
+      "party_item_ids": []
+    },
+    "branches": [
+      {
+        "id": "quiet_escape",
+        "title": "Тихий выход",
+        "description": "Отряд выбирается без шума и лишних свидетелей."
+      },
+      {
+        "id": "secret_way",
+        "title": "Тайный ход",
+        "description": "Отряд находит лаз, о котором не знала стража."
+      },
+      {
+        "id": "force_way",
+        "title": "Сила и шум",
+        "description": "Дверь выломана, но шум поднял весь этаж."
+      },
+      {
+        "id": "caught",
+        "title": "Стража на пороге",
+        "description": "Попытки затянулись, и стража успела первой."
+      }
+    ],
+    "turns": [
+      {
+        "number": 0,
+        "nodes": [
+          {
+            "id": "n0_room",
+            "kind": "opening",
+            "title": "Пробуждение в запертой комнате",
+            "description": "Отряд приходит в себя в тесной комнате старой башни. Дверь заперта, у стола возится смотритель Барн, а за окном слышны шаги стражи.",
+            "hook": "Снаружи доносится лязг ключей: у отряда есть всего несколько минут, пока стража не вернулась.",
+            "team_prompt": "Барн поднимает глаза: «Кто вы такие и как собираетесь отсюда выбираться?»",
+            "guide_npc_id": "keeper",
+            "shared": true,
+            "location_ids": [
+              "room"
+            ],
+            "npc_ids": [
+              "keeper"
+            ],
+            "npc_lines": [
+              {
+                "npc_id": "keeper",
+                "text": "Тише! Если стража услышит шум, нам всем не поздоровится."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "number": 1,
+        "nodes": [
+          {
+            "id": "n1_sealed_room",
+            "kind": "scene",
+            "title": "Запертая комната",
+            "description": "Дверь с тяжёлым засовом заперта. У стены стоит стол с ящиками, в углу — старый гобелен, из-под которого тянет холодом. Барн нервно поглядывает на дверь.",
+            "shared": true,
+            "location_ids": [
+              "room"
+            ],
+            "npc_ids": [
+              "keeper"
+            ],
+            "npc_lines": [
+              {
+                "npc_id": "keeper",
+                "text": "Ключ вечно теряется среди бумаг. Если будете искать — начните со стола."
+              }
+            ],
+            "clue_ids": [
+              "secret_way_clue"
+            ],
+            "object_ids": [
+              "desk",
+              "tapestry",
+              "chest"
+            ],
+            "objective": "Выберитесь из комнаты, пока не вернулась стража",
+            "approaches": [
+              {
+                "id": "search_desk",
+                "title": "Обыскать стол",
+                "description": "Открыть ящики, проверить бумаги и тайники под столешницей.",
+                "location_ids": [
+                  "room"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "int",
+                  "difficulty": 12
+                },
+                "on_success": [
+                  {
+                    "kind": "give_item",
+                    "target_id": "door_key"
+                  },
+                  {
+                    "kind": "open_passage",
+                    "target_id": "door"
+                  }
+                ],
+                "on_failure": []
+              },
+              {
+                "id": "ask_keeper",
+                "title": "Уговорить смотрителя",
+                "description": "Напомнить Барну о страже и уговорить его отпереть дверь.",
+                "location_ids": [
+                  "room"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "cha",
+                  "difficulty": 12
+                },
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "door"
+                  },
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "keeper",
+                    "delta": 1
+                  }
+                ],
+                "on_failure": [
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "keeper",
+                    "delta": -1
+                  }
+                ]
+              },
+              {
+                "id": "inspect_walls",
+                "title": "Осмотреть стены и гобелен",
+                "description": "Проверить кладку, плинтусы и старый гобелен на сквозняк и тайники.",
+                "location_ids": [
+                  "room"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "wis",
+                  "difficulty": 14
+                },
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "secret_passage"
+                  },
+                  {
+                    "kind": "reveal_clue",
+                    "target_id": "secret_way_clue"
+                  }
+                ],
+                "on_failure": []
+              },
+              {
+                "id": "break_door",
+                "title": "Выломать дверь",
+                "description": "Ударить плечом, выбить замок или сорвать засов силой.",
+                "location_ids": [
+                  "room"
+                ],
+                "requires": {
+                  "mode": "all",
+                  "predicates": []
+                },
+                "check": {
+                  "trait": "str",
+                  "difficulty": 13
+                },
+                "on_success": [
+                  {
+                    "kind": "open_passage",
+                    "target_id": "door"
+                  }
+                ],
+                "on_failure": [
+                  {
+                    "kind": "change_npc_attitude",
+                    "target_id": "keeper",
+                    "delta": -1
+                  }
+                ]
+              }
+            ],
+            "fallback": {
+              "description": "Взломать замок отмычкой или иначе выбраться через дверь.",
+              "check": {
+                "trait": "dex",
+                "difficulty": 13
+              },
+              "on_success": [
+                {
+                  "kind": "open_passage",
+                  "target_id": "door"
+                }
+              ],
+              "on_failure": []
+            },
+            "unmatched": {
+              "description": "Споры и возня привлекают стражу: времени больше нет.",
+              "on_failure": [
+                {
+                  "kind": "change_npc_attitude",
+                  "target_id": "keeper",
+                  "delta": -1
+                }
+              ]
+            },
+            "author_notes": "Четыре решения: стол, смотритель, стены, дверь. Все успехи ведут к финалу, провалы — к страже."
+          }
+        ]
+      },
+      {
+        "number": 2,
+        "nodes": [
+          {
+            "id": "n2_ending_quiet",
+            "kind": "ending",
+            "title": "Тихий выход",
+            "description": "Дверь отпирается без лишнего шума. Отряд проскальзывает в коридор и исчезает до возвращения стражи. Барн остаётся делать вид, что ничего не было.",
+            "branch_id": "quiet_escape"
+          },
+          {
+            "id": "n2_ending_secret",
+            "kind": "ending",
+            "title": "Тайный лаз",
+            "description": "Гобелен отодвигается, и отряд уходит земляным ходом. Стража входит в пустую комнату и не понимает, куда исчезли пленники.",
+            "branch_id": "secret_way"
+          },
+          {
+            "id": "n2_ending_force",
+            "kind": "ending",
+            "title": "Сломанная дверь",
+            "description": "Дверь с треском вылетает из петель. Отряд успевает уйти, но гулкий удар слышит весь этаж, и погоня начинается сразу.",
+            "branch_id": "force_way"
+          },
+          {
+            "id": "n2_ending_caught",
+            "kind": "ending",
+            "title": "Стража на пороге",
+            "description": "Попытки затягиваются, и дверь распахивается раньше, чем отряд находит выход. Стража забирает пленников под конвоем.",
+            "branch_id": "caught"
+          }
+        ]
+      }
+    ],
+    "transitions": [
+      {
+        "id": "tr_0_ready",
+        "from_node_id": "n0_room",
+        "to_node_id": "n1_sealed_room",
+        "trigger": {
+          "kind": "ready"
+        }
+      },
+      {
+        "id": "tr_1_search_ok",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_quiet",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "search_desk",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_search_fail",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_caught",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "search_desk",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_1_ask_ok",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_quiet",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "ask_keeper",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_ask_fail",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_caught",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "ask_keeper",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_1_walls_ok",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_secret",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "inspect_walls",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_walls_fail",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_caught",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "inspect_walls",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_1_force_ok",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_force",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "break_door",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_force_fail",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_caught",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "break_door",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_1_improv_ok",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_quiet",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "success"
+        }
+      },
+      {
+        "id": "tr_1_improv_fail",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_caught",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$improvised",
+          "outcome": "failure"
+        }
+      },
+      {
+        "id": "tr_1_unmatched",
+        "from_node_id": "n1_sealed_room",
+        "to_node_id": "n2_ending_caught",
+        "trigger": {
+          "kind": "approach",
+          "approach_id": "$unmatched",
+          "outcome": "failure"
+        }
+      }
+    ]
+  }
+}

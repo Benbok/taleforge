@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { SchemaIssue } from "../../lib/jsonCheck";
@@ -10,24 +10,17 @@ import {
   type AdventureDocument,
 } from "./adventureDocument";
 import { createEmptyAdventureV2 } from "./adventureGraphHelpers";
-import exampleV2 from "./adventure-v2.example.json?url";
-import exampleV2Text from "./adventure-v2.example.json?raw";
-import schemaV2 from "virtual:adventure-schema-v2";
 
 const draftsUrl = "/api/author/adventure-drafts";
-const schemaV2Download = `data:application/schema+json;charset=utf-8,${encodeURIComponent(JSON.stringify(schemaV2, null, 2))}`;
 type DraftSummary = { id: string; revision: number; title: string };
 
 export default function AdventureImport() {
-  const [raw, setRaw] = useState("");
-  const [source, setSource] = useState("");
   const [reading, setReading] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [checked, setChecked] = useState(false);
   const [issues, setIssues] = useState<SchemaIssue[]>([]);
   const navigate = useNavigate();
   const authorId = useSession((state) => state.user?.id);
   const draftsKey = ["author", "adventure-drafts", authorId] as const;
+  const fileInput = useRef<HTMLInputElement>(null);
   const inputRevision = useRef(0);
   const openPreview = useAdventurePreview((s) => s.open);
   const currentPreviewDraftId = useAdventurePreview((s) => s.draft?.id ?? null);
@@ -38,40 +31,28 @@ export default function AdventureImport() {
     queryFn: () => api<DraftSummary[]>(draftsUrl),
   });
 
-  function validate(value: string): AdventureDocument | null {
-    const result = readAdventure(value);
-    setIssues(result.issues);
-    setChecked(Boolean(result.document));
-    return result.document;
-  }
+  useEffect(() => () => { inputRevision.current++; }, []);
 
-  function openInPreviewPage(value: string, label = source) {
+  function openInPreviewPage(document: AdventureDocument, raw: string, source: string) {
     inputRevision.current++;
     setReading(false);
-    const next = validate(value);
-    if (!next) return;
-    openPreview({
-      document: next,
-      raw: value,
-      source: label,
-      draft: null,
-      stored: null,
-    });
+    openPreview({ document, raw, source, draft: null, stored: null });
     navigate("/author/adventure/preview");
   }
 
   async function loadFile(file: File) {
     const revision = ++inputRevision.current;
-    setSource(file.name);
-    setRaw("");
-    setChecked(false);
     setIssues([]);
     setReading(true);
     try {
-      const value = await file.text();
+      const raw = await file.text();
       if (revision !== inputRevision.current) return;
-      setRaw(value);
-      validate(value);
+      const result = readAdventure(raw);
+      if (result.document) {
+        openInPreviewPage(result.document, raw, file.name);
+      } else {
+        setIssues(result.issues);
+      }
     } catch {
       if (revision === inputRevision.current) {
         setIssues([{ path: file.name, message: "Не удалось прочитать файл" }]);
@@ -132,164 +113,42 @@ export default function AdventureImport() {
         <h2 id="adventure-import-heading" className="font-heading text-xl text-ink">
           Приключение из JSON
         </h2>
-        <p className="mt-1 text-sm text-muted">
-          Откройте пример v2, начните сценарий с нуля или вставьте JSON v2 (<code>schema_version: 2</code>). Предпросмотр и редактор графа откроются на отдельной странице.
-        </p>
-
-        <div className="my-4 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <button
-              type="button"
-              className="btn btn-primary min-h-11 px-4"
-              onClick={() => openInPreviewPage(exampleV2Text, "Колокол Стеклянной бухты · пример v2")}
-            >
-              Открыть пример v2
-            </button>
-            <button
-              type="button"
-              className="btn min-h-11 px-4"
-              onClick={() => {
-                const starter = createEmptyAdventureV2();
-                const formatted = JSON.stringify(starter, null, 2);
-                openPreview({
-                  document: starter,
-                  raw: formatted,
-                  source: "Новый сценарий v2",
-                  draft: null,
-                  stored: null,
-                });
-                navigate("/author/adventure/preview");
-              }}
-            >
-              Создать пустой сценарий
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-            <span>Файлы схемы и образца v2:</span>
-            <a href={schemaV2Download} download="adventure-v2.schema.json" className="text-accent underline">
-              Скачать схему v2
-            </a>
-            <a href={exampleV2} download="adventure-v2.example.json" className="text-accent underline">
-              Скачать пример v2
-            </a>
-          </div>
-        </div>
-
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            openInPreviewPage(raw);
-          }}
-        >
-          <div
-            className={`rounded-xl border-2 border-dashed p-4 ${dragging ? "border-accent bg-accent/10" : "border-line bg-raised"}`}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={(event) => {
-              if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
-                setDragging(false);
-              }
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              const file = event.dataTransfer.files.item(0);
+        <div className="mt-4 flex flex-wrap gap-2 text-sm">
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Файл приключения"
+            hidden
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
               if (file) void loadFile(file);
             }}
+          />
+          <button
+            type="button"
+            className="btn btn-primary min-h-11 px-4"
+            disabled={reading}
+            onClick={() => fileInput.current?.click()}
           >
-            <label className="grid gap-2 text-sm font-medium text-ink">
-              Файл приключения
-              <input
-                type="file"
-                accept=".json,application/json"
-                className="max-w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-surface file:px-3 file:py-2 file:text-ink"
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (file) void loadFile(file);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </label>
-            <p className="mt-2 text-xs text-muted">Файл также можно перетащить сюда.</p>
-            {source && (
-              <p role="status" className="mt-2 break-all text-sm text-ink-2">
-                {source}
-                {reading ? " · Читаем файл…" : checked ? " · Проверка пройдена" : ""}
-              </p>
-            )}
-          </div>
-
-          <div className="grid gap-2 text-sm text-ink">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="adventure-json-textarea" className="font-medium text-ink">
-                JSON приключения
-              </label>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <button
-                  type="button"
-                  disabled={!raw.trim() || reading}
-                  onClick={() => {
-                    try {
-                      const parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
-                      const formatted = JSON.stringify(parsed, null, 2);
-                      setRaw(formatted);
-                      validate(formatted);
-                    } catch {
-                      validate(raw);
-                    }
-                  }}
-                  className="btn px-2.5 py-1 text-xs"
-                >
-                  Форматировать JSON
-                </button>
-                {raw.trim().length > 0 && (
-                  <button
-                    type="button"
-                    disabled={reading}
-                    onClick={() => {
-                      inputRevision.current++;
-                      setRaw("");
-                      setSource("");
-                      setChecked(false);
-                      setIssues([]);
-                    }}
-                    className="btn px-2.5 py-1 text-xs text-muted"
-                  >
-                    Очистить
-                  </button>
-                )}
-              </div>
-            </div>
-            <textarea
-              id="adventure-json-textarea"
-              value={raw}
-              onChange={(event) => {
-                inputRevision.current++;
-                setRaw(event.target.value);
-                setSource("");
-                setReading(false);
-                setChecked(false);
-                setIssues([]);
-              }}
-              spellCheck={false}
-              rows={9}
-              className="rounded-xl border border-line bg-raised p-3 font-mono text-xs text-ink"
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={reading || !raw.trim()} className="btn btn-primary min-h-11 px-4">
-              Проверить и открыть граф
-            </button>
-          </div>
-        </form>
+            {reading ? "Читаем файл…" : "Выбрать файл"}
+          </button>
+          <button
+            type="button"
+            className="btn min-h-11 px-4"
+            onClick={() => {
+              const starter = createEmptyAdventureV2();
+              openInPreviewPage(starter, JSON.stringify(starter, null, 2), "Новый сценарий v2");
+            }}
+          >
+            Создать пустой сценарий
+          </button>
+        </div>
 
         {issues.length > 0 && (
           <div role="alert" className="mt-4 rounded-xl border border-bad/40 bg-ember-bg p-3 text-sm text-bad">
-            <p className="font-semibold">Исправьте ошибки в JSON.</p>
+            <p className="font-semibold">Не удалось открыть файл приключения.</p>
             <ul className="mt-2 list-inside list-disc space-y-1 break-words">
               {issues.map(({ path, message }, i) => (
                 <li key={i}>

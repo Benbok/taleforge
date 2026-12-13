@@ -18,9 +18,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-      - run: pip install -e ".[dev]"
-      - run: ruff check .
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.19"
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - run: uv run --no-sync ruff check .
+      - name: JSON v2 входит в wheel
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/taleforge-wheel"
+          python - "$RUNNER_TEMP/taleforge-wheel" <<'PY'
+          from pathlib import Path
+          from sys import argv
+          from zipfile import ZipFile
+
+          with ZipFile(next(Path(argv[1]).glob("*.whl"))) as wheel:
+              wheel.getinfo("app/core/authoring/adventure-v2.schema.json")
+          PY
       # Проверяем формат новых изменений; старые файлы форматируются отдельной уборкой.
       - name: Проверка форматирования изменённых Python-файлов
         env:
@@ -28,11 +42,11 @@ jobs:
         run: |
           mapfile -d '' changed < <(git diff --name-only -z --diff-filter=ACMR "$BASE_SHA" HEAD -- '*.py')
           if (( ${#changed[@]} )); then
-            ruff format --check "${changed[@]}"
+            uv run --no-sync ruff format --check "${changed[@]}"
           fi
-      - run: pytest -q
-      - run: python tools/eval_narrative.py --cases tests/fixtures/narrative_quality.json --mode scripted
-      - run: python -m app.content validate content/dnd5e-srd --strict
+      - run: uv run --no-sync pytest -q
+      - run: uv run --no-sync python tools/eval_narrative.py --cases tests/fixtures/narrative_quality.json --mode scripted
+      - run: uv run --no-sync python -m app.content validate content/dnd5e-srd --strict
 
   postgres:
     name: Миграции и тесты на PostgreSQL
@@ -50,20 +64,26 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://taleforge:taleforge@localhost/taleforge_test
       TEST_DATABASE_URL: postgresql+asyncpg://taleforge:taleforge@localhost/taleforge_test
+      TALEFORGE_TEST_EMPTY_CUTOVER_DATABASE_URL: postgresql+asyncpg://taleforge:taleforge@localhost/taleforge_cutover
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-      - run: pip install -e ".[dev]"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.19"
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - name: Отдельная база для проверки перехода JSON v2
+        run: docker exec "${{ job.services.postgres.id }}" createdb -U taleforge taleforge_cutover
       - name: Миграции
         run: |
-          alembic upgrade head
-          alembic check
-          alembic downgrade base
+          uv run --no-sync alembic upgrade head
+          uv run --no-sync alembic check
+          uv run --no-sync alembic downgrade base
       # У каждого процесса pytest своя база taleforge_test_gwN, она создаётся сама (tests/conftest.py)
-      - run: pytest -q
+      - run: uv run --no-sync pytest -q
 
   image:
     name: Сборка образа

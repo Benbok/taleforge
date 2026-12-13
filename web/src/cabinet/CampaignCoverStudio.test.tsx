@@ -66,14 +66,14 @@ it("показывает прежнюю обложку при сбое заме�
 it("ничего не показывает, если генерация не настроена и обложки нет", async () => {
   const { calls } = mount(() => ({ body: { ...idle, enabled: false, can_generate: false } }));
   await waitFor(() => expect(calls.length).toBeGreaterThan(0));
-  expect(screen.queryByText("Обложка мира")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Обложка кампании" })).toBeNull();
 });
 
 it("в студии мира рисует обложку мира, а унаследованная обложка предлагает свою", async () => {
   const inherited = { ...ready, inherited: true };
   const { calls } = mockApi(({ method }) => (method === "POST" ? { body: ready } : { body: inherited }));
   renderWithClient(<CampaignCoverStudio endpoint="/api/author/projects/p1/cover" name="Мир" unsaved={false} scope="world" />);
-  expect(await screen.findByText(/получают все столы этого мира/)).toBeTruthy();
+  expect(await screen.findByText(/Иллюстрация для каталога и партий этого мира/)).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "Создать свою обложку" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
   expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ regenerate: false });

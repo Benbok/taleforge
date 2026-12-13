@@ -1,17 +1,76 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
 from app.config import _flags
+from app.content.catalog import resolve_chain
+from app.content.importer import latest_version
+from app.core.campaigns import Conflict, create_campaign
+from app.core.security import create_token, read_token
+from app.db.models import ContentPack, User
 from tests.conftest import login
 
 
-def make_campaign(client, admin, **kw):
-    # в тестах владелец не садится за стол сам, чтобы места достались приглашённым
-    body = {"name": "Тест", "master": {"type": "agent", "provider": "claude", "model": "x"}, "owner_plays": False, **kw}
-    r = client.post("/api/campaigns", json=body, headers=admin)
-    assert r.status_code == 201, r.text
-    return r.json()
+def make_campaign(
+    client,
+    admin,
+    *,
+    name="Тест",
+    master=None,
+    players=None,
+    owner_plays=False,
+    difficulty="normal",
+    pack_id=None,
+    pack_version=None,
+    public_intro="",
+    brief=None,
+    test_mode=False,
+    **settings,
+):
+    """Seed a Universal campaign for tests that exercise its existing sessions and tools."""
+    app = client.app.state
+
+    async def seed():
+        async with app.sessionmaker() as session:
+            owner_id = read_token(admin["Authorization"].removeprefix("Bearer "), app.settings.jwt_secret)
+            owner = await session.get(User, owner_id)
+            assert owner is not None
+            pack = None
+            if pack_id:
+                pack = (
+                    await session.get(ContentPack, (pack_id, pack_version))
+                    if pack_version
+                    else await latest_version(session, pack_id)
+                )
+                assert pack is not None
+            campaign = await create_campaign(
+                session,
+                owner,
+                name=name,
+                ruleset_version="universal.v1",
+                pack=pack,
+                difficulty=difficulty,
+                players=players,
+                master=master or {"type": "agent"},
+                owner_plays=owner_plays,
+                public_intro=public_intro,
+                brief=brief,
+                settings={
+                    **dict.fromkeys(app.settings.new_campaign_flags, True),
+                    "allow_proposals": test_mode,
+                    **settings,
+                },
+            )
+            if pack is not None or await latest_version(session, "dnd5e-srd") is not None:
+                campaign.content_chain = await resolve_chain(session, pack)
+            await session.commit()
+            return campaign.id
+
+    campaign_id = client.portal.call(seed)
+    response = client.get(f"/api/campaigns/{campaign_id}", headers=admin)
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 def invite(client, admin, cid, **kw):
@@ -49,8 +108,8 @@ def test_create_campaign_seats_and_party_size(client, admin):
     assert c["settings"]["turn_timeout_sec"] == 300 and "spend_limit_usd" not in c["settings"]
     c2 = make_campaign(client, admin, players=6, master={"type": "owner"})
     assert len(c2["seats"]) == 7 and c2["my_role"] == "master"
-    r = client.post("/api/campaigns", json={"name": "x", "players": 7}, headers=admin)
-    assert r.status_code == 422
+    with pytest.raises(Conflict):
+        make_campaign(client, admin, players=7)
     assert client.get("/api/party-size?difficulty=hard", headers=admin).json() == {"min": 3, "recommended": 4, "max": 6}
 
 
@@ -60,10 +119,13 @@ def test_new_campaign_flags_accept_legacy_location_options():
         _flags("audio_enabled,tts")
 
 
-def test_player_cannot_create_campaign(client, admin):
+def test_player_cannot_import_adventure(client, admin):
+    from tests.test_adventure_drafts import example_v2
+
     c = make_campaign(client, admin)
     p = register(client, invite(client, admin, c["id"])["token"], "Боромир")
-    assert client.post("/api/campaigns", json={"name": "x"}, headers=p).status_code == 403
+    draft = f"/api/author/adventure-drafts/{uuid4()}"
+    assert client.put(draft, json={"expected_revision": 0, "document": example_v2()}, headers=p).status_code == 403
 
 
 def test_invite_flow_and_visibility(client, admin):
@@ -151,14 +213,26 @@ def test_other_admin_cannot_see_campaign(client, admin, root):
     assert client.get("/api/campaigns", headers=other).json() == []
 
 
-def test_session_control(client, admin):
+def test_retired_campaign_session_cannot_start(client, admin):
     c = make_campaign(client, admin)
-    p = register(client, invite(client, admin, c["id"])["token"], "Сэм")
-    assert client.post(f"/api/campaigns/{c['id']}/session/start", headers=p).status_code == 403
-    assert client.post(f"/api/campaigns/{c['id']}/session/start", headers=admin).json()["status"] == "active"
-    assert client.post(f"/api/campaigns/{c['id']}/session/start", headers=admin).status_code == 409
-    assert client.post(f"/api/campaigns/{c['id']}/session/pause", headers=admin).json()["status"] == "paused"
-    assert client.post(f"/api/campaigns/{c['id']}/session/end", headers=admin).json()["status"] == "ended"
+    response = client.post(f"/api/campaigns/{c['id']}/session/start", headers=admin)
+    assert response.status_code == 409
+    assert client.get(f"/api/campaigns/{c['id']}", headers=admin).json()["status"] == "lobby"
+
+
+def test_scenario_session_control(client, admin, root):
+    from tests.test_scenario_master import _setup_two_player_scenario
+
+    campaign_id, _, _, player_id, _, _ = _setup_two_player_scenario(client, admin, root)
+    token = create_token(player_id, client.app.state.settings.jwt_secret, ttl_hours=1)
+    player = {"Authorization": f"Bearer {token}"}
+    session = f"/api/campaigns/{campaign_id}/session"
+    assert client.post(f"{session}/pause", headers=player).status_code == 403
+    assert client.post(f"{session}/start", headers=admin).status_code == 409
+    for action, status in (("pause", "paused"), ("start", "active"), ("end", "ended")):
+        response = client.post(f"{session}/{action}", headers=admin)
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == status
 
 
 def test_the_master_sees_which_people_of_the_plot_are_already_in_the_world(client, admin):

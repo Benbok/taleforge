@@ -59,6 +59,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("не показывает карточку проектов на главной", async () => {
+  mount([card("player")]);
+  await screen.findByRole("heading", { name: "Стол player" });
+  expect(screen.queryByRole("region", { name: "Проекты" })).toBeNull();
+});
+
 it("выделяет живую сессию один раз и показывает закреплённую версию", async () => {
   mount([
     card("old"),
@@ -92,6 +98,33 @@ it("выбирает недавнее незавершённое приключ�
   fireEvent.click(screen.getByRole("button", { name: /Я игрок/ }));
   expect(screen.queryByRole("heading", { name: "Стол recent" })).toBeNull();
   expect(screen.getByRole("heading", { name: "Стол older" })).toBeTruthy();
+});
+
+it("фильтрует столы по статусу и роли и сбрасывает оба фильтра", async () => {
+  mount([
+    card("completed", { status: "ended" }),
+    card("active"),
+    card("paused", { status: "paused" }),
+    card("lobby", { status: "lobby", my_role: "master" }),
+  ]);
+  await screen.findByRole("heading", { name: "Стол completed" });
+  const statusFilter = screen.getByRole("button", { name: "Статус стола" });
+  const visibleTables = () => screen.queryAllByRole("heading", { name: /^Стол / })
+    .map((heading) => heading.textContent);
+
+  fireEvent.click(statusFilter);
+  expect(screen.getByRole("option", { name: "Все статусы", selected: true })).toBeTruthy();
+  fireEvent.click(screen.getByRole("option", { name: "Незавершённые" }));
+  expect(visibleTables()).toEqual(["Стол active", "Стол paused", "Стол lobby"]);
+  fireEvent.click(statusFilter);
+  fireEvent.click(screen.getByRole("option", { name: "Завершённые" }));
+  expect(visibleTables()).toEqual(["Стол completed"]);
+
+  fireEvent.click(screen.getByRole("button", { name: /Я мастер/ }));
+  expect(visibleTables()).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Показать все столы" }));
+  expect(visibleTables()).toHaveLength(4);
+  expect(statusFilter.textContent).toBe("Все статусы");
 });
 
 it("не выдумывает мир и версию для старого стола", async () => {

@@ -13,6 +13,10 @@ class ResolutionError(ValueError):
     """Raised when a proposed master consequence violates scenario boundaries or state."""
 
 
+class ApproachUnavailable(ResolutionError):
+    """The authored approach cannot be attempted in this play state."""
+
+
 def party_owned_items(state: dict[str, Any]) -> set[str]:
     owned = set(state.get("party_item_ids") or [])
     for items in (state.get("inventories") or {}).values():
@@ -101,10 +105,14 @@ def _apply_used_items(
     used_items: list[dict[str, Any]] | None,
     items_by_id: dict[str, dict[str, Any]],
 ) -> None:
+    used_ids: set[str] = set()
     for usage in used_items or []:
         item_id = usage.get("item_id")
-        if item_id not in party_owned_items(new_state):
+        if item_id in used_ids:
+            raise ResolutionError(f"предмет «{item_id}» уже указан в этой заявке")
+        if item_id not in items_by_id or item_id not in party_owned_items(new_state):
             raise ResolutionError(f"предмет «{item_id}» отсутствует в инвентарях партии")
+        used_ids.add(item_id)
         transfer_to = usage.get("transfer_to_character_id")
         if transfer_to is not None:
             inventories = new_state.setdefault("inventories", {})
@@ -175,41 +183,47 @@ def _apply_single_effect(
     raise ResolutionError(f"недопустимая операция «{kind}»")
 
 
-def v2_approach_effects(
+def _v2_approach(
     document: dict[str, Any],
     state: dict[str, Any],
+    node: dict[str, Any],
     *,
     approach_id: str,
     success: bool,
     move_to_location_id: str | None = None,
-) -> list[dict[str, Any]]:
-    """Validate a v2 node approach/fallback/unmatched choice and return its mandatory effects."""
-    _, node = v2_active_node(document, state)
-    if node is None or node.get("kind") != "scene":
-        raise ResolutionError("активный узел не является игровой сценой")
+) -> tuple[list[dict[str, Any]], str]:
+    """Resolve the action site before applying its effects."""
+    current = state["location_id"]
+    accessible = accessible_location_ids(document, state)
+    if move_to_location_id and move_to_location_id not in accessible:
+        raise ResolutionError(f"нет открытого прохода из «{current}» в «{move_to_location_id}»")
     if approach_id == "$unmatched":
-        if success:
-            raise ResolutionError("исход $unmatched может быть только провалом")
-        return list((node.get("unmatched") or {}).get("on_failure") or [])
+        if success or move_to_location_id:
+            raise ResolutionError("исход $unmatched допускает только провал без перемещения")
+        return list(node["unmatched"]["on_failure"]), current
     if approach_id == "$improvised":
         fb = node.get("fallback")
         if fb is None:
             raise ResolutionError(f"в узле «{node['id']}» не задан fallback ($improvised)")
-        return list(fb.get("on_success" if success else "on_failure") or [])
+        return list(fb["on_success" if success else "on_failure"]), move_to_location_id or current
 
     approach = next((a for a in node.get("approaches") or [] if a["id"] == approach_id), None)
     if approach is None:
         raise ResolutionError(f"способ «{approach_id}» не входит в узел «{node['id']}»")
-    candidate_locations = {move_to_location_id} if move_to_location_id else accessible_location_ids(document, state)
-    if not set(approach["location_ids"]).intersection(candidate_locations):
-        raise ResolutionError(f"способ «{approach_id}» недоступен в текущей локации")
+    locations = approach["location_ids"]
+    if move_to_location_id:
+        location = move_to_location_id if move_to_location_id in locations else None
+    else:
+        location = current if current in locations else next((loc for loc in locations if loc in accessible), None)
+    if location is None:
+        raise ApproachUnavailable(f"способ «{approach_id}» недоступен в текущей локации")
     if not v2_retry_is_available(approach, state):
-        raise ResolutionError(f"способ «{approach_id}» требует провала исходной попытки")
+        raise ApproachUnavailable(f"способ «{approach_id}» требует провала исходной попытки")
     if not evaluate_condition(approach["requires"], state):
-        raise ResolutionError(f"условия способа «{approach_id}» не выполнены")
+        raise ApproachUnavailable(f"условия способа «{approach_id}» не выполнены")
     if not approach.get("check") and not success:
         raise ResolutionError(f"автоматический способ «{approach_id}» не имеет исхода провала")
-    return list(approach.get("on_success" if success else "on_failure") or [])
+    return list(approach["on_success" if success else "on_failure"]), location
 
 
 def v2_retry_is_available(approach: dict[str, Any], state: dict[str, Any]) -> bool:
@@ -232,9 +246,7 @@ def v2_destination_location(document: dict[str, Any], state: dict[str, Any], nod
     for location_id in node["location_ids"]:
         if location_id in accessible:
             return location_id
-    raise ResolutionError(
-        f"нет открытого прохода в локации узла «{node['id']}» ({', '.join(node['location_ids'])})"
-    )
+    raise ResolutionError(f"нет открытого прохода в локации узла «{node['id']}» ({', '.join(node['location_ids'])})")
 
 
 def apply_intro_transition_v2(
@@ -287,7 +299,6 @@ def apply_resolution_v2(
     new_state = copy.deepcopy(state)
     world = document["world"]
     adventure = document["adventure"]
-    locations_by_id = {loc["id"]: loc for loc in world["locations"]}
     passages_by_id = {p["id"]: p for p in world["passages"]}
     clues_by_id = {c["id"]: c for c in adventure["clues"]}
     items_by_id = {it["id"]: it for it in world["items"]}
@@ -297,17 +308,18 @@ def apply_resolution_v2(
         raise ResolutionError("активный узел не является игровой сценой")
 
     current_loc = new_state.get("location_id")
-    if move_to_location_id is not None and move_to_location_id not in locations_by_id:
-        raise ResolutionError(f"неизвестная локация «{move_to_location_id}»")
-
-    _apply_used_items(new_state, used_items, items_by_id)
-    mandatory_effects = v2_approach_effects(
+    if approach_id == "$unmatched" and used_items:
+        raise ResolutionError("исход $unmatched не использует предметы")
+    mandatory_effects, action_location = _v2_approach(
         document,
         state,
+        node,
         approach_id=approach_id,
         success=success,
         move_to_location_id=move_to_location_id,
     )
+    new_state["location_id"] = action_location
+    _apply_used_items(new_state, used_items, items_by_id)
     applied_effects = [
         _apply_single_effect(
             new_state,
@@ -319,11 +331,6 @@ def apply_resolution_v2(
         )
         for eff in mandatory_effects
     ]
-
-    if move_to_location_id and move_to_location_id != current_loc:
-        if move_to_location_id not in accessible_location_ids(document, new_state):
-            raise ResolutionError(f"нет открытого прохода из «{current_loc}» в «{move_to_location_id}»")
-        new_state["location_id"] = move_to_location_id
 
     outcome = "success" if success else "failure"
     tr = v2_find_transition(document, node["id"], approach_id=approach_id, outcome=outcome)
@@ -359,7 +366,7 @@ def apply_resolution_v2(
 
     return new_state, {
         "applied_effects": applied_effects,
-        "moved_to": move_to_location_id if move_to_location_id != current_loc else None,
+        "moved_to": action_location if action_location != current_loc else None,
         "transitioned_to": next_node["id"],
         "next_turn": next_turn,
         "ending_id": ending_id,

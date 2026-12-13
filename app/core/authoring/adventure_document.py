@@ -1,6 +1,7 @@
 """Validation of the author-facing document, independent of a running campaign."""
 
 import json
+from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -78,9 +79,7 @@ def build_v2_node_context(document: dict[str, Any], node_id: str) -> dict[str, A
     npcs_by_id = {npc["id"]: npc for npc in world.get("npcs") or []}
     branches_by_id = {b["id"]: b for b in adventure.get("branches") or []}
     node_titles: dict[str, str] = {
-        n["id"]: n.get("title", n["id"])
-        for turn in adventure.get("turns") or []
-        for n in turn.get("nodes") or []
+        n["id"]: n.get("title", n["id"]) for turn in adventure.get("turns") or [] for n in turn.get("nodes") or []
     }
 
     node_kind = node["kind"]
@@ -134,18 +133,22 @@ def build_v2_node_context(document: dict[str, Any], node_id: str) -> dict[str, A
     for tr in adventure.get("transitions") or []:
         if tr.get("to_node_id") == node_id:
             fid = tr.get("from_node_id")
-            incoming.append({
-                "from_node_id": fid,
-                "from_title": node_titles.get(fid, fid),
-                "trigger": tr.get("trigger"),
-            })
+            incoming.append(
+                {
+                    "from_node_id": fid,
+                    "from_title": node_titles.get(fid, fid),
+                    "trigger": tr.get("trigger"),
+                }
+            )
         if tr.get("from_node_id") == node_id:
             tid = tr.get("to_node_id")
-            outgoing.append({
-                "to_node_id": tid,
-                "to_title": node_titles.get(tid, tid),
-                "trigger": tr.get("trigger"),
-            })
+            outgoing.append(
+                {
+                    "to_node_id": tid,
+                    "to_title": node_titles.get(tid, tid),
+                    "trigger": tr.get("trigger"),
+                }
+            )
 
     return {
         "adventure": {
@@ -253,15 +256,123 @@ def _check_condition(
             rc.issue(f"{field}.at_least", "Порог обязателен только для проверки отношения NPC")
 
 
-def _without_missing_clues(cond: dict[str, Any], known: set[str]) -> bool:
-    predicates = cond.get("predicates") or []
-    if not predicates:
-        return cond.get("mode") == "all"
-    results = [
-        (p["target_id"] in known) if p.get("kind") == "clue_revealed" else True
-        for p in predicates
-    ]
-    return all(results) if cond.get("mode") == "all" else any(results)
+def _check_playable_routes(
+    rc: _RefCollector, world: dict[str, Any], adventure: dict[str, Any], nodes: dict[str, dict[str, Any]]
+) -> None:
+    from app.core.scenario_game.resolution import (
+        ApproachUnavailable,
+        ResolutionError,
+        accessible_location_ids,
+        apply_intro_transition_v2,
+        apply_resolution_v2,
+        party_owned_items,
+    )
+    from app.core.scenario_game.session import build_initial_state
+
+    document = {"world": world, "adventure": adventure}
+    initial = build_initial_state(document)
+    revealed = set(initial["revealed_clue_ids"])
+    outgoing = defaultdict(lambda: defaultdict(list))
+    for index, transition in enumerate(adventure["transitions"]):
+        trigger = transition["trigger"]
+        outgoing[transition["from_node_id"]][trigger.get("approach_id")].append((index, trigger.get("outcome")))
+
+    # Keep separate play states at a junction. Only facts that can change an
+    # action's availability or physical route need to distinguish those states.
+    condition_targets = defaultdict(set)
+    retries = defaultdict(set)
+    for node in nodes.values():
+        for approach in node.get("approaches", ()):
+            for predicate in approach["requires"]["predicates"]:
+                condition_targets[predicate["kind"]].add(predicate["target_id"])
+            if retry := approach.get("retry_of"):
+                retries[node["id"]].add((retry["node_id"], retry["approach_id"]))
+    relevant_npcs = sorted(condition_targets["npc_attitude_at_least"])
+
+    arrivals = defaultdict(dict)
+
+    def remember(state: dict[str, Any]) -> None:
+        node_id = state["node_id"]
+        revealed.update(state["revealed_clue_ids"])
+        previous_failure = None
+        if state["history"]:
+            previous = state["history"][-1]
+            action = (previous.get("node_id"), previous.get("approach_id"))
+            if previous.get("success") is False and action in retries[node_id]:
+                previous_failure = action
+        key = (
+            state["location_id"],
+            frozenset(pid for pid, passage in state["passages"].items() if passage["open"]),
+            frozenset(condition_targets["clue_revealed"].intersection(state["revealed_clue_ids"])),
+            frozenset(condition_targets["party_has_item"].intersection(party_owned_items(state))),
+            tuple(state["npcs"][npc_id]["attitude"] for npc_id in relevant_npcs),
+            previous_failure,
+        )
+        arrivals[node_id].setdefault(key, state)
+
+    remember(initial)
+    failed: dict[int, str] = {}
+    found_ending = False
+    for turn in adventure["turns"]:
+        for node in turn["nodes"]:
+            states = arrivals.pop(node["id"], {})
+            if node["kind"] == "ending" and states:
+                found_ending = True
+            locations = {approach["id"]: approach["location_ids"] for approach in node.get("approaches", ())}
+            for state in states.values():
+                accessible = accessible_location_ids(document, state)
+                for approach_id, outcomes in outgoing[node["id"]].items():
+                    if approach_id is None:
+                        try:
+                            next_state, _ = apply_intro_transition_v2(document, state, team_name="", round_number=0)
+                        except ResolutionError as exc:
+                            failed.setdefault(outcomes[0][0], str(exc))
+                        else:
+                            remember(next_state)
+                        continue
+
+                    sites = (
+                        accessible
+                        if approach_id == "$improvised"
+                        else accessible.intersection(locations.get(approach_id, ()))
+                    )
+                    errors = {}
+                    playable = False
+                    for site in [None, *sorted(sites - {state["location_id"]})]:
+                        results = []
+                        for index, outcome in outcomes:
+                            try:
+                                next_state, _ = apply_resolution_v2(
+                                    document,
+                                    state,
+                                    approach_id=approach_id,
+                                    success=outcome == "success",
+                                    move_to_location_id=site,
+                                )
+                            except ApproachUnavailable:
+                                break
+                            except ResolutionError as exc:
+                                errors.setdefault(index, str(exc))
+                            else:
+                                results.append(next_state)
+                        if len(results) == len(outcomes):
+                            playable = True
+                            for next_state in results:
+                                remember(next_state)
+                    if not playable:
+                        for index, message in errors.items():
+                            failed.setdefault(index, message)
+
+    for index, message in sorted(failed.items()):
+        rc.issue(f"adventure.transitions[{index}].to_node_id", message)
+
+    if failed:
+        return
+    if not found_ending:
+        rc.issue("adventure.transitions", "?? ??????? ?????? ???? ??????? ??????? ???? ?? ? ?????? ??????")
+    for i, clue in enumerate(adventure["clues"]):
+        if clue["id"] not in revealed:
+            rc.issue(f"adventure.clues[{i}].sources", f"????? ?{clue['id']}? ??????????? ??? ??????? ???? ????")
 
 
 def validate_references_v2(world: dict[str, Any], adventure: dict[str, Any]) -> list[dict[str, str]]:
@@ -269,14 +380,16 @@ def validate_references_v2(world: dict[str, Any], adventure: dict[str, Any]) -> 
     facts = rc.index(adventure["facts"], "adventure.facts")
     locations, passages, _factions, npcs, objects, items = _validate_world(rc, world, facts)
     quests, tasks, clues, branches = (
-        rc.index(adventure[key], f"adventure.{key}")
-        for key in ("quests", "tasks", "clues", "branches")
+        rc.index(adventure[key], f"adventure.{key}") for key in ("quests", "tasks", "clues", "branches")
     )
     rc.index(adventure["pregenerated_heroes"], "adventure.pregenerated_heroes")
     rc.index(adventure["transitions"], "adventure.transitions")
 
     predicate_tables = {
-        "clue_revealed": clues, "passage_open": passages, "party_has_item": items, "npc_attitude_at_least": npcs,
+        "clue_revealed": clues,
+        "passage_open": passages,
+        "party_has_item": items,
+        "npc_attitude_at_least": npcs,
     }
     effect_tables = {"reveal_clue": clues, "open_passage": passages, "give_item": items, "change_npc_attitude": npcs}
 
@@ -605,80 +718,6 @@ def validate_references_v2(world: dict[str, Any], adventure: dict[str, Any]) -> 
             rc.issue("adventure.transitions", "Из завязки должен быть маршрут хотя бы к одному финалу")
 
     if not rc.issues:
-        from app.core.scenario_game.resolution import ResolutionError, v2_destination_location
-
-        # Follow each authored outcome with the passages opened on that route.
-        initial_open = frozenset(pid for pid, passage in passages.items() if passage["open"])
-        arrivals = {opening_node["id"]: {(start["location_id"], initial_open)}}
-        document = {"world": world}
-        ordered = sorted(enumerate(adventure["transitions"]), key=lambda entry: turn_of[entry[1]["from_node_id"]])
-        for index, tr in ordered:
-            destination = nodes[tr["to_node_id"]]
-            if destination["kind"] == "ending":
-                continue
-            trigger = tr["trigger"]
-            opened = set()
-            if trigger["kind"] == "approach":
-                action = resolve_node_action(tr["from_node_id"], trigger["approach_id"], "")
-                opened = {
-                    effect["target_id"] for effect in action[f"on_{trigger['outcome']}"]
-                    if effect["kind"] == "open_passage"
-                }
-            for location_id, prior_open in arrivals.get(tr["from_node_id"], ()):
-                open_ids = prior_open | opened
-                state = {"location_id": location_id, "passages": {pid: {"open": True} for pid in open_ids}}
-                try:
-                    location = v2_destination_location(document, state, destination)
-                except ResolutionError as exc:
-                    rc.issue(f"adventure.transitions[{index}].to_node_id", str(exc))
-                    break
-                arrivals.setdefault(destination["id"], set()).add((location, frozenset(open_ids)))
-
-    # Clue reachability without self-requiring cycles.
-    clue_reachable = {opening_node["id"]} if opening_node is not None else set()
-    revealed_clues = {cid for cid in start["revealed_clue_ids"] if cid in clues}
-    changed = True
-    while changed:
-        changed = False
-        for nid in list(clue_reachable):
-            node = nodes.get(nid)
-            if node is None:
-                continue
-            available_actions: list[tuple[str, list[dict[str, Any]]]] = []
-            if node["kind"] == "opening":
-                available_actions.append(("ready", []))
-            elif node["kind"] == "scene":
-                for action in node["approaches"]:
-                    if _without_missing_clues(action["requires"], revealed_clues):
-                        available_actions.append(
-                            (action["id"], list(action["on_success"]) + list(action["on_failure"]))
-                        )
-                if node.get("fallback") is not None:
-                    fb = node["fallback"]
-                    available_actions.append(("$improvised", list(fb["on_success"]) + list(fb["on_failure"])))
-                available_actions.append(("$unmatched", list(node["unmatched"]["on_failure"])))
-
-            allowed_triggers = {ap_id for ap_id, _ in available_actions}
-            for _ap_id, effs in available_actions:
-                for eff in effs:
-                    if (
-                        eff["kind"] == "reveal_clue"
-                        and eff["target_id"] in clues
-                        and eff["target_id"] not in revealed_clues
-                    ):
-                        revealed_clues.add(eff["target_id"])
-                        changed = True
-            for tr in adventure["transitions"]:
-                if tr["from_node_id"] != nid:
-                    continue
-                trig = tr["trigger"]
-                trig_id = "ready" if trig["kind"] == "ready" else trig["approach_id"]
-                if trig_id in allowed_triggers and tr["to_node_id"] not in clue_reachable:
-                    clue_reachable.add(tr["to_node_id"])
-                    changed = True
-
-    for i, clue in enumerate(adventure["clues"]):
-        if clue["id"] not in revealed_clues:
-            rc.issue(f"adventure.clues[{i}].sources", f"Улика «{clue['id']}» недостижима или требует саму себя")
+        _check_playable_routes(rc, world, adventure, nodes)
 
     return rc.issues

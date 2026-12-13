@@ -5,10 +5,63 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.campaigns import AccessDenied, NotFound, get_viewer
-from app.db.models import Campaign, Character, GameSession, Invite, Message, NarrativeState, User
+from app.db.models import Campaign, Character, GameSession, Invite, Message, NarrativeState
 from app.db.session import make_engine, make_sessionmaker
 from tests.authoring_helpers import author
+from tests.conftest import login
 from tests.test_adventure_drafts import technical_v2_graph
+
+
+def test_admin_project_directory_shares_metadata_but_keeps_owner_permissions(client, root, admin):
+    def account(name, role):
+        response = client.post(
+            "/api/admin/users", headers=root, json={"name": name, "password": "secret2", "platform_role": role}
+        )
+        assert response.status_code == 201, response.text
+        return login(client, name, "secret2")
+
+    other = account("Other admin", "admin")
+    player = account("Player", "player")
+    document = technical_v2_graph()
+
+    def create(headers, title):
+        path = f"/api/author/adventure-drafts/{uuid4()}"
+        content = {**document, "adventure": {**document["adventure"], "title": title}}
+        saved = client.put(path, headers=headers, json={"expected_revision": 0, "document": content})
+        assert saved.status_code == 200, saved.text
+        promoted = client.post(f"{path}/project", headers=headers, json={"expected_revision": saved.json()["revision"]})
+        assert promoted.status_code == 200, promoted.text
+        return promoted.json()["project_id"]
+
+    own = create(admin, "First project")
+    foreign = create(other, "Second project")
+    directory = "/api/author/project-directory"
+    path = f"/api/author/projects/{own}"
+
+    assert client.get(directory).status_code == 401
+    assert client.get(directory, headers=player).status_code == 403
+    assert client.put(f"{path}/catalog", headers=admin, json={"listed": False}).status_code == 200
+
+    for headers, editable in [(admin, own), (other, foreign), (root, None)]:
+        response = client.get(directory, headers=headers)
+        assert response.status_code == 200, response.text
+        assert {p["id"]: p for p in response.json()} == {
+            own: {"id": own, "title": "First project", "author_name": "Arty", "can_edit": editable == own},
+            foreign: {
+                "id": foreign,
+                "title": "Second project",
+                "author_name": "Other admin",
+                "can_edit": editable == foreign,
+            },
+        }
+
+    assert client.get(path, headers=other).status_code == 404
+    assert client.get(f"{path}/adventure-document", headers=other).status_code == 404
+    assert client.patch(path, headers=other, json={"title": "Unwanted change"}).status_code == 404
+    assert client.post(f"{path}/archive", headers=other).status_code == 404
+    assert client.patch(path, headers=admin, json={"title": "Renamed project"}).status_code == 200
+    assert client.post(f"{path}/archive", headers=admin).status_code == 204
+    assert [project["id"] for project in client.get(directory, headers=other).json()] == [foreign]
 
 
 def test_author_project_is_not_a_game(settings):

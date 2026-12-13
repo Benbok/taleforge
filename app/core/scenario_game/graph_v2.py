@@ -5,10 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 
-def is_v2(document: dict[str, Any]) -> bool:
-    return document.get("schema_version") == 2
-
-
 def v2_nodes_index(document: dict[str, Any]) -> dict[str, tuple[int, dict[str, Any]]]:
     index: dict[str, tuple[int, dict[str, Any]]] = {}
     for turn in document["adventure"].get("turns") or []:

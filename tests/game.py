@@ -10,6 +10,10 @@ import pytest
 from app.content.catalog import clear_cache
 from app.content.importer import import_pack
 from app.content.yaml_io import load_file
+from app.core.campaigns import get_viewer
+from app.core.chat import start_session
+from app.core.security import read_token
+from app.db.models import User
 from app.db.session import make_engine, make_sessionmaker
 from app.rules.dice import Dice
 from tests.test_api import invite, make_campaign, register
@@ -105,6 +109,22 @@ def add_hero(client, campaign_id, head, name=None, *, abilities=None):
     return ok(client.get(f"/api/campaigns/{campaign_id}/characters/{confirmed['hero_id']}", headers=head))
 
 
+def start_universal_test_session(client, campaign_id, admin):
+    """Prepare an active session for tests of the internal Universal rules and tools."""
+    app = client.app.state
+
+    async def start():
+        async with app.sessionmaker() as session:
+            owner_id = read_token(admin["Authorization"].removeprefix("Bearer "), app.settings.jwt_secret)
+            owner = await session.get(User, owner_id)
+            assert owner is not None
+            viewer = await get_viewer(session, owner, campaign_id)
+            await start_session(session, viewer)
+            await session.commit()
+
+    client.portal.call(start)
+
+
 def party(
     client,
     admin,
@@ -126,8 +146,7 @@ def party(
     heads = [register(client, inv["token"], names[i]) for i in range(players)]
     ch = add_hero(client, c["id"], heads[0], FIGHTER["name"])
     if start:
-        ok(client.post(f"/api/campaigns/{c['id']}/session/start", headers=admin))
-        quiet(client)  # the session greeting is written first; it is not part of what scenarios script or count
+        start_universal_test_session(client, c["id"], admin)
         getattr(client.app.state.master.llm, "requests", []).clear()
     return c, heads, ch
 

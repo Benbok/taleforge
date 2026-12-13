@@ -54,13 +54,14 @@ function scenarioRoom(locked = false): Room {
 
 it("читает и сохраняет длительность таймера сценария", async () => {
   const fetch = show(scenarioRoom());
+  expect(screen.queryByRole("heading", { name: "Анкета приключения и ожидания игроков" })).toBeNull();
   const timer = screen.getByRole("spinbutton", { name: /Окно сбора реплик/ }) as HTMLInputElement;
   expect(timer.value).toBe("60");
   fireEvent.change(timer, { target: { value: "45" } });
   fireEvent.click(screen.getByRole("button", { name: /Сохранить настройки стола/i }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/campaigns/c1", expect.objectContaining({
     method: "PATCH",
-    body: JSON.stringify({ collect_duration_sec: 45, brief: {} }),
+    body: JSON.stringify({ collect_duration_sec: 45 }),
   })));
 });
 
@@ -73,6 +74,6 @@ it("разрешает изменить таймер в начатой парт�
   fireEvent.click(screen.getByRole("button", { name: /Сохранить настройки стола/i }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/campaigns/c1", expect.objectContaining({
     method: "PATCH",
-    body: JSON.stringify({ collect_duration_sec: 75, brief: {} }),
+    body: JSON.stringify({ collect_duration_sec: 75 }),
   })));
 });

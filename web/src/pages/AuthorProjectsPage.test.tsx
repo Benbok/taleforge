@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Route, Routes } from "react-router-dom";
 import { mockApi, renderWithClient } from "../author/testkit";
+import exampleV2 from "../author/adventure/adventure-v2.example.json";
 import type { User } from "../lib/types";
 import { useAdventurePreview } from "../stores/adventurePreview";
 import { useSession } from "../stores/session";
@@ -33,6 +34,13 @@ function catalogue() {
   });
 }
 
+function selectScenarioFile(document: unknown) {
+  const file = Object.assign(new File([], "bell.json", { type: "application/json" }), {
+    text: async () => JSON.stringify(document),
+  });
+  fireEvent.change(screen.getByLabelText("Файл приключения"), { target: { files: [file] } });
+}
+
 it("keeps only My Projects and Import JSON tabs, without legacy create form or campaign import", async () => {
   catalogue();
   renderStudio("/author");
@@ -43,26 +51,26 @@ it("keeps only My Projects and Import JSON tabs, without legacy create form or c
   expect(await screen.findByText("У вас пока нет проектов JSON v2")).toBeTruthy();
 });
 
-it("offers only v2 schema and example downloads and rejects v1 JSON with schema_version error", async () => {
+it("offers only file import and an empty scenario, and rejects v1 files", async () => {
   const mock = catalogue();
   renderStudio("/author");
   fireEvent.click(screen.getByRole("tab", { name: "Импорт JSON" }));
 
-  expect(screen.getByRole("link", { name: "Скачать схему v2" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Скачать пример v2" })).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "Скачать схему v1" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Открыть пример" })).toBeNull();
+  const importPanel = within(screen.getByRole("region", { name: "Приключение из JSON" }));
+  expect(importPanel.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Выбрать файл", "Создать пустой сценарий",
+  ]);
+  expect(importPanel.queryByRole("link")).toBeNull();
+  expect(importPanel.queryByRole("textbox")).toBeNull();
+  const openPicker = vi.spyOn(importPanel.getByLabelText("Файл приключения"), "click");
+  fireEvent.click(importPanel.getByRole("button", { name: "Выбрать файл" }));
+  expect(openPicker).toHaveBeenCalledOnce();
 
-  // v1 document is rejected before preview
-  fireEvent.change(screen.getByLabelText("JSON приключения"), {
-    target: { value: JSON.stringify({ schema_version: 1, title: "Склеп Давоса" }) },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
-  expect(screen.getByRole("alert").textContent).toContain("schema_version");
+  selectScenarioFile({ schema_version: 1, title: "Склеп Давоса" });
+  expect((await screen.findByRole("alert")).textContent).toContain("schema_version");
   expect(screen.queryByRole("heading", { name: "Склеп Давоса" })).toBeNull();
 
-  // v2 example opens cleanly and keeps graph after invalid JSON in modal editor
-  fireEvent.click(screen.getByRole("button", { name: "Открыть пример v2" }));
+  selectScenarioFile(exampleV2);
   expect(await screen.findByRole("heading", { name: "Колокол Стеклянной бухты" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Изменить JSON" }));
   fireEvent.change(screen.getByLabelText("JSON приключения"), { target: { value: '{"schema_version":1}' } });
@@ -70,20 +78,6 @@ it("offers only v2 schema and example downloads and rejects v1 JSON with schema_
   expect(screen.getByRole("alert").textContent).toContain("schema_version");
   expect(screen.getByRole("heading", { name: "Колокол Стеклянной бухты" })).toBeTruthy();
   expect(mock.calls.every((call) => call.method === "GET")).toBe(true);
-});
-
-it("checks a selected v2 file before the author opens its graph", async () => {
-  catalogue();
-  const { default: exampleV2 } = await import("../author/adventure/adventure-v2.example.json");
-  renderStudio("/author?tab=adventure");
-  const file = new File([], "bell.json", { type: "application/json" });
-  Object.defineProperty(file, "text", { value: () => Promise.resolve(JSON.stringify(exampleV2)) });
-  fireEvent.change(screen.getByLabelText("Файл приключения"), { target: { files: [file] } });
-  expect((await screen.findByRole("status")).textContent).toContain("bell.json");
-  expect(screen.queryByRole("heading", { name: "Колокол Стеклянной бухты" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
-  expect(await screen.findByRole("heading", { name: "Колокол Стеклянной бухты" })).toBeTruthy();
-  expect(screen.queryByRole("textbox", { name: "JSON приключения" })).toBeNull();
 });
 
 it("saves a v2 adventure draft and reopens it from a fresh studio view", async () => {
@@ -101,7 +95,7 @@ it("saves a v2 adventure draft and reopens it from a fresh studio view", async (
     return undefined;
   });
   const initial = renderStudio("/author?tab=adventure");
-  fireEvent.click(screen.getByRole("button", { name: "Открыть пример v2" }));
+  selectScenarioFile(exampleV2);
   fireEvent.click(await screen.findByRole("button", { name: "Сохранить черновик" }));
   expect(await screen.findByText("Черновик сохранён.")).toBeTruthy();
   initial.unmount();
@@ -125,6 +119,11 @@ it("moves a saved v2 adventure to Projects, opens it, saves a new revision, and 
     listed: true,
     status: "draft",
   };
+  const coverUrl = `/api/author/projects/${project.id}/cover`;
+  let cover = {
+    status: "idle", enabled: true, can_generate: true, stale: false, error: null,
+    image_url: null as string | null, thumbnail_url: null as string | null,
+  };
   const mock = mockApi(({ url, method, body }) => {
     if (url === "/api/author/adventure-drafts") return { body: [draft] };
     if (url === "/api/author/adventure-drafts/saved" && method === "GET") return { body: { ...draft, document: currentDoc } };
@@ -134,6 +133,14 @@ it("moves a saved v2 adventure to Projects, opens it, saves a new revision, and 
     }
     if (url === "/api/author/projects") return { body: [project] };
     if (url === "/api/author/projects/ap_story?view=summary") return { body: { project } };
+    if (url === coverUrl) {
+      if (method === "POST") {
+        expect(body).toEqual({ request_key: expect.any(String), regenerate: false });
+        expect(currentRev).toBe(3);
+        cover = { ...cover, status: "ready", image_url: `${coverUrl}/image` };
+      }
+      return { body: cover };
+    }
     if (url === "/api/author/projects/ap_story/adventure-document" && method === "GET") {
       return { body: { id: "saved", revision: currentRev, title: currentDoc.adventure.title, document: currentDoc } };
     }
@@ -152,12 +159,16 @@ it("moves a saved v2 adventure to Projects, opens it, saves a new revision, and 
   fireEvent.click(await screen.findByRole("button", { name: "Перевести в проект" }));
   expect(await screen.findByText("Проект из JSON · Исходная ревизия 2")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Колокол Стеклянной бухты" })).toBeTruthy();
+  const artwork = within(await screen.findByRole("region", { name: "Обложка мира" }));
 
   // Edit opening title, save new project revision, and verify JSON download link matches updated document
   fireEvent.click(screen.getByRole("button", { name: /\[Завязка\]/i }));
   fireEvent.change(screen.getByLabelText("Название узла"), { target: { value: "Обновлённая завязка" } });
+  expect((artwork.getByRole("button", { name: "Создать обложку" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Сохранить ревизию" }));
   expect(await screen.findByText(/Сохранена новая ревизия 3/)).toBeTruthy();
+  fireEvent.click(artwork.getByRole("button", { name: "Создать обложку" }));
+  expect(await artwork.findByRole("button", { name: "Пересоздать обложку" })).toBeTruthy();
 
   const downloadLink = screen.getByRole("link", { name: "Скачать JSON" }) as HTMLAnchorElement;
   const exported = JSON.parse(decodeURIComponent(downloadLink.getAttribute("href")!.split(",")[1]));

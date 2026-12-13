@@ -14,6 +14,7 @@ from app.core.authoring.contracts import (
     AuthorProjectRename,
     CatalogVisibility,
     ProjectDetail,
+    ProjectDirectoryEntry,
     ProjectSummary,
     ProjectView,
 )
@@ -24,7 +25,7 @@ from app.core.scenario_game.session import (
     ScenarioGameReceipt,
     create_scenario_game,
 )
-from app.db.models import AuthorProject, Campaign, ImportedAdventureDraftRevision, now
+from app.db.models import AuthorProject, Campaign, ImportedAdventureDraftRevision, User, now
 
 router = APIRouter(prefix="/api/author", tags=["author"])
 router.include_router(adventure_drafts.router)
@@ -77,6 +78,38 @@ async def list_projects(session: SessionDep, user: UserDep) -> list[ProjectSumma
             )
         )
     return out
+
+
+@router.get("/project-directory", response_model=list[ProjectDirectoryEntry])
+async def project_directory(session: SessionDep, user: UserDep) -> list[ProjectDirectoryEntry]:
+    if not is_admin(user):
+        raise AccessDenied("Пространство автора доступно только Admin")
+
+    rows = await session.execute(
+        select(
+            AuthorProject.id,
+            AuthorProject.title,
+            AuthorProject.owner_id,
+            User.name,
+            ImportedAdventureDraftRevision.document["schema_version"].as_json(),
+        )
+        .select_from(AuthorProject)
+        .join(User, User.id == AuthorProject.owner_id)
+        .outerjoin(
+            ImportedAdventureDraftRevision,
+            (ImportedAdventureDraftRevision.draft_id == AuthorProject.imported_draft_id)
+            & (ImportedAdventureDraftRevision.revision == AuthorProject.imported_draft_revision)
+            & (ImportedAdventureDraftRevision.owner_id == AuthorProject.owner_id),
+        )
+        .where(AuthorProject.archived_at.is_(None))
+        .order_by(AuthorProject.updated_at.desc(), AuthorProject.id)
+    )
+    return [
+        ProjectDirectoryEntry(
+            id=project_id, title=title, author_name=name, can_edit=owner_id == user.id and version == 2
+        )
+        for project_id, title, owner_id, name, version in rows
+    ]
 
 
 @router.put("/projects/{project_id}/catalog", response_model=ProjectDetail)

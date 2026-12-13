@@ -33,8 +33,9 @@ def thumbnail_url(campaign_id, image_id) -> str:
 
 async def world_source(viewer, campaign, session) -> dict:
     """Name and public introduction; a world without one falls back to its project premise, title, or pack name."""
+    name = campaign.name
     text = (campaign.public_intro or "").strip()
-    if not text:
+    if campaign.purpose == "author_workspace":
         workspace_row = (
             await session.execute(
                 select(AuthorProject.title, ImportedAdventureDraftRevision.document)
@@ -48,9 +49,10 @@ async def world_source(viewer, campaign, session) -> dict:
         ).first()
         if workspace_row is not None:
             title, doc = workspace_row
+            name = title
             adv = doc.get("adventure") if isinstance(doc, dict) else None
             premise = adv.get("premise") if isinstance(adv, dict) else None
-            text = str(premise or title or "").strip()
+            text = text or str(premise or "").strip() or name
     if not text:
         project_title = await session.scalar(
             select(AuthorProject.title)
@@ -68,7 +70,7 @@ async def world_source(viewer, campaign, session) -> dict:
             )
             or ""
         )
-    return {"identity": campaign.name, "appearance": text or campaign.name, "personality": ""}
+    return {"identity": name, "appearance": text or name, "personality": ""}
 
 
 RECIPE = ArtworkRecipe(

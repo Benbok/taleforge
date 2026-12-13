@@ -40,7 +40,7 @@ include = ["app*"]
 
 [tool.setuptools.package-data]
 "app.content" = ["schema/*.yaml"]
-"app.core.authoring" = ["adventure-v1.schema.json"]
+"app.core.authoring" = ["adventure-v2.schema.json"]
 "app.web" = ["static/*", "dist/*", "dist/assets/*"]
 "app.agents" = ["prompts/*.j2"]
 

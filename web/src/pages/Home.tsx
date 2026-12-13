@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import CampaignCardView from "../components/CampaignCardView";
+import CustomSelect from "../components/CustomSelect";
 import Header from "../components/Header";
 import PortraitImage from "../components/PortraitImage";
 import { hue, initials } from "../components/Avatar";
@@ -13,6 +14,7 @@ import { HeroesLibrarySection, WorldsSection } from "./HomeSections";
 
 type Tab = "tables" | "heroes" | "worlds";
 type Filter = "all" | "master" | "player";
+type StatusFilter = "all" | "completed" | "unfinished";
 const TABS: [Tab, string, string][] = [
   ["tables", "Столы", "◇"],
   ["heroes", "Мои герои", "♙"],
@@ -34,6 +36,7 @@ export default function Home() {
     return next;
   }, { replace: true });
   const [filter, setFilter] = useState<Filter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const cardsQuery = useQuery({
     queryKey: ["my-campaigns"],
     queryFn: () => api<CampaignCard[]>("/api/me/campaigns"),
@@ -47,8 +50,9 @@ export default function Home() {
   const heroes = heroesQuery.data ?? [];
   const filtered = list.filter(
     (c) =>
-      filter === "all" ||
-      (filter === "master" ? isMaster(c) : c.my_role === "player"),
+      (filter === "all" ||
+        (filter === "master" ? isMaster(c) : c.my_role === "player")) &&
+      (statusFilter === "all" || (statusFilter === "completed") === (c.status === "ended")),
   );
   const recent = [...filtered]
     .filter((c) => c.status !== "ended")
@@ -112,21 +116,33 @@ export default function Home() {
                       / {list.length}
                     </span>
                   </h2>
-                  <div
-                    aria-label="Фильтр столов"
-                    className="flex flex-wrap gap-1.5"
-                  >
-                    {filters.map(([value, label, count]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={filter === value}
-                        onClick={() => setFilter(value)}
-                        className={`min-h-10 rounded-full border px-3 text-xs transition-colors ${filter === value ? "border-accent/50 bg-accent/10 text-copper-hi" : "border-transparent text-muted hover:border-line hover:text-ink"}`}
-                      >
-                        {label} · {count}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <div role="group" aria-label="Роль за столом" className="flex flex-wrap gap-1.5">
+                      {filters.map(([value, label, count]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={filter === value}
+                          onClick={() => setFilter(value)}
+                          className={`min-h-10 rounded-full border px-3 text-xs transition-colors ${filter === value ? "border-accent/50 bg-accent/10 text-copper-hi" : "border-transparent text-muted hover:border-line hover:text-ink"}`}
+                        >
+                          {label} · {count}
+                        </button>
+                      ))}
+                    </div>
+                    <CustomSelect<StatusFilter>
+                      ariaLabel="Статус стола"
+                      className="max-w-full basis-44"
+                      buttonClassName="min-h-10"
+                      size="sm"
+                      value={statusFilter}
+                      onChange={setStatusFilter}
+                      options={[
+                        ["all", "Все статусы"],
+                        ["completed", "Завершённые"],
+                        ["unfinished", "Незавершённые"],
+                      ]}
+                    />
                   </div>
                 </div>
                 {cardsQuery.isLoading && (
@@ -187,7 +203,7 @@ export default function Home() {
                     </h2>
                     <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-muted">
                       {list.length
-                        ? "Выберите другую роль, чтобы найти своё приключение."
+                        ? "Измените фильтры, чтобы найти своё приключение."
                         : isAdmin
                           ? "Выберите мир, соберите отряд и начните своё приключение."
                           : "Присоединитесь к столу по приглашению ведущего. А пока можно создать героя для будущих историй."}
@@ -195,7 +211,10 @@ export default function Home() {
                     {list.length ? (
                       <button
                         type="button"
-                        onClick={() => setFilter("all")}
+                        onClick={() => {
+                          setFilter("all");
+                          setStatusFilter("all");
+                        }}
                         className="btn mt-6 min-h-11 text-sm"
                       >
                         Показать все столы

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import CampaignCoverImage from "../components/CampaignCoverImage";
 import { api, ApiError } from "../lib/api";
+import { newRequestKey } from "../lib/authoring";
 
 interface Cover {
   status: "idle" | "pending" | "ready" | "failed";
@@ -13,6 +14,8 @@ interface Cover {
   can_generate: boolean;
   error: string | null;
 }
+
+export const campaignCoverKey = (endpoint: string) => ["campaign-cover", endpoint] as const;
 
 /**
  * Обложка мира: создаётся только кнопкой владельца; прежняя картинка остаётся, пока идёт замена или она не удалась.
@@ -31,7 +34,8 @@ export default function CampaignCoverStudio({
 }) {
   const queryClient = useQueryClient();
   const world = scope === "world";
-  const key = ["campaign-cover", endpoint];
+  const title = world ? "Обложка мира" : "Обложка кампании";
+  const key = campaignCoverKey(endpoint);
   const cover = useQuery({
     queryKey: key,
     queryFn: () => api<Cover>(endpoint),
@@ -51,13 +55,13 @@ export default function CampaignCoverStudio({
     running.current = true;
     setBusy(true);
     setError("");
-    if (!requestKey.current || regenerate) requestKey.current = crypto.randomUUID();
+    requestKey.current ??= newRequestKey();
     try {
       const next = await api<Cover>(endpoint, { body: { request_key: requestKey.current, regenerate } });
       queryClient.setQueryData(key, next);
       requestKey.current = null;
       void queryClient.invalidateQueries({ queryKey: ["my-campaigns"] });
-      if (world) void queryClient.invalidateQueries({ queryKey: ["library"] });
+      if (world) void queryClient.invalidateQueries({ queryKey: ["worlds-catalog"] });
     } catch (e) {
       const pending = e instanceof ApiError && (e.data as { detail?: { code?: string } })?.detail?.code === "artwork_pending";
       if (!pending) {
@@ -79,12 +83,12 @@ export default function CampaignCoverStudio({
   const message = error || art.error;
 
   return (
-    <section className="card flex flex-col gap-4 border border-line bg-surface p-5 sm:p-6" aria-label="Обложка мира">
+    <section className="card flex flex-col gap-4 border border-line bg-surface p-5 sm:p-6" aria-label={title}>
       <div className="border-b border-line pb-3">
-        <h2 className="font-heading text-xl font-bold text-ink">Обложка мира</h2>
+        <h2 className="font-heading text-xl font-bold text-ink">{title}</h2>
         <p className="text-xs text-muted">
           {world
-            ? "Широкая иллюстрация мира. Рисуется по названию и публичному тексту, без тайн. Её получают все столы этого мира."
+            ? "Иллюстрация для каталога и партий этого мира. Создаётся по названию и завязке сохранённой ревизии."
             : "Широкая иллюстрация для главной страницы. Рисуется по названию и публичной вводной, без тайн кампании."}
         </p>
       </div>
@@ -93,11 +97,11 @@ export default function CampaignCoverStudio({
         <CampaignCoverImage
           url={art.image_url}
           name={name}
-          className="aspect-video w-full rounded-xl border border-line-soft"
+          className="aspect-video w-full max-w-lg rounded-xl border border-line-soft"
           expandable
         />
       ) : (
-        <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-line bg-surface-2 px-4 text-center text-sm text-muted">
+        <div className="flex aspect-video w-full max-w-lg items-center justify-center rounded-xl border border-dashed border-line bg-surface-2 px-4 text-center text-sm text-muted">
           Обложки пока нет
         </div>
       )}
@@ -112,7 +116,7 @@ export default function CampaignCoverStudio({
           {pending ? (art.image_url ? "Создаётся замена…" : "Создаётся обложка…") : label}
         </button>
         {unsaved && (
-          <span className="text-xs text-muted">{world ? "Сначала сохраните мир: обложка рисуется по сохранённому тексту." : "Сначала сохраните настройки стола: обложка рисуется по сохранённым данным."}</span>
+          <span className="text-xs text-muted">{world ? "Сначала сохраните ревизию проекта." : "Сначала сохраните настройки стола: обложка рисуется по сохранённым данным."}</span>
         )}
         {art.inherited && !unsaved && (
           <span className="text-xs text-muted">Сейчас показана обложка мира. Своя заменит её только у этого стола.</span>

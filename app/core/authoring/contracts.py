@@ -43,6 +43,13 @@ class ProjectDetail(ProjectSummary):
     brief: BriefIn = Field(default_factory=BriefIn)
 
 
+class ProjectDirectoryEntry(Contract):
+    id: str
+    title: str
+    author_name: str
+    can_edit: bool
+
+
 class ProjectView(Contract):
     project: ProjectDetail
 

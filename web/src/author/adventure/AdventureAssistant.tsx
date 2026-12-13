@@ -531,12 +531,12 @@ export default function AdventureAssistant({
   return (
     <aside
       aria-label="Ассистент узла"
-      className="fixed inset-0 z-40 flex flex-col bg-scrim/60 p-3 lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:p-0"
+      className="flex min-w-0 flex-col"
     >
-      <div className="flex h-full w-full flex-col rounded-2xl border border-line bg-surface shadow-xl lg:sticky lg:top-4 lg:max-h-[82vh] lg:shadow-none">
+      <div className="flex h-[calc(100dvh-2rem)] min-h-80 w-full flex-col rounded-2xl border border-line bg-surface sm:h-[calc(100dvh-3rem)]">
         <header className="flex items-start justify-between gap-3 border-b border-line p-4">
           <div className="min-w-0">
-            <h3 className="font-heading text-base text-ink">Ассистент узла</h3>
+            <h1 className="font-heading text-lg text-ink">Ассистент узла</h1>
             <p className="mt-0.5 truncate text-xs text-muted">
               {selectedNode
                 ? `Узел: ${selectedNode.title} · ${selectedNode.id}`

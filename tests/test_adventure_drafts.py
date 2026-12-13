@@ -148,6 +148,35 @@ def test_broken_references_fail_before_saving(client, admin):
     assert client.get(url, headers=admin).status_code == 404
 
 
+def test_clues_on_exclusive_outcomes_do_not_unlock_earlier_actions():
+    from app.core.authoring.adventure_document import validate_adventure
+
+    document = example_v2()
+    adventure = document["adventure"]
+    node = adventure["turns"][1]["nodes"][0]
+    first = adventure["clues"][0]
+    second = {
+        **first, "id": "second_clue",
+        "sources": [{"node_id": node["id"], "approach_id": "convince_kornel"}],
+    }
+    adventure["clues"].append(second)
+    persuade = node["approaches"][0]
+    condition = {"kind": "clue_revealed", "target_id": first["id"]}
+    effect = {"kind": "reveal_clue", "target_id": second["id"]}
+    persuade["requires"]["predicates"].append(condition)
+    persuade["on_success"].append(effect)
+    assert [issue["path"] for issue in validate_adventure(document)] == ["adventure.clues[1].sources"]
+
+    persuade["on_success"].remove(effect)
+    persuade["requires"]["predicates"].remove(condition)
+    archive = next(node for node in adventure["turns"][2]["nodes"] if node["id"] == "n2_archive_detour")
+    later = archive["approaches"][0]
+    later["requires"]["predicates"].append(condition)
+    later["on_success"].append(effect)
+    second["sources"] = [{"node_id": archive["id"], "approach_id": later["id"]}]
+    assert not validate_adventure(document)
+
+
 def test_only_v2_accepted_on_draft_promote_project_and_launch(client, admin):
     assert client.post("/api/campaigns", json={"name": "Legacy"}, headers=admin).status_code == 405
     assert client.post("/api/author/projects", json={"title": "Legacy"}, headers=admin).status_code == 405

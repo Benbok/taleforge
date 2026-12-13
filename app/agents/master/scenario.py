@@ -38,7 +38,6 @@ from app.core.scenario_game.resolution import (
     accessible_location_ids,
     apply_intro_transition_v2,
     apply_resolution_v2,
-    v2_approach_effects,
 )
 from app.core.scenario_game.session import (
     get_scenario_session,
@@ -144,6 +143,18 @@ DECIDE_V2_TOOL = {
                 "risk": {"type": ["string", "null"]},
                 "narration": {"type": ["string", "null"]},
                 "move_to_location_id": {"type": ["string", "null"]},
+                "used_items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["item_id"],
+                        "properties": {
+                            "item_id": {"type": "string", "minLength": 1},
+                            "transfer_to_character_id": {"type": "string", "minLength": 1},
+                        },
+                    },
+                },
             },
         },
     },
@@ -311,6 +322,7 @@ def _validate_decision_args_v2(
 
     narration = str(args.get("narration") or "").strip()
     move_to = args.get("move_to_location_id") or None
+    used_items = args.get("used_items") or []
     if move_to is not None and not isinstance(move_to, str):
         raise ScenarioMasterError("локацию нужно указать по её идентификатору")
 
@@ -320,8 +332,8 @@ def _validate_decision_args_v2(
 
     npc_id = args.get("dialogue_npc_id")
     if args.get("kind") == "clarification":
-        if approach_id or move_to:
-            raise ScenarioMasterError("для уточнения оставь только action_summary и, при обращении к NPC, dialogue_npc_id")
+        if approach_id or move_to or used_items:
+            raise ScenarioMasterError("для уточнения допустимы только action_summary и dialogue_npc_id собеседника")
         if npc_id and not _current_npc(context, npc_id):
             raise ScenarioMasterError("для диалога укажи присутствующего в текущей сцене NPC")
         return {"kind": "clarification", "action_summary": action_summary, "dialogue_npc_id": npc_id}
@@ -329,62 +341,39 @@ def _validate_decision_args_v2(
     if not approach_id or npc_id:
         raise ScenarioMasterError("для заявки на действие укажи approach_id без dialogue_npc_id")
 
-    if approach_id == "$unmatched":
-        try:
-            v2_approach_effects(document, scenario.state, approach_id="$unmatched", success=False)
-        except ResolutionError as exc:
-            raise ScenarioMasterError(str(exc)) from exc
-        return {
-            "kind": "obvious",
-            "approach_id": "$unmatched",
-            "action_summary": action_summary,
-            "narration": narration or None,
-            "v2_outcome": "failure",
-        }
-
-    if move_to and move_to not in accessible_location_ids(document, scenario.state):
-        raise ScenarioMasterError(f"нет открытого прохода в локацию «{move_to}»")
-
-    check_cfg: dict[str, Any] | None = None
-    if approach_id == "$improvised":
+    unmatched = approach_id == "$unmatched"
+    if unmatched:
+        check_cfg = None
+    elif approach_id == "$improvised":
         fallback = node.get("fallback")
         if fallback is None:
             raise ScenarioMasterError(f"в узле «{node['id']}» нет резервной проверки ($improvised)")
         check_cfg = fallback["check"]
     else:
-        try:
-            v2_approach_effects(
-                document,
-                scenario.state,
-                approach_id=approach_id,
-                success=True,
-                move_to_location_id=move_to,
-            )
-        except ResolutionError as exc:
-            raise ScenarioMasterError(str(exc)) from exc
         approach = next((a for a in node.get("approaches") or [] if a["id"] == approach_id), None)
         if approach is None:
             raise ScenarioMasterError(f"неизвестный способ «{approach_id}»")
         check_cfg = approach.get("check")
 
-    if move_to:
-        try:
-            for success in (True, False) if check_cfg else (True,):
-                apply_resolution_v2(
-                    document, scenario.state, approach_id=approach_id, success=success,
-                    move_to_location_id=move_to,
-                )
-        except ResolutionError as exc:
-            raise ScenarioMasterError(str(exc)) from exc
+    try:
+        for success in (True, False) if check_cfg else (not unmatched,):
+            apply_resolution_v2(
+                document, scenario.state, approach_id=approach_id, success=success,
+                winning_card=context["winning_proposal"], move_to_location_id=move_to, used_items=used_items,
+            )
+    except ResolutionError as exc:
+        raise ScenarioMasterError(str(exc)) from exc
+
+    action = {
+        "approach_id": approach_id,
+        "action_summary": action_summary,
+        "move_to_location_id": move_to,
+        "narration": narration or None,
+        **({"used_items": used_items} if used_items else {}),
+    }
 
     if check_cfg is None:
-        return {
-            "kind": "obvious",
-            "approach_id": approach_id,
-            "action_summary": action_summary,
-            "move_to_location_id": move_to,
-            "narration": narration or None,
-        }
+        return {**action, "kind": "obvious"}
 
     heroes = context["party"]["heroes"]
     actor_id = context["winning_proposal"].get("character_id")
@@ -394,16 +383,13 @@ def _validate_decision_args_v2(
     risk = str(args.get("risk") or "").strip() or "Осложнение обстановки в следующем узле."
 
     return {
+        **action,
         "kind": "check",
-        "approach_id": approach_id,
-        "action_summary": action_summary,
         "actor_character_id": actor_id,
         "actor_name": actor_name,
         "trait": check_cfg["trait"],
         "difficulty": int(check_cfg["difficulty"]),
         "risk": risk,
-        "narration": narration or None,
-        "move_to_location_id": move_to,
     }
 
 
@@ -667,10 +653,12 @@ async def resolve_scenario_round(
         approach_id=approach_id,
         success=v2_success,
         move_to_location_id=move_to,
+        used_items=decision.get("used_items"),
         summary=str(decision.get("action_summary") or "").strip(),
         round_number=round_number,
     )
     next_turn, next_node = v2_nodes_index(document)[outcome_meta["transitioned_to"]]
+    action_location = outcome_meta["moved_to"] or base_state["location_id"]
     next_npc_lines = (
         v2_authored_npc_blocks(next_node, document, new_state) if next_node.get("kind") == "scene" else []
     )
@@ -680,6 +668,7 @@ async def resolve_scenario_round(
         context=context,
         decision=decision,
         roll_result=roll_result,
+        action_location_id=action_location,
         applied_effects=outcome_meta["applied_effects"],
         next_node=next_node,
         next_turn=next_turn,
@@ -713,7 +702,8 @@ async def resolve_scenario_round(
 
     outcome_text = str(args.get("outcome_text") or "").strip()
     outcome_block: JournalBlock = {"role": "narration", "text": outcome_text}
-    blocks = [outcome_block, *present_npc_lines(_npc_blocks(args.get("outcome_npc_lines")), document, base_state)]
+    action_state = {**base_state, "location_id": action_location}
+    blocks = [outcome_block, *present_npc_lines(_npc_blocks(args.get("outcome_npc_lines")), document, action_state)]
     if outcome_meta.get("ending_id"):
         blocks.append({
             "role": "narration",

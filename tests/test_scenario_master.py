@@ -309,6 +309,42 @@ def test_v2_disallows_disconnected_destinations():
         apply_resolution_v2(document, state, approach_id="$unmatched", success=False)
 
 
+def test_v2_remote_approach_moves_before_resolving_its_outcome():
+    from types import SimpleNamespace
+
+    from app.agents.master.scenario import ScenarioMasterError, _validate_decision_args_v2
+    from app.core.authoring.adventure_document import validate_adventure
+    from app.core.scenario_game.resolution import apply_intro_transition_v2, apply_resolution_v2
+    from app.core.scenario_game.session import build_initial_state
+    from tests.test_adventure_drafts import example_v2
+
+    document = example_v2()
+    world = document["world"]
+    world["locations"].append({**world["locations"][0], "id": "side_room"})
+    passage = {
+        **world["passages"][0], "id": "side_door", "from": "pier", "to": "side_room",
+        "open": True, "direction": "one_way",
+    }
+    world["passages"].append(passage)
+    node = document["adventure"]["turns"][1]["nodes"][0]
+    node["location_ids"].append("side_room")
+    node["approaches"][1]["location_ids"] = ["side_room"]
+    state, _ = apply_intro_transition_v2(document, build_initial_state(document), team_name="Test", round_number=1)
+    args = {"approach_id": "inspect_chest", "action_summary": "Inspect"}
+    context = {"winning_proposal": {}}
+    with pytest.raises(ScenarioMasterError, match="n2_archive_detour"):
+        _validate_decision_args_v2(args, document, SimpleNamespace(state=state), None, context)
+    assert any("n2_archive_detour" in issue["message"] for issue in validate_adventure(document))
+
+    passage["direction"] = "two_way"
+    assert not validate_adventure(document)
+    result, outcome = apply_resolution_v2(document, state, approach_id="inspect_chest", success=True)
+    assert outcome["moved_to"] == "side_room"
+    assert result["location_id"] == "pier"
+    assert result["revealed_clue_ids"] == ["oil_ledger_clue"]
+    assert state["revealed_clue_ids"] == []
+
+
 def test_v2_clarification_stays_in_scene_and_action_publishes_outcome_before_transition(client, admin, root):
     from tests.test_adventure_drafts import technical_v2_graph
 
@@ -390,6 +426,10 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
     from tests.test_adventure_drafts import technical_v2_graph
 
     doc = technical_v2_graph()
+    doc["world"]["items"].append({
+        **doc["world"]["items"][0], "id": "priming_oil", "title": "Масло", "consumable": True,
+    })
+    doc["adventure"]["initial_state"]["party_item_ids"] = ["priming_oil", "item_1"]
     campaign_id, scenario_id, u1, u2, h1, h2 = _setup_two_player_scenario(client, admin, root, document=doc)
     clock = FakeClock()
 
@@ -436,7 +476,7 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
         async with client.app.state.sessionmaker() as db:
             r3 = await current_round(db, scenario_id, 3)
             r3.deadline_at = clock() + timedelta(seconds=30)
-            await submit_proposal(db, campaign_id, u1, 3, "Проверить механизм", now_fn=clock)
+            await submit_proposal(db, campaign_id, u1, 3, "Смазать механизм и передать жетон напарнику", now_fn=clock)
             await submit_proposal(db, campaign_id, u2, 3, "Отступить", now_fn=clock)
             await cast_vote(db, campaign_id, u1, 3, f"c_{u1}", now_fn=clock)
             await cast_vote(db, campaign_id, u2, 3, f"c_{u1}", now_fn=clock)
@@ -453,19 +493,27 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
             sc = await db.get(ScenarioSession, scenario_id)
             r3 = await current_round(db, scenario_id, 3)
             assert r3.phase == PHASE_DECIDING
-            assert r3.selected_text == "Проверить механизм"
+            assert r3.selected_text == "Смазать механизм и передать жетон напарнику"
             assert sc.state["node_id"] == "n1"
 
     _run(check_preserved())
 
     # Retry decide succeeds: server enforces exact authored difficulty=11 from JSON (model doesn't pass difficulty).
-    llm_decide = ScriptedLLM([{
-        "tool_calls": [("submit_scenario_decision_v2", {"approach_id": "ap_check", "action_summary": "Проверить"})]
-    }])
+    method = {"approach_id": "ap_check", "action_summary": "Проверить"}
+    items = [
+        {"item_id": "priming_oil"},
+        {"item_id": "item_1", "transfer_to_character_id": h2},
+    ]
+    llm_decide = ScriptedLLM([
+        {"tool_calls": [("submit_scenario_decision_v2", {**method, "used_items": [{"item_id": "missing"}]})]},
+        {"tool_calls": [("submit_scenario_decision_v2", {**method, "used_items": items})]},
+    ])
     r3_updated = _run(decide_scenario_round(client.app.state.sessionmaker, campaign_id, llm_decide, now_fn=clock))
     assert r3_updated is not None
     assert r3_updated.decision["difficulty"] == 11
     assert r3_updated.decision["trait"] == "int"
+    assert r3_updated.decision["used_items"] == items
+    assert len(llm_decide.requests) == 2
 
     async def persist_legacy_move():
         async with client.app.state.sessionmaker() as db:
@@ -483,6 +531,9 @@ def test_v2_master_authored_difficulty_unmatched_fallback_and_model_failures(cli
     assert sc_res.state["node_id"] == "n2_retry"
     assert sc_res.state["turn_number"] == 2
     assert sc_res.state["npcs"]["npc_1"]["attitude"] == -1  # mandatory on_failure delta applied once!
+    assert sc_res.state["consumed_item_ids"] == ["priming_oil"]
+    assert sc_res.state["inventories"][h1] == []
+    assert sc_res.state["inventories"][h2] == ["item_1"]
 
     # Concurrent resolve attempt on already-completed round 3 does nothing.
     async def check_no_double():

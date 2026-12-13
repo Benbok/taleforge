@@ -6,9 +6,53 @@ import AdventurePreviewPage from "../../pages/AdventurePreviewPage";
 import { useAdventurePreview } from "../../stores/adventurePreview";
 import AdventureImport from "./AdventureImport";
 import { useAdventureAssistantStore } from "./AdventureAssistant";
+import {
+  ADVENTURE_ASSISTANT_HOST,
+  ADVENTURE_ASSISTANT_PATH,
+  ADVENTURE_ASSISTANT_READY,
+} from "./adventureAssistantWindow";
 import ImportedAdventureProject from "./ImportedAdventureProject";
 import type { AdventureDocumentV2 } from "./adventureDocument";
 import { useSession } from "../../stores/session";
+
+function importScenario(document: AdventureDocumentV2) {
+  const file = Object.assign(new File([], "scenario.json", { type: "application/json" }), {
+    text: async () => JSON.stringify(document),
+  });
+  fireEvent.change(screen.getByLabelText("Файл приключения"), { target: { files: [file] } });
+}
+
+function openDiscussion() {
+  const host = document.createElement("div");
+  host.id = ADVENTURE_ASSISTANT_HOST;
+  document.body.append(host);
+  const child = {
+    closed: false,
+    location: { pathname: ADVENTURE_ASSISTANT_PATH },
+    document,
+    focus: vi.fn(),
+    close: vi.fn(() => host.remove()),
+  };
+  const open = vi.fn(() => child);
+  vi.stubGlobal("open", open);
+
+  const button = screen.getByRole("button", { name: "Обсудить узел" });
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledWith(ADVENTURE_ASSISTANT_PATH, "_blank");
+  expect(screen.queryByRole("complementary", { name: "Ассистент узла" })).toBeNull();
+  const ready = (origin: string) => new MessageEvent("message", {
+    data: ADVENTURE_ASSISTANT_READY,
+    origin,
+    source: child as unknown as Window,
+  });
+  fireEvent(window, ready("https://other.test"));
+  expect(host.childElementCount).toBe(0);
+  fireEvent(window, ready(window.location.origin));
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(child.focus).toHaveBeenCalledOnce();
+  return host;
+}
 
 function sampleV2(): AdventureDocumentV2 {
   return {
@@ -175,9 +219,7 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     );
 
     // 1. Import JSON v2
-    const textarea = screen.getByLabelText(/JSON приключения/i);
-    fireEvent.change(textarea, { target: { value: JSON.stringify(sampleV2()) } });
-    fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
+    importScenario(sampleV2());
 
     expect(await screen.findByRole("heading", { name: "Тестовый граф" })).toBeTruthy();
 
@@ -270,7 +312,7 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     expect(screen.queryByText(/Ошибки графа/i)).toBeNull();
   });
 
-  it("supports node assistant in preview/draft: node switch in-flight, reject, clarify, edit, apply, undo, mobile overlay, and signOut clear", async () => {
+  it("supports node discussion in a separate tab and returns edits to the preview and saved draft", async () => {
     useSession.setState({ user: { id: "u_auth", name: "Author", platform_role: "admin" } as never });
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
 
@@ -358,14 +400,12 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     );
 
     // Import v2 and open node n1
-    fireEvent.change(screen.getByLabelText(/JSON приключения/i), { target: { value: JSON.stringify(sampleV2()) } });
-    fireEvent.click(screen.getByRole("button", { name: "Проверить и открыть граф" }));
+    importScenario(sampleV2());
     fireEvent.click(await screen.findByRole("button", { name: /\[Сцена\] Сцена 1/i }));
 
-    // Open assistant drawer -> mobile overlay class present
-    fireEvent.click(screen.getByRole("button", { name: "Обсудить узел" }));
+    const discussionTab = openDiscussion();
     const aside = screen.getByRole("complementary", { name: "Ассистент узла" });
-    expect(aside.className).toContain("fixed");
+    expect(aside.parentElement).toBe(discussionTab);
     expect(aside.textContent).toContain("Узел: Сцена 1 · n1");
 
     // Send first request while on n1, then switch to n2_end_a before reply resolves
@@ -544,7 +584,7 @@ describe("AdventureGraphEditor & AdventureImport v2 cycle", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: /\[Сцена\] Сцена 1/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Обсудить узел" }));
+    openDiscussion();
 
     // 1. Assistant proposes changing description; author edits neighboring field (title) before applying
     fireEvent.change(screen.getByLabelText("Сообщение ассистенту"), { target: { value: "Улучши описание" } });

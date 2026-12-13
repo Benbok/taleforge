@@ -27,9 +27,13 @@ const RANDOM_HINT = {
 /** Настройки кампании для владельца стола. */
 export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: Room) => void }) {
   const navigate = useNavigate();
-  const opts = useQuery({ queryKey: ["campaign-options"], queryFn: () => api<CampaignOptions>("/api/campaign-options") });
   const st = room.settings;
   const scenario = room.scenario;
+  const opts = useQuery({
+    queryKey: ["campaign-options"],
+    queryFn: () => api<CampaignOptions>("/api/campaign-options"),
+    enabled: !scenario,
+  });
   const legacyRules = !scenario && room.ruleset_id !== "universal";
   const timerLocked = room.status === "ended" || scenario?.status === "finished";
   const [collectDraft, setCollectDraft] = useState<string | null>(null);
@@ -62,7 +66,7 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
             turn_timeout_sec: f.turn_timeout_sec,
             excluded_themes: splitThemes(f.excluded),
           } : {}),
-          brief: cleanBrief(brief),
+          ...(!scenario ? { brief: cleanBrief(brief) } : {}),
         },
       }),
     );
@@ -151,6 +155,12 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
         )}
       </section>
 
+      <CampaignCoverStudio
+        endpoint={`/api/campaigns/${room.id}/cover`}
+        name={room.name}
+        unsaved={false}
+      />
+
       {/* Sound */}
       <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-3" aria-label="Звук">
         <div className="border-b border-line pb-3">
@@ -184,27 +194,22 @@ export default function SettingsTab({ room, onRoom }: { room: Room; onRoom: (r: 
 
       <GeneratedSfx room={room} onRoom={onRoom} />
 
-      {/* Brief Form */}
-      <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-4">
-        <div className="border-b border-line pb-3">
-          <h2 className="font-heading text-xl font-bold text-ink">Анкета приключения и ожидания игроков</h2>
-          <p className="text-xs text-muted">
-            Настройки влияют на последующие редакции сюжета и фокус повествования мастера
-          </p>
-        </div>
+      {!scenario && (
+        <section className="card p-5 sm:p-6 border border-line bg-surface flex flex-col gap-4">
+          <div className="border-b border-line pb-3">
+            <h2 className="font-heading text-xl font-bold text-ink">Анкета приключения и ожидания игроков</h2>
+            <p className="text-xs text-muted">
+              Настройки влияют на последующие редакции сюжета и фокус повествования мастера
+            </p>
+          </div>
 
-        {opts.data ? (
-          <BriefForm brief={brief} opts={opts.data.brief} onChange={setBrief} />
-        ) : (
-          <p className="text-muted font-mono text-xs">Загрузка опций анкеты…</p>
-        )}
-      </section>
-
-      <CampaignCoverStudio
-        endpoint={`/api/campaigns/${room.id}/cover`}
-        name={room.name}
-        unsaved={false}
-      />
+          {opts.data ? (
+            <BriefForm brief={brief} opts={opts.data.brief} onChange={setBrief} />
+          ) : (
+            <p className="text-muted font-mono text-xs">Загрузка опций анкеты…</p>
+          )}
+        </section>
+      )}
 
       {/* Save Button */}
       <div>

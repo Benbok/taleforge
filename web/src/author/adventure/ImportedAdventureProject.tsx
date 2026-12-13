@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import CampaignCoverStudio, { campaignCoverKey } from "../../cabinet/CampaignCoverStudio";
 import { api, ApiError } from "../../lib/api";
 import { authorKeys, newRequestKey } from "../../lib/authoring";
 import { useSession } from "../../stores/session";
@@ -39,6 +40,7 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
   const [baseRevision, setBaseRevision] = useState<number | null>(null);
 
   const queryKey = ["author", projectId, "adventure-document", ownerId] as const;
+  const coverEndpoint = `/api/author/projects/${projectId}/cover`;
 
   const source = useQuery({
     queryKey,
@@ -62,6 +64,7 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
       client.setQueryData(queryKey, saved);
       void client.invalidateQueries({ queryKey: authorKeys.project(projectId, "summary") });
       void client.invalidateQueries({ queryKey: authorKeys.projects });
+      void client.invalidateQueries({ queryKey: campaignCoverKey(coverEndpoint) });
     },
   });
 
@@ -226,6 +229,13 @@ export default function ImportedAdventureProject({ projectId }: { projectId: str
               {launchError}
             </p>
           )}
+          <CampaignCoverStudio
+            key={coverEndpoint}
+            endpoint={coverEndpoint}
+            name={source.data.title}
+            unsaved={isDirty || save.isPending}
+            scope="world"
+          />
           <AdventureGraphEditor
             document={activeDoc}
             assistantSource={{ kind: "project", projectId, baseRevision: activeRevision }}

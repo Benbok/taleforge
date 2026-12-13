@@ -13,6 +13,8 @@ import ManagePage from "./pages/ManagePage";
 import AuthorProjectsPage from "./pages/AuthorProjectsPage";
 import AuthorProjectPage from "./pages/AuthorProjectPage";
 import AdventurePreviewPage from "./pages/AdventurePreviewPage";
+import AdventureAssistantPage from "./pages/AdventureAssistantPage";
+import { ADVENTURE_ASSISTANT_PATH } from "./author/adventure/adventureAssistantWindow";
 import AdminPage from "./pages/AdminPage";
 import ProfilePage from "./pages/ProfilePage";
 import InvitePage from "./pages/InvitePage";
@@ -44,6 +46,7 @@ export default function App() {
           <Route path="/games/new" element={<Navigate to="/?tab=worlds" replace />} />
           <Route path="/author" element={user ? <AuthorProjectsPage /> : <Navigate to="/" replace />} />
           <Route path="/author/adventure/preview" element={user ? <AdventurePreviewPage /> : <Navigate to="/" replace />} />
+          <Route path={ADVENTURE_ASSISTANT_PATH} element={user ? <AdventureAssistantPage /> : <Navigate to="/" replace />} />
           <Route path="/author/adventure/:draftId" element={user ? <AdventurePreviewPage /> : <Navigate to="/" replace />} />
           <Route path="/author/:projectId" element={user ? <AuthorProjectPage /> : <Navigate to="/" replace />} />
           <Route path="/profile" element={user ? <ProfilePage /> : <Navigate to="/" replace />} />

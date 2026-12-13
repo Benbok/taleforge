@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { SchemaIssue } from "../../lib/jsonCheck";
 import {
   validateAdventureDocument,
@@ -21,6 +22,7 @@ import {
   upsertOutcomeTransition,
 } from "./adventureGraphHelpers";
 import AdventureAssistant, { type AssistantSourceRef } from "./AdventureAssistant";
+import { useAdventureAssistantWindow } from "./adventureAssistantWindow";
 import {
   ConditionEditor,
   EffectsEditor,
@@ -67,7 +69,7 @@ export default function AdventureGraphEditor({
 }) {
   const { world, adventure } = document;
   const issues = useMemo(() => validateAdventureDocument(document), [document]);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistantWindow = useAdventureAssistantWindow();
 
   // Undo / Redo history scoped to local editor mutations
   const historyRef = useRef<{
@@ -544,13 +546,7 @@ export default function AdventureGraphEditor({
   const canDeleteLastTurn = Boolean(lastTurn && lastTurn.number > 0 && lastTurn.nodes.length === 0);
 
   return (
-    <div
-      className={
-        assistantOpen
-          ? "grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]"
-          : "grid min-w-0 grid-cols-1"
-      }
-    >
+    <div className="grid min-w-0 grid-cols-1">
       <section
         className={
           preview
@@ -1593,11 +1589,9 @@ export default function AdventureGraphEditor({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    aria-expanded={assistantOpen}
-                    onClick={() => setAssistantOpen((v) => !v)}
-                    className={`btn px-2.5 py-1 text-xs ${
-                      assistantOpen ? "border-accent bg-accent/15 text-ink" : ""
-                    }`}
+                    title="Откроется в новой вкладке"
+                    onClick={assistantWindow.open}
+                    className="btn px-2.5 py-1 text-xs"
                   >
                     Обсудить узел
                   </button>
@@ -1610,6 +1604,11 @@ export default function AdventureGraphEditor({
                   </button>
                 </div>
               </div>
+              {assistantWindow.blocked && (
+                <p role="alert" className="text-xs text-bad">
+                  Разрешите браузеру открывать новые вкладки для этого сайта и повторите попытку.
+                </p>
+              )}
 
               {/* Scene Tabs */}
               {activeNode.kind === "scene" && (
@@ -2618,16 +2617,17 @@ export default function AdventureGraphEditor({
         </section>
       </div>
       </section>
-      {assistantOpen && (
+      {assistantWindow.host && createPortal(
         <AdventureAssistant
           document={document}
           selectedNode={activeNode ?? null}
           onApplyDocument={(next) => commitChange(next)}
           source={assistantSource ?? { kind: "preview" }}
           historyDocId={historyDocId ?? "local-preview"}
-          onClose={() => setAssistantOpen(false)}
+          onClose={assistantWindow.close}
           onSelectNode={(nodeId) => selectNode(nodeId)}
-        />
+        />,
+        assistantWindow.host,
       )}
     </div>
   );

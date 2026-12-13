@@ -9293,6 +9293,35 @@
     "title": "ProjectDetail",
     "type": "object"
    },
+   "ProjectDirectoryEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "author_name": {
+      "title": "Author Name",
+      "type": "string"
+     },
+     "can_edit": {
+      "title": "Can Edit",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "author_name",
+     "can_edit"
+    ],
+    "title": "ProjectDirectoryEntry",
+    "type": "object"
+   },
    "ProjectSummary": {
     "additionalProperties": false,
     "properties": {
@@ -14390,6 +14419,36 @@
      }
     ],
     "summary": "Promote Draft",
+    "tags": [
+     "author"
+    ]
+   }
+  },
+  "/api/author/project-directory": {
+   "get": {
+    "operationId": "project_directory_api_author_project_directory_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ProjectDirectoryEntry"
+         },
+         "title": "Response Project Directory Api Author Project Directory Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Project Directory",
     "tags": [
      "author"
     ]

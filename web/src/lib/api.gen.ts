@@ -525,6 +525,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/author/project-directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Directory */
+        get: operations["project_directory_api_author_project_directory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/author/projects": {
         parameters: {
             query?: never;
@@ -5710,6 +5727,17 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ProjectDirectoryEntry */
+        ProjectDirectoryEntry: {
+            /** Author Name */
+            author_name: string;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
         /** ProjectSummary */
         ProjectSummary: {
             /** Budget Usd */
@@ -7196,6 +7224,7 @@ export type PreviewAssistantSource = components['schemas']['PreviewAssistantSour
 export type ProfileOut = components['schemas']['ProfileOut'];
 export type ProjectAssistantSource = components['schemas']['ProjectAssistantSource'];
 export type ProjectDetail = components['schemas']['ProjectDetail'];
+export type ProjectDirectoryEntry = components['schemas']['ProjectDirectoryEntry'];
 export type ProjectSummary = components['schemas']['ProjectSummary'];
 export type ProjectView = components['schemas']['ProjectView'];
 export type PromoteAdventureDraft = components['schemas']['PromoteAdventureDraft'];
@@ -8258,6 +8287,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_directory_api_author_project_directory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDirectoryEntry"][];
                 };
             };
         };

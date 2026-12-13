@@ -3,6 +3,9 @@
 Приключение: {{ context.adventure.title }}{% if context.party.name %} · команда «{{ context.party.name }}»{% endif %}
 Победившая заявка: «{{ context.winning_proposal.text }}»
 Выбранный способ: {{ decision.action_summary or context.winning_proposal.text }} ({{ decision.approach_id }})
+{% if context.situation.author_notes %}Указания автора для текущего исхода: {{ context.situation.author_notes }}
+Используй только то, что группа могла заметить при этом исходе.
+{% endif %}
 {% if roll_result %}
 Результат броска (зафиксирован сервером):
 - Герой: {{ roll_result.actor_name or "группа" }}
@@ -16,8 +19,13 @@
 {% endif %}
 
 Применённые сервером последствия: {{ applied_effects if applied_effects else "без изменений состояния" }}
-{% for location in context.accessible_locations if location.is_current and location.npcs %}
-Собеседники в исходной сцене: {% for npc in location.npcs %}{{ npc.title }} [{{ npc.id }}]{% if not loop.last %}, {% endif %}{% endfor %}.
+{% if decision.used_items %}
+Использованные или переданные предметы из заявки: {{ decision.used_items }}.
+{% endif %}
+{% for location in context.accessible_locations if location.id == action_location_id %}
+Действие происходит в локации {{ location.title }} [{{ location.id }}].
+{% if location.npcs %}Собеседники на месте действия: {% for npc in location.npcs %}{{ npc.title }} [{{ npc.id }}]{% if not loop.last %}, {% endif %}{% endfor %}.
+{% endif %}
 {% endfor %}
 
 {% if next_node.kind == "ending" %}
@@ -38,6 +46,6 @@
 
 Требования:
 1. В `outcome_text` коротко опиши итог действия (и для финала — развязку).
-2. Если на действие отвечает NPC в исходной сцене, передай его реплику в `outcome_npc_lines` с `speaker_id` из исходной локации.
+2. Если на действие отвечает NPC, передай его реплику в `outcome_npc_lines` с `speaker_id` из локации действия.
 3. В `scene` передай только вступление в следующую сцену на основе её авторского описания. Указывай `speaker_id` NPC из новой сцены.
 4. Сервер добавит ближайшую задачу из `objective` после вступления. Вызови `submit_scenario_resolution_v2`.
