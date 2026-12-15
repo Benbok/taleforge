@@ -72,3 +72,18 @@ def test_persistent_overload_gives_up_after_bounded_retries(monkeypatch, no_slee
     with pytest.raises(LLMError):
         asyncio.run(LiteLLMClient().complete([], model="gemini/x"))
     assert len(calls) == 3
+
+
+def test_transient_provider_error_not_retried_when_provider_retry_disabled(monkeypatch, no_sleep):
+    import litellm
+
+    calls = []
+
+    async def complete(**_):
+        calls.append(1)
+        raise Unavailable("overloaded")
+
+    monkeypatch.setattr(litellm, "acompletion", complete)
+    with pytest.raises(LLMError):
+        asyncio.run(LiteLLMClient().complete([], model="gemini/x", retry_provider=False))
+    assert len(calls) == 1

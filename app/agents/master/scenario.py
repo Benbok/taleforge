@@ -541,15 +541,9 @@ async def decide_scenario_round(
             state=snapshot_state,
         )
 
-    prompt = _render_prompt("scenario_decide_v2.j2", context=context)
-    decision = await _request_validated_master_tool(
-        llm,
-        prompt,
-        DECIDE_V2_TOOL,
-        lambda args: _validate_decision_args_v2(args, document, snapshot_scenario, snapshot_round, context),
-        model=model,
-        temperature=temperature,
-        api_base=api_base,
+    decision = await request_scenario_decision(
+        llm, document, snapshot_scenario, snapshot_round, context,
+        model=model, temperature=temperature, api_base=api_base,
     )
     async with maker() as db:
         next_or_updated, _ = await apply_master_decision(db, campaign_id, round_number, decision, now_fn=now_fn)
@@ -557,10 +551,21 @@ async def decide_scenario_round(
         return next_or_updated
 
 
-async def _resolve_v2_clarification(
-    maker, campaign_id: str, round_number: int, context: dict, decision: dict,
-    llm: LLM, *, model: str, temperature: float, api_base: str | None, now_fn: Callable[[], Any],
-) -> tuple[ScenarioSession | None, ScenarioRound | None]:
+async def request_scenario_decision(llm, document, scenario, round_row, context, *, model, temperature, api_base):
+    return await _request_validated_master_tool(
+        llm,
+        _render_prompt("scenario_decide_v2.j2", context=context),
+        DECIDE_V2_TOOL,
+        lambda args: _validate_decision_args_v2(args, document, scenario, round_row, context),
+        model=model,
+        temperature=temperature,
+        api_base=api_base,
+    )
+
+
+async def narrate_scenario_clarification(
+    llm: LLM, context: dict, decision: dict, *, model: str, temperature: float, api_base: str | None,
+) -> tuple[str, list[JournalBlock]]:
     npc_id = decision.get("dialogue_npc_id")
     npc = _current_npc(context, npc_id)
     if npc_id and npc is None:
@@ -596,13 +601,24 @@ async def _resolve_v2_clarification(
                 model=model, temperature=temperature, api_base=api_base,
             )
         except ScenarioMasterError as exc:
-            log.warning("сценарий %s, окно %s: ответ на уточнение недоступен: %s", campaign_id, round_number, exc)
+            log.warning("ответ на уточнение сценария недоступен: %s", exc)
             text = "Я ничего больше не могу сказать об этом." if npc else "Пока об этом ничего больше не известно."
 
+    blocks: list[JournalBlock]
     if npc:
         blocks = _npc_blocks([{"speaker": npc["title"], "speaker_id": npc["id"], "text": text}])
     else:
         blocks = [{"role": "narration", "text": text}]
+    return text, blocks
+
+
+async def _resolve_v2_clarification(
+    maker, campaign_id: str, round_number: int, context: dict, decision: dict,
+    llm: LLM, *, model: str, temperature: float, api_base: str | None, now_fn: Callable[[], Any],
+) -> tuple[ScenarioSession | None, ScenarioRound | None]:
+    text, blocks = await narrate_scenario_clarification(
+        llm, context, decision, model=model, temperature=temperature, api_base=api_base,
+    )
     async with maker() as db:
         try:
             scenario, next_round, _ = await finish_round_resolution(
@@ -653,6 +669,27 @@ async def resolve_scenario_round(
             model=model, temperature=temperature, api_base=api_base, now_fn=now_fn,
         )
 
+    new_state, outcome_meta, blocks = await narrate_scenario_action(
+        llm, document, base_state, context, decision, roll_result, winning_card, round_number,
+        model=model, temperature=temperature, api_base=api_base,
+    )
+    async with maker() as db:
+        try:
+            sc, next_r, _ = await finish_round_resolution(
+                db, campaign_id, round_number, state_patch=new_state, resolution_data=outcome_meta,
+                journal=blocks, ending_id=outcome_meta.get("ending_id"), consume_turn=True, now_fn=now_fn,
+            )
+            await db.commit()
+            return sc, next_r
+        except Conflict:
+            await db.rollback()
+            return None, None
+
+
+async def narrate_scenario_action(
+    llm, document, base_state, context, decision, roll_result, winning_card, round_number,
+    *, model, temperature, api_base,
+):
     approach_id = str(decision.get("approach_id") or "$unmatched")
     if approach_id == "$unmatched" or decision.get("v2_outcome") == "failure":
         v2_success = False
@@ -707,7 +744,7 @@ async def resolve_scenario_round(
             llm, prompt, RESOLVE_V2_TOOL, validate_v2, model=model, temperature=temperature, api_base=api_base,
         )
     except ScenarioMasterError as exc:
-        log.warning("сценарий %s, окно %s: использован авторский итог v2: %s", campaign_id, round_number, exc)
+        log.warning("сценарий, окно %s: использован авторский итог v2: %s", round_number, exc)
         alternate = True
         if approach_id == "$unmatched" and unmatched_desc:
             fallback_outcome = unmatched_desc
@@ -746,29 +783,12 @@ async def resolve_scenario_round(
         new_history[-1]["summary"] = outcome_text
         new_state["history"] = new_history
 
-    async with maker() as db:
-        try:
-            sc, next_r, _ = await finish_round_resolution(
-                db,
-                campaign_id,
-                round_number,
-                state_patch=new_state,
-                resolution_data={
-                    **outcome_meta,
-                    **({"kind": "alternative"} if alternate else {}),
-                    "summary": outcome_text,
-                    "narration": journal_text(blocks),
-                },
-                journal=blocks,
-                ending_id=outcome_meta.get("ending_id"),
-                consume_turn=True,
-                now_fn=now_fn,
-            )
-            await db.commit()
-            return sc, next_r
-        except Conflict:
-            await db.rollback()
-            return None, None
+    return new_state, {
+        **outcome_meta,
+        **({"kind": "alternative"} if alternate else {}),
+        "summary": outcome_text,
+        "narration": journal_text(blocks),
+    }, blocks
 
 
 async def resolve_scenario_intro(
@@ -799,44 +819,10 @@ async def resolve_scenario_intro(
         model, temperature, api_base = await _master_llm_params(db, campaign)
         context = build_scenario_context(document, scenario, round_row, chars)
 
-    prompt = _render_prompt("scenario_intro.j2", context=context, team_name=team_name)
-
-    def validate_intro(args: dict[str, Any]) -> dict[str, Any]:
-        if not args["intro_text"].strip():
-            raise ScenarioMasterError("введение мастера не содержит текста сцены")
-        return args
-
-    try:
-        args = await _request_validated_master_tool(
-            llm, prompt, INTRO_TOOL, validate_intro, model=model, temperature=temperature, api_base=api_base,
-        )
-    except ScenarioMasterError as exc:
-        log.warning("сценарий %s: использовано краткое вступление: %s", campaign_id, exc)
-        args = {"intro_text": f"Отряд выбирает название «{team_name}». Приключение начинается."}
-
-    new_state, intro_meta = apply_intro_transition_v2(
-        document, base_state, team_name=team_name, round_number=round_number,
+    new_state, intro_meta, journal = await narrate_scenario_intro(
+        llm, document, base_state, context, team_name, round_number,
+        model=model, temperature=temperature, api_base=api_base,
     )
-    next_node = v2_nodes_index(document)[intro_meta["transitioned_to"]][1]
-    intro_text = args["intro_text"].strip()
-    scene = _scene_blocks(args.get("scene"))
-    blocks = present_npc_lines(scene or _npc_blocks(args.get("npc_lines")), document, new_state)
-    if not scene or not blocks:
-        blocks = [{"role": "narration", "text": intro_text}]
-        if next_node.get("description") and next_node["description"] not in intro_text:
-            blocks.append({"role": "narration", "text": next_node["description"]})
-    next_npc_lines = (
-        v2_authored_npc_blocks(next_node, document, new_state) if next_node.get("kind") == "scene" else []
-    )
-    if next_npc_lines and not any(b.get("role") == "npc" for b in blocks):
-        blocks.extend(next_npc_lines)
-    ending_id = intro_meta.get("ending_id")
-    if ending_id:
-        blocks.append({"role": "narration", "text": f"{next_node['title']}. {next_node['description']}"})
-    else:
-        blocks.append(scene_goal_prompt(document, new_state, blocks, args.get("scene_objective")))
-    journal = blocks
-
     async with maker() as db:
         try:
             sc, next_r, _ = await finish_round_resolution(
@@ -851,7 +837,7 @@ async def resolve_scenario_intro(
                     "narration": journal_text(journal),
                 },
                 journal=journal,
-                ending_id=ending_id,
+                ending_id=intro_meta.get("ending_id"),
                 consume_turn=False,
                 expected_phase=PHASE_DECIDING,
                 decision_patch={"kind": "intro", "action_summary": f"Команда: {team_name}"},
@@ -862,6 +848,48 @@ async def resolve_scenario_intro(
         except Conflict:
             await db.rollback()
             return None, None
+
+
+async def narrate_scenario_intro(
+    llm, document, base_state, context, team_name, round_number, *, model, temperature, api_base,
+):
+    prompt = _render_prompt("scenario_intro.j2", context=context, team_name=team_name)
+
+    def validate_intro(args: dict[str, Any]) -> dict[str, Any]:
+        if not args["intro_text"].strip():
+            raise ScenarioMasterError("введение мастера не содержит текста сцены")
+        return args
+
+    try:
+        args = await _request_validated_master_tool(
+            llm, prompt, INTRO_TOOL, validate_intro, model=model, temperature=temperature, api_base=api_base,
+        )
+    except ScenarioMasterError as exc:
+        log.warning("использовано краткое вступление: %s", exc)
+        args = {"intro_text": f"Отряд выбирает название «{team_name}». Приключение начинается."}
+
+    new_state, intro_meta = apply_intro_transition_v2(
+        document, base_state, team_name=team_name, round_number=round_number,
+    )
+    next_node = v2_nodes_index(document)[intro_meta["transitioned_to"]][1]
+    intro_text = args["intro_text"].strip()
+    scene = _scene_blocks(args.get("scene"))
+    blocks: list[JournalBlock] = present_npc_lines(scene or _npc_blocks(args.get("npc_lines")), document, new_state)
+    if not scene or not blocks:
+        blocks = [{"role": "narration", "text": intro_text}]
+        if next_node.get("description") and next_node["description"] not in intro_text:
+            blocks.append({"role": "narration", "text": next_node["description"]})
+    next_npc_lines = (
+        v2_authored_npc_blocks(next_node, document, new_state) if next_node.get("kind") == "scene" else []
+    )
+    if next_npc_lines and not any(b.get("role") == "npc" for b in blocks):
+        blocks.extend(next_npc_lines)
+    ending_id = intro_meta.get("ending_id")
+    if ending_id:
+        blocks.append({"role": "narration", "text": f"{next_node['title']}. {next_node['description']}"})
+    else:
+        blocks.append(scene_goal_prompt(document, new_state, blocks, args.get("scene_objective")))
+    return new_state, intro_meta, blocks
 
 
 async def drive_scenario_round(

@@ -17,3 +17,8 @@ def test_truncated_nested_output_is_closed():
 
 def test_hopeless_text_is_still_reported_invalid():
     assert "__invalid_json__" in _parse_args("не json")
+
+
+def test_parse_args_handles_deep_json_without_recursion_error():
+    deep = '{"a":' * 5000 + "1" + "}" * 5000
+    assert "__invalid_json__" in _parse_args(deep)

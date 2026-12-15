@@ -192,6 +192,7 @@ class LLM(Protocol):
         api_base: str | None = None,
         stream_callback: Callable[[str], Any] | None = None,
         thinking: bool = True,
+        retry_provider: bool = True,
     ) -> LLMReply: ...
 
 
@@ -263,6 +264,8 @@ def repair_json(raw: str) -> dict[str, Any] | None:
         json.loads(raw)
     except json.JSONDecodeError as exc:
         text = raw[: exc.pos]
+    except RecursionError:
+        return None
     else:
         return None
     # Candidate cut points, latest first: a comma outside strings, or the end when the text only ran out.
@@ -290,7 +293,7 @@ def repair_json(raw: str) -> dict[str, Any] | None:
     for candidate in attempts:
         try:
             v = json.loads(candidate)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(v, dict):
             return v
@@ -302,8 +305,13 @@ def _parse_args(raw: Any) -> dict[str, Any]:
         return raw
     try:
         v = json.loads(raw or "{}")
+    except RecursionError:
+        return {"__invalid_json__": str(raw)[:500]}
     except (TypeError, ValueError):
-        v = repair_json(raw) if isinstance(raw, str) else None
+        try:
+            v = repair_json(raw) if isinstance(raw, str) else None
+        except RecursionError:
+            v = None
         return v if v is not None else {"__invalid_json__": str(raw)[:500]}
     return v if isinstance(v, dict) else {"__invalid_json__": str(raw)[:500]}
 
@@ -357,6 +365,7 @@ class LiteLLMClient:
         api_base: str | None = None,
         stream_callback: Callable[[str], Any] | None = None,
         thinking: bool = True,
+        retry_provider: bool = True,
     ) -> LLMReply:
         """``tool_choice="required"`` — модель обязана ответить вызовом инструмента, а не текстом.
         ``thinking=False`` — художественный текст без скрытых рассуждений: у Gemini 2.5 они входят в max_tokens
@@ -403,7 +412,11 @@ class LiteLLMClient:
             kwargs["stream_options"] = {"include_usage": True}  # без этого поток не несёт токены и цену
         started = time.monotonic()
         try:
-            resp = await _with_retry(lambda: litellm.acompletion(**kwargs))
+            resp = await (
+                _with_retry(lambda: litellm.acompletion(**kwargs))
+                if retry_provider
+                else litellm.acompletion(**kwargs)
+            )
         except Exception as e:  # noqa: BLE001 — любая ошибка провайдера останавливает ход, а не сервер
             quota = quota_error(str(e))
             if quota is not None:
@@ -532,12 +545,15 @@ class ScriptedLLM:
         api_base=None,
         stream_callback=None,
         thinking=True,
+        retry_provider=True,
     ) -> LLMReply:
         req = {"messages": [dict(m) for m in messages], "tools": tools, "model": model, "api_base": api_base}
         if tool_choice not in (None, "auto"):
             req["tool_choice"] = tool_choice
         if not thinking:
             req["thinking"] = False
+        if not retry_provider:
+            req["retry_provider"] = False
         auto = _auto_tool(tools)
         if auto and not self._next_is(auto):
             # Парсер намерений и сводки в тестах, где их ответ не задан: действие без разбора, пустая сводка.

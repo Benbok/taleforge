@@ -14,7 +14,7 @@
 Текущий узел [{{ context.situation.id }}]: {{ context.situation.title }}
 {{ context.situation.description }}
 Ближайшая задача узла: {{ context.situation.objective }}
-{% if context.situation.author_notes %}Заметки автора: {{ context.situation.author_notes }}{% endif %}
+{% if context.situation.interaction_context %}Контекст взаимодействия сцены: {{ context.situation.interaction_context }}{% endif %}
 
 Текущая локация группы: {{ context.party.current_location.title }} [{{ context.party.current_location_id }}]
 
