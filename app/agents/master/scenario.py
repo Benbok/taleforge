@@ -573,6 +573,27 @@ async def narrate_scenario_clarification(
     else:
         situation = context["situation"]
         location = next((loc for loc in context["accessible_locations"] if loc["is_current"]), {})
+        npcs_by_id = {
+            item["id"]: item
+            for loc in context["accessible_locations"]
+            for item in loc.get("npcs", [])
+        }
+        scene_npc_lines = []
+        for line in situation.get("npc_lines") or []:
+            if not isinstance(line, dict) or not str(line.get("text") or "").strip():
+                continue
+            npc_id = line.get("npc_id")
+            speaker = (npcs_by_id.get(npc_id) or {}).get("title") or npc_id or "NPC"
+            scene_npc_lines.append(f"{speaker}: {line['text'].strip()}")
+        party_items = [
+            {
+                "title": item.get("title") or item.get("item_id") or "",
+                "description": str(item.get("description") or "").strip(),
+                "owner_name": item.get("owner_name") or "отряд",
+            }
+            for item in (context.get("party") or {}).get("items_with_owners") or []
+            if str(item.get("description") or "").strip()
+        ]
         prompt = _render_prompt(
             "scenario_clarification_v2.j2",
             question=context["winning_proposal"]["text"],
@@ -582,6 +603,8 @@ async def narrate_scenario_clarification(
             description=location.get("description", ""),
             features=location.get("features", []),
             objects=location.get("objects", []),
+            scene_npc_lines=scene_npc_lines,
+            party_items=party_items,
             facts=[fact for fact in situation["existing_facts"] if fact["visibility"] == "public"],
             clues=situation["revealed_clues"],
             recent_scenes=context["recent_scenes"],

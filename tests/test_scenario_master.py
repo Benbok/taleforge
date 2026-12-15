@@ -12,6 +12,7 @@ from app.agents.llm import ScriptedLLM
 from app.agents.master.scenario import (
     ScenarioMasterError,
     decide_scenario_round,
+    narrate_scenario_clarification,
     resolve_scenario_intro,
     resolve_scenario_round,
 )
@@ -683,3 +684,52 @@ async def _roll_async(maker, campaign_id, user_id, round_number, clock):
     async with maker() as db:
         await roll_check(db, campaign_id, user_id, round_number, now_fn=clock)
         await db.commit()
+
+
+def test_clarification_prompt_includes_scene_lines_and_party_documents_without_private_notes():
+    context = {
+        "winning_proposal": {"text": "Что написано в свитке?"},
+        "recent_scenes": [],
+        "situation": {
+            "description": "На столе лежит свиток.",
+            "interaction_context": "В договоре указана оплата 50 монет.",
+            "author_notes": "СЕКРЕТНАЯ_ЗАМЕТКА_АВТОРА",
+            "existing_facts": [
+                {"title": "Скрытый факт", "description": "Скрытое содержимое", "visibility": "author"},
+            ],
+            "revealed_clues": [],
+            "npc_lines": [{"npc_id": "npc_1", "text": "Прочитайте договор вслух."}],
+        },
+        "accessible_locations": [
+            {
+                "is_current": True,
+                "title": "Комната",
+                "description": "Тесная комната.",
+                "features": [],
+                "objects": [],
+                "npcs": [{"id": "npc_1", "title": "Свидетель", "role": "Связной"}],
+            }
+        ],
+        "party": {
+            "items_with_owners": [
+                {
+                    "item_id": "item_contract",
+                    "title": "Свиток с договором",
+                    "description": "Текст свитка: оплата 50 монет после выполнения.",
+                    "owner_character_id": None,
+                    "owner_name": "общий рюкзак группы",
+                }
+            ]
+        },
+    }
+    decision = {"kind": "clarification", "dialogue_npc_id": "npc_1", "action_summary": "Читает свиток"}
+    llm = ScriptedLLM([
+        {"tool_calls": [("submit_scenario_clarification_v2", {"text": "Оплата — 50 монет."})]},
+    ])
+    _run(narrate_scenario_clarification(llm, context, decision, model="test", temperature=0, api_base=None))
+    prompt = str(llm.requests[-1]["messages"])
+    assert "Прочитайте договор вслух." in prompt
+    assert "Текст свитка: оплата 50 монет после выполнения." in prompt
+    assert "В договоре указана оплата 50 монет." in prompt
+    assert "СЕКРЕТНАЯ_ЗАМЕТКА_АВТОРА" not in prompt
+    assert "Скрытое содержимое" not in prompt
