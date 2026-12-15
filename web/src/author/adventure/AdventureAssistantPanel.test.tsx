@@ -436,7 +436,10 @@ describe("AdventureAssistantPanel", () => {
   });
 
   it("renders proposal_ready diff (added/removed/changed), applies once, and supports reject without changing document", async () => {
+    await import("../../components/confirmKit");
     const doc = sampleDocument();
+    const before = `${"Старый текст. ".repeat(25)}\n\nПоследняя строка старой версии.`;
+    const after = `${"Новый текст. ".repeat(25)}\n\nПоследняя строка предложения.`;
     const candidate = JSON.parse(JSON.stringify(doc)) as AdventureDocumentV2;
     candidate.adventure.turns[0].nodes[0].title = "Обновлённая сцена";
     const onApplyDocument = vi.fn<
@@ -445,7 +448,7 @@ describe("AdventureAssistantPanel", () => {
 
     const spy = vi.spyOn(authoring, "proposeAdventureEdit")
       .mockResolvedValueOnce({
-        message: "Подготовил три изменения.",
+        message: "Подготовил четыре изменения.",
         node_id: "n1",
         base_revision: 5,
         status: "proposal_ready",
@@ -458,6 +461,7 @@ describe("AdventureAssistantPanel", () => {
             { path: "adventure.transitions[id=t_new]", kind: "added", before: null, after: { id: "t_new" } },
             { path: "adventure.transitions[id=t_old]", kind: "removed", before: { id: "t_old" }, after: null },
             { path: "adventure.turns[0].nodes[0].title", kind: "changed", before: "Сцена 1", after: "Обновлённая сцена" },
+            { path: "adventure.turns[0].nodes[0].description", kind: "changed", before, after },
           ],
           candidate_document: candidate as unknown as Record<string, unknown>,
           remaining_issues: [{ code: "rem_1", path: "adventure.turns[0]", message: "Замечание осталось." }],
@@ -489,20 +493,32 @@ describe("AdventureAssistantPanel", () => {
     const input = screen.getByLabelText("Сообщение помощнику ИИ");
     fireEvent.change(input, { target: { value: "Сделай правку" } });
     fireEvent.click(screen.getByRole("button", { name: "Спросить" }));
-    await screen.findByText("Подготовил три изменения.");
+    await screen.findByText("Подготовил четыре изменения.");
 
     expect(spy.mock.calls[0][0].workspace).toEqual({ scope: "node", editor_text: '{"id":"n1"}' });
     expect(screen.getByText(/Предложение изменений \(весь документ\)/)).toBeTruthy();
-    expect(screen.getByText(/Добавлено:/)).toBeTruthy();
-    expect(screen.getByText(/Удалено:/)).toBeTruthy();
-    expect(screen.getByText(/Изменено:/)).toBeTruthy();
     expect(screen.getByText(/Замечание осталось\./)).toBeTruthy();
+
+    const review = screen.getByRole("button", { name: "Посмотреть изменения" });
+    fireEvent.click(review);
+    const dialog = screen.getByRole("dialog", { name: "Просмотр изменений" });
+    expect(dialog.textContent).toContain(before);
+    expect(dialog.textContent).toContain(after);
+    expect(dialog.textContent).toContain('"id": "t_new"');
+    expect(dialog.textContent).toContain('"id": "t_old"');
+    expect(onApplyDocument).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть просмотр" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(review);
 
     fireEvent.click(screen.getByRole("button", { name: "Применить" }));
     expect(onApplyDocument).toHaveBeenCalledTimes(1);
     expect(onApplyDocument.mock.calls[0][0]).toEqual(candidate);
     expect(screen.getByText("Применено к документу")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Применить" })).toBeNull();
+    fireEvent.click(review);
+    expect(screen.getByRole("dialog").textContent).toContain(after);
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть просмотр" }));
 
     // Second proposal: Reject does not apply
     fireEvent.change(input, { target: { value: "Другая правка" } });

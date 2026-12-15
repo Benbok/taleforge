@@ -72,12 +72,76 @@ function findNodeTitle(document: AdventureDocumentV2, nodeId: string): string | 
 }
 
 function formatPreviewValue(value: unknown): string {
-  if (value === null) return "null";
-  if (typeof value === "string") {
-    return value.length > 140 ? `${value.slice(0, 137)}…` : value;
-  }
-  const text = JSON.stringify(value) ?? "null";
-  return text.length > 140 ? `${text.slice(0, 137)}…` : text;
+  if (typeof value === "string") return value || "(пустая строка)";
+  return JSON.stringify(value, null, 2) ?? "Нет значения";
+}
+
+function ProposalReview({ message, proposal, trigger, onClose }: {
+  message: AssistantPanelMessage;
+  proposal: AssistantProposalState;
+  trigger: HTMLButtonElement;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    dialog.showModal();
+    closeRef.current?.focus();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [trigger]);
+
+  return (
+    <dialog ref={dialogRef} aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      className="fixed inset-0 m-auto w-[calc(100%-1rem)] max-w-6xl overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/60">
+      <div className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-h-[88dvh]">
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3 sm:px-6">
+          <div className="min-w-0">
+            <h2 id={titleId} className="font-heading text-lg">Просмотр изменений</h2>
+            <p className="break-words text-xs text-muted">{message.nodeTitle} · {PROPOSAL_STATUS_LABELS[proposal.status]}</p>
+          </div>
+          <button ref={closeRef} type="button" onClick={onClose} className="btn px-3 py-2 text-xs">Закрыть просмотр</button>
+        </header>
+        <div role="region" aria-label="Полный текст изменений" tabIndex={0}
+          className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed">{message.content}</p>
+          <ol className="space-y-4">
+            {proposal.preview.map((delta, index) => (
+              <li key={`${delta.path}:${index}`} className="min-w-0 rounded-xl border border-line bg-raised p-3 sm:p-4">
+                <h3 className="mb-3 text-sm font-semibold">
+                  {index + 1}. {DELTA_KIND_LABELS[delta.kind]}:{" "}
+                  <code className="[overflow-wrap:anywhere] text-xs font-normal text-muted">{delta.path}</code>
+                </h3>
+                <div className={`grid gap-3 ${delta.kind === "changed" ? "md:grid-cols-2" : ""}`}>
+                  {delta.kind !== "added" && <ReviewValue label="Было" value={delta.before} />}
+                  {delta.kind !== "removed" && <ReviewValue label="Стало" value={delta.after} />}
+                </div>
+              </li>
+            ))}
+          </ol>
+          {proposal.preview.length === 0 && <p className="text-sm text-muted">Изменений в документе нет.</p>}
+          <IssueList issues={proposal.remainingIssues} title="Оставшиеся ошибки документа:" tone="warn" />
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function ReviewValue({ label, value }: { label: "Было" | "Стало"; value: unknown }) {
+  return (
+    <section className={`min-w-0 rounded-lg border bg-surface p-3 ${label === "Стало" ? "border-accent/50" : "border-line"}`}>
+      <h4 className="mb-1 text-xs font-semibold text-muted">{label}</h4>
+      <div className={`whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed ${typeof value === "string" ? "text-sm" : "font-mono text-xs"}`}>
+        {formatPreviewValue(value)}
+      </div>
+    </section>
+  );
 }
 
 function extractApiErrorMessage(err: unknown): string {
@@ -209,6 +273,10 @@ export default function AdventureAssistantPanel({
 
   const [input, setInput] = useState("");
   const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [review, setReview] = useState<{ threadKey: string; id: string; trigger: HTMLButtonElement } | null>(null);
+  const reviewMessage = review?.threadKey === threadKey && !collapsed
+    ? bucket.messages.find((message) => message.id === review.id)
+    : undefined;
   const lastRequestId = useRef(0);
   const lastOpenSignal = useRef(0);
 
@@ -642,33 +710,14 @@ export default function AdventureAssistantPanel({
                       </span>
                     </div>
 
-                    {prop.preview.length > 0 ? (
-                      <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                        {prop.preview.map((delta, idx) => (
-                          <li
-                            key={`${delta.path}:${idx}`}
-                            className="space-y-0.5 rounded-lg border border-line bg-raised p-2 text-ink"
-                          >
-                            <div className="break-words">
-                              <span className="font-semibold">{DELTA_KIND_LABELS[delta.kind]}:</span>{" "}
-                              <code className="break-all">{delta.path}</code>
-                            </div>
-                            {delta.kind !== "added" && delta.before !== undefined && (
-                              <p className="break-words text-muted">
-                                <span className="font-medium">Было:</span> {formatPreviewValue(delta.before)}
-                              </p>
-                            )}
-                            {delta.kind !== "removed" && delta.after !== undefined && (
-                              <p className="break-words text-ink">
-                                <span className="font-medium">Стало:</span> {formatPreviewValue(delta.after)}
-                              </p>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-muted">Изменений в документе нет.</p>
-                    )}
+                    <p className="text-muted">
+                      {prop.preview.length ? `Изменений: ${prop.preview.length}` : "Изменений в документе нет."}
+                    </p>
+                    <button type="button" aria-haspopup="dialog"
+                      onClick={(event) => setReview({ threadKey, id: item.id, trigger: event.currentTarget })}
+                      className="btn w-full border-accent/50 px-3 py-2 text-xs font-semibold text-ink">
+                      Посмотреть изменения
+                    </button>
 
                     <IssueList
                       issues={prop.remainingIssues}
@@ -729,6 +778,11 @@ export default function AdventureAssistantPanel({
         <p role="alert" className="rounded-lg border border-bad/40 bg-ember-bg p-2.5 text-xs text-bad">
           {bucket.error}
         </p>
+      )}
+
+      {review && reviewMessage?.proposal && (
+        <ProposalReview key={`${threadKey}:${review.id}`} message={reviewMessage} proposal={reviewMessage.proposal}
+          trigger={review.trigger} onClose={() => setReview(null)} />
       )}
 
       <form onSubmit={handleSubmit} className="space-y-1.5">
