@@ -139,7 +139,7 @@ export default function AdventurePreviewPage() {
         <BackButton fallback="/author?tab=adventure" />
       </Header>
 
-      <main className="mx-auto flex w-full flex-col gap-4 p-4 sm:p-6 lg:px-8">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 sm:p-6">
         {draftId && draftQuery.isPending && !activeDoc && (
           <p role="status" className="text-sm text-muted">
             Загружаем черновик…

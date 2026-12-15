@@ -4,7 +4,7 @@ import { api, getToken, setToken } from "../lib/api";
 import { applyTheme, initThemeMode, saveMode, type Mode } from "../lib/theme";
 import type { Theme, User } from "../lib/types";
 import { useMenuMusicPreferences } from "../audio/menuMusicPreferences";
-import { useAdventureAssistantStore } from "../author/adventure/AdventureAssistant";
+import { useAdventureAssistantStore } from "../author/adventure/adventureAssistantStore";
 
 interface SessionState {
   user: User | null;

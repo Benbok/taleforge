@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readAdventure, type AdventureDocumentV2 } from "./adventureDocument";
+import { readAdventure, validateAdventureStructure, type AdventureDocumentV2 } from "./adventureDocument";
 import exampleV2 from "./adventure-v2.example.json";
 
 function technicalV2(): AdventureDocumentV2 {
@@ -179,4 +179,14 @@ it("round-trips optional interaction context and activation and rejects blank va
   const emptyIssues = readAdventure(JSON.stringify(empty)).issues;
   expect(emptyIssues.some((issue) => issue.path.endsWith(".interaction_context"))).toBe(true);
   expect(emptyIssues.some((issue) => issue.path.endsWith(".activation"))).toBe(true);
+});
+
+it("validateAdventureStructure checks JSON object, schema_version 2, and schema only without reference checks", () => {
+  expect(validateAdventureStructure(null)[0]?.path).toBe("(корень)");
+  expect(validateAdventureStructure({ ...technicalV2(), schema_version: 1 })[0]?.path).toBe("schema_version");
+  expect(validateAdventureStructure({ schema_version: 2, broken: true }).length).toBeGreaterThan(0);
+
+  const dangling = structuredClone(technicalV2());
+  dangling.adventure.transitions[0].to_node_id = "missing_destination";
+  expect(validateAdventureStructure(dangling)).toEqual([]);
 });

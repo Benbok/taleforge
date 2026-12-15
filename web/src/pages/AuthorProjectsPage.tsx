@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import AdventureImport from "../author/adventure/AdventureImport";
+import DeleteProjectButton from "../author/DeleteProjectButton";
 import BackButton from "../components/BackButton";
 import Header from "../components/Header";
 import { authoring, authorKeys } from "../lib/authoring";
@@ -70,9 +71,12 @@ export default function AuthorProjectsPage() {
 
               <ul className="grid gap-3 sm:grid-cols-2" aria-label="Проекты">
                 {(projects.data ?? []).map((p) => (
-                  <li key={p.id}>
+                  <li
+                    key={p.id}
+                    className="group flex flex-col rounded-xl border border-line bg-surface transition-all hover:border-accent/60 hover:bg-raised hover:shadow-md"
+                  >
                     <Link
-                      className="group flex min-h-24 flex-col justify-between rounded-xl border border-line bg-surface p-4 transition-all hover:border-accent/60 hover:bg-raised hover:shadow-md"
+                      className="flex min-h-24 flex-1 flex-col justify-between p-4"
                       to={`/author/${p.id}`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -91,6 +95,13 @@ export default function AuthorProjectsPage() {
                         <span className="transition-transform group-hover:translate-x-1">→</span>
                       </div>
                     </Link>
+                    <div className="flex justify-end border-t border-line px-4 py-2">
+                      <DeleteProjectButton
+                        projectId={p.id}
+                        title={p.title}
+                        className="px-2.5 py-1 text-xs"
+                      />
+                    </div>
                   </li>
                 ))}
                 {projects.data?.length === 0 && (

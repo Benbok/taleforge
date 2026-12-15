@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ProposalWorkspace } from "../../lib/authoring";
 import type { SchemaIssue } from "../../lib/jsonCheck";
 import {
   validateAdventureDocument,
+  validateAdventureStructure,
   type AdventureDocumentV2,
   type ApproachV2,
   type StoryNodeV2,
@@ -21,8 +22,21 @@ import {
   triggerLabel,
   upsertOutcomeTransition,
 } from "./adventureGraphHelpers";
-import AdventureAssistant, { type AssistantSourceRef } from "./AdventureAssistant";
-import { useAdventureAssistantWindow } from "./adventureAssistantWindow";
+import { assistantSourceKey, type AssistantSourceRef } from "./assistantSource";
+import AdventureAssistantPanel, {
+  STALE_PROPOSAL_MESSAGE,
+  adventureAssistantThreadKey,
+  isProposalStale,
+  useAdventureAssistantStore,
+  type ApplyAssistantDocumentMeta,
+  type ApplyAssistantDocumentResult,
+  type AssistantContextSnapshot,
+} from "./AdventureAssistantPanel";
+import AdventureGraphDiagram from "./AdventureGraphDiagram";
+import AdventureJsonEditor from "./AdventureJsonEditor";
+import type { AdventureJsonDrafts, JsonEditScope } from "./adventureJsonEdit";
+import type { GraphEditAnswersByNode } from "./graphEditDecisions";
+import { useSession } from "../../stores/session";
 import {
   ConditionEditor,
   EffectsEditor,
@@ -52,7 +66,8 @@ const KIND_STYLES: Record<StoryNodeV2["kind"], string> = {
 };
 
 type ToolPanel = "none" | "branches" | "add_node" | "add_edge" | "world";
-type SceneTab = "basic" | "approaches" | "npcs";
+type SceneTab = "basic" | "approaches" | "npcs" | "json";
+type GraphView = "cards" | "diagram";
 
 export default function AdventureGraphEditor({
   document,
@@ -60,16 +75,30 @@ export default function AdventureGraphEditor({
   preview = false,
   assistantSource,
   historyDocId,
+  jsonDraftState,
+  graphEditAnswersState,
+  playtest,
 }: {
   document: AdventureDocumentV2;
   onChange: (next: AdventureDocumentV2) => void;
   preview?: boolean;
   assistantSource?: AssistantSourceRef;
   historyDocId?: string;
+  jsonDraftState?: { drafts: AdventureJsonDrafts; onChange: (drafts: AdventureJsonDrafts) => void };
+  graphEditAnswersState?: {
+    answersByNode: GraphEditAnswersByNode;
+    onChange: (next: GraphEditAnswersByNode) => void;
+  };
+  playtest?: { start: (node: StoryNodeV2) => void; busy: boolean; panel: ReactNode };
 }) {
   const { world, adventure } = document;
   const issues = useMemo(() => validateAdventureDocument(document), [document]);
-  const assistantWindow = useAdventureAssistantWindow();
+  const authorId = useSession((s) => s.user?.id ?? "anon");
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantOpenSignal, setAssistantOpenSignal] = useState(0);
+  const [assistantRequest, setAssistantRequest] = useState<{ id: number; text: string } | null>(null);
+  const nextAssistantRequestIdRef = useRef(1);
+  const assistantButtonRef = useRef<HTMLButtonElement>(null);
 
   // Undo / Redo history scoped to local editor mutations
   const historyRef = useRef<{
@@ -161,7 +190,32 @@ export default function AdventureGraphEditor({
   const [selectedTransitionId, setSelectedTransitionId] = useState<string>("");
   const [hoveredTransitionId, setHoveredTransitionId] = useState<string>("");
   const [activeTool, setActiveTool] = useState<ToolPanel>("none");
+  const [graphView, setGraphView] = useState<GraphView>("cards");
+  const [cardsExpanded, setCardsExpanded] = useState(false);
+  const cardsDialogRef = useRef<HTMLDialogElement>(null);
+  const expandCardsRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const dialog = cardsDialogRef.current;
+    if (!cardsExpanded || !dialog) return;
+    const { style } = window.document.body;
+    const previousOverflow = style.overflow;
+    dialog.showModal();
+    style.overflow = "hidden";
+    return () => {
+      if (dialog.open) dialog.close();
+      style.overflow = previousOverflow;
+      expandCardsRef.current?.focus({ preventScroll: true });
+    };
+  }, [cardsExpanded]);
   const [sceneTab, setSceneTab] = useState<SceneTab>("basic");
+  const [jsonScope, setJsonScope] = useState<JsonEditScope>("node");
+  const [localJsonDrafts, setLocalJsonDrafts] = useState<AdventureJsonDrafts>({ nodes: [] });
+  const jsonDrafts = jsonDraftState?.drafts ?? localJsonDrafts;
+  const changeJsonDrafts = jsonDraftState?.onChange ?? setLocalJsonDrafts;
+  const [localGraphEditAnswers, setLocalGraphEditAnswers] = useState<GraphEditAnswersByNode>({});
+  const graphEditAnswersByNode = graphEditAnswersState?.answersByNode ?? localGraphEditAnswers;
+  const changeGraphEditAnswersByNode = graphEditAnswersState?.onChange ?? setLocalGraphEditAnswers;
+  const missingNodeDrafts = jsonDrafts.nodes.filter(({ id }) => !allNodes.has(id));
   const [editingMeta, setEditingMeta] = useState(false);
   const [deleteWarning, setDeleteWarning] = useState<string | null>(null);
   const [outlineFilter, setOutlineFilter] = useState<"all" | "errors">("all");
@@ -179,7 +233,189 @@ export default function AdventureGraphEditor({
 
   const activeNodeInfo = allNodes.get(selectedNodeId) ?? allNodes.get(defaultNodeId);
   const activeNode = activeNodeInfo?.node ?? null;
+  const playtestBlocked = issues.length > 0 ? "Исправьте ошибки графа перед симуляцией."
+    : jsonDrafts.document || jsonDrafts.nodes.some(({ id }) => id === activeNode?.id)
+      ? "Примените или сбросьте черновик JSON перед симуляцией." : null;
+  // У начала и финала нет разделов подходов и NPC: вкладка возвращается к полям.
+  const activeTab: SceneTab =
+    activeNode?.kind === "scene" || sceneTab === "json" ? sceneTab : "basic";
   const activeTransition = adventure.transitions.find((t) => t.id === selectedTransitionId) ?? null;
+
+  // Наблюдение контекста Помощника ИИ живёт здесь, на уровне всего редактора:
+  // панель можно закрыть, переключать вкладки и узлы, а токен контекста должен
+  // монотонно расти на протяжении всего экрана графа.
+  const observedNodeId = activeNode?.id ?? "";
+  const observedHistoryDocId = historyDocId ?? "local-preview";
+  const observedSource = useMemo<AssistantSourceRef>(
+    () => assistantSource ?? { kind: "preview" },
+    [assistantSource],
+  );
+  const observedSourceKey = assistantSourceKey(observedSource);
+  const observedPanelKey = activeTransition ? `transition:${activeTransition.id}` : null;
+  const observedThreadKey = adventureAssistantThreadKey(authorId, observedHistoryDocId);
+
+  function resolveWorkspace(
+    draftsState: AdventureJsonDrafts,
+    scope: JsonEditScope,
+    nodeId: string,
+  ): ProposalWorkspace | null {
+    if (scope === "document") {
+      return draftsState.document
+        ? { scope: "document", editor_text: draftsState.document.text }
+        : null;
+    }
+    if (!nodeId) return null;
+    const nodeDraft = draftsState.nodes.find((d) => d.id === nodeId);
+    return nodeDraft ? { scope: "node", editor_text: nodeDraft.text } : null;
+  }
+
+  const activeWorkspace = resolveWorkspace(jsonDrafts, jsonScope, observedNodeId);
+
+  function updateJsonDrafts(next: AdventureJsonDrafts) {
+    const nextWorkspace = resolveWorkspace(next, jsonScope, observedNodeId);
+    useAdventureAssistantStore.getState().observeEditorText(nextWorkspace?.editor_text ?? null);
+    changeJsonDrafts(next);
+  }
+
+  useLayoutEffect(() => {
+    useAdventureAssistantStore.getState().observeContext({
+      threadKey: observedThreadKey,
+      document,
+      nodeId: observedNodeId,
+      scope: jsonScope,
+      sourceKey: observedSourceKey,
+      tabKey: activeTab,
+      panelKey: observedPanelKey,
+    });
+  }, [
+    observedThreadKey,
+    document,
+    observedNodeId,
+    jsonScope,
+    observedSourceKey,
+    activeTab,
+    observedPanelKey,
+  ]);
+
+  useLayoutEffect(() => {
+    useAdventureAssistantStore.getState().observeEditorText(activeWorkspace?.editor_text ?? null);
+  }, [activeWorkspace?.editor_text]);
+
+  useEffect(() => {
+    function bumpAssistantToken() {
+      useAdventureAssistantStore.getState().bumpContextToken();
+    }
+    function onVisibilityChange() {
+      if (window.document.visibilityState === "hidden" || window.document.hidden === true) {
+        bumpAssistantToken();
+      }
+    }
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) bumpAssistantToken();
+    }
+    window.document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
+
+  function openAssistantPanel() {
+    setAssistantOpen(true);
+    setAssistantOpenSignal((n) => n + 1);
+  }
+
+  function closeAssistantPanel() {
+    setAssistantOpen(false);
+    assistantButtonRef.current?.focus({ preventScroll: true });
+  }
+
+  function handleAskAssistantFromJson(prompt: string) {
+    const requestId = nextAssistantRequestIdRef.current;
+    nextAssistantRequestIdRef.current += 1;
+    setAssistantOpen(true);
+    setAssistantOpenSignal((n) => n + 1);
+    setAssistantRequest({ id: requestId, text: prompt });
+  }
+
+  function handleApplyAssistantDocument(
+    rawCandidate: Record<string, unknown>,
+    meta: ApplyAssistantDocumentMeta,
+  ): ApplyAssistantDocumentResult {
+    const storeState = useAdventureAssistantStore.getState();
+    const bucketState = storeState.threads[observedThreadKey];
+    const currentSnapshot: AssistantContextSnapshot = {
+      document,
+      source: observedSource,
+      nodeId: observedNodeId,
+      workspaceScope: activeWorkspace?.scope ?? null,
+      editorText: activeWorkspace?.editor_text ?? null,
+      threadKey: observedThreadKey,
+      requestSeq: bucketState?.seq ?? 0,
+      contextToken: storeState.contextToken,
+    };
+    const staleCheckProposal = {
+      scope: meta.proposalScope,
+      preview: [],
+      candidateDocument: rawCandidate,
+      remainingIssues: [],
+      snapshotToken: meta.snapshotToken,
+      status: "pending" as const,
+      snapshot: meta.snapshot,
+    };
+    if (isProposalStale(staleCheckProposal, currentSnapshot)) {
+      return { ok: false, message: STALE_PROPOSAL_MESSAGE };
+    }
+
+    let candidate: AdventureDocumentV2 | null = null;
+    let structuralError: string | null = null;
+    try {
+      const cloned = JSON.parse(JSON.stringify(rawCandidate)) as unknown;
+      if (!cloned || typeof cloned !== "object" || Array.isArray(cloned)) {
+        structuralError = "Сервер вернул некорректный объект документа.";
+      } else if ((cloned as Record<string, unknown>).schema_version !== document.schema_version) {
+        structuralError = `Поле schema_version менять нельзя: ожидается ${document.schema_version}.`;
+      } else {
+        const structuralIssues = validateAdventureStructure(cloned);
+        if (structuralIssues.length > 0) {
+          structuralError =
+            structuralIssues[0]?.message ?? "Предложенный документ не прошёл проверку структуры.";
+        } else {
+          candidate = cloned as AdventureDocumentV2;
+        }
+      }
+    } catch {
+      structuralError = "Не удалось обработать предложенный документ.";
+    }
+
+    if (!candidate) {
+      return {
+        ok: false,
+        message: structuralError ?? "Предложенный документ не прошёл проверку.",
+      };
+    }
+
+    if (meta.snapshot.workspaceScope === "node" && meta.snapshot.nodeId) {
+      const targetId = meta.snapshot.nodeId;
+      if (jsonDrafts.nodes.some((d) => d.id === targetId)) {
+        updateJsonDrafts({
+          ...jsonDrafts,
+          nodes: jsonDrafts.nodes.filter((d) => d.id !== targetId),
+        });
+      }
+      if (Object.prototype.hasOwnProperty.call(graphEditAnswersByNode, targetId)) {
+        const nextAnswers = { ...graphEditAnswersByNode };
+        delete nextAnswers[targetId];
+        changeGraphEditAnswersByNode(nextAnswers);
+      }
+    } else if (meta.snapshot.workspaceScope === "document" && jsonDrafts.document) {
+      updateJsonDrafts({ nodes: jsonDrafts.nodes });
+    }
+
+    commitChange(candidate);
+    return { ok: true };
+  }
 
   function nodeBranchLabel(node: StoryNodeV2): string {
     if (node.shared || !node.branch_id) return "Общий узел";
@@ -455,9 +691,11 @@ export default function AdventureGraphEditor({
     selectNode(nodeId, needsApproachesTab ? "approaches" : "basic");
   }
 
-  // Deterministic coordinates grouped by branch swimlanes within each turn column
-  const COL_WIDTH = 308;
-  const ROW_HEIGHT = 188;
+  // One row per turn; branch alternatives share the row without wrapping.
+  const COLUMN_STEP = 264;
+  const TURN_STEP = 248;
+  const GRAPH_INSET = 14;
+  const TURN_HEADER = 40;
   const CARD_W = 236;
   const CARD_H = 152;
 
@@ -471,17 +709,12 @@ export default function AdventureGraphEditor({
   );
 
   const displayCoords = useMemo(() => {
-    const map = new Map<
-      string,
-      { x: number; y: number; branchId: string | null; shared: boolean }
-    >();
-    displayTurns.forEach((turn, colIdx) => {
-      turn.displayNodes.forEach((node, displayRowIdx) => {
+    const map = new Map<string, { x: number; y: number }>();
+    displayTurns.forEach((turn, rowIndex) => {
+      turn.displayNodes.forEach((node, columnIndex) => {
         map.set(node.id, {
-          x: colIdx * COL_WIDTH + 18,
-          y: 44 + displayRowIdx * ROW_HEIGHT,
-          branchId: node.branch_id ?? null,
-          shared: Boolean(node.shared),
+          x: GRAPH_INSET + columnIndex * COLUMN_STEP,
+          y: TURN_HEADER + rowIndex * TURN_STEP,
         });
       });
     });
@@ -493,9 +726,13 @@ export default function AdventureGraphEditor({
     [adventure.transitions, displayCoords, allNodes],
   );
 
-  const maxRows = Math.max(1, ...displayTurns.map((t) => t.displayNodes.length));
-  const svgWidth = Math.max(640, displayTurns.length * COL_WIDTH);
-  const svgHeight = Math.max(230, maxRows * ROW_HEIGHT + 28);
+  const maxColumns = Math.max(1, ...displayTurns.map((t) => t.displayNodes.length));
+  const svgWidth = 2 * GRAPH_INSET + CARD_W + (maxColumns - 1) * COLUMN_STEP;
+  const svgHeight = TURN_HEADER + Math.max(0, displayTurns.length - 1) * TURN_STEP + CARD_H + GRAPH_INSET;
+  const cardTurns = cardsExpanded ? displayTurns : displayTurns.slice(0, 1);
+  const previewHeight = TURN_HEADER + CARD_H + GRAPH_INSET;
+  const previewWidth = 2 * GRAPH_INSET + CARD_W
+    + Math.max(0, (displayTurns[0]?.displayNodes.length ?? 0) - 1) * COLUMN_STEP;
 
   const focusNodeId = activeTransition ? activeTransition.from_node_id : activeNode?.id ?? "";
   const connectedNodeIds = useMemo(() => {
@@ -546,15 +783,14 @@ export default function AdventureGraphEditor({
   const canDeleteLastTurn = Boolean(lastTurn && lastTurn.number > 0 && lastTurn.nodes.length === 0);
 
   return (
-    <div className="grid min-w-0 grid-cols-1">
-      <section
-        className={
-          preview
-            ? "@container grid min-w-0 grid-cols-1 gap-4 wrap-anywhere [&_input]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0"
-            : "grid min-w-0 gap-5"
-        }
-        aria-labelledby="adventure-editor-heading"
-      >
+    <section
+      className={
+        preview
+          ? "@container grid min-w-0 grid-cols-1 gap-4 wrap-anywhere [&_input]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0"
+          : "grid min-w-0 gap-5"
+      }
+      aria-labelledby="adventure-editor-heading"
+    >
       {/* Header with inline metadata editor + Undo/Redo */}
       <header className={preview ? "card p-4 sm:p-5" : "rounded-2xl border border-line bg-surface p-5"}>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -688,6 +924,25 @@ export default function AdventureGraphEditor({
             Закрыть
           </button>
         </div>
+      )}
+
+      {missingNodeDrafts.length > 0 && (
+        <details className="rounded-xl border border-line bg-surface p-4 text-sm">
+          <summary className="cursor-pointer">Черновики JSON отсутствующих узлов ({missingNodeDrafts.length})</summary>
+          <p className="my-2 text-muted">Этих узлов больше нет в графе. Скопируйте нужный текст перед сбросом.</p>
+          {missingNodeDrafts.map(({ id, text }) => (
+            <div key={id} className="grid gap-2 py-2">
+              <textarea aria-label={`Черновик JSON: ${id}`} className="field p-2 font-mono text-xs" rows={5} value={text} readOnly />
+              <button
+                type="button"
+                className="btn justify-self-start px-2 py-1 text-xs"
+                onClick={() => updateJsonDrafts({ ...jsonDrafts, nodes: jsonDrafts.nodes.filter((draft) => draft.id !== id) })}
+              >
+                Сбросить черновик {id}
+              </button>
+            </div>
+          ))}
+        </details>
       )}
 
       {/* Compact Structural Toolbar */}
@@ -953,11 +1208,31 @@ export default function AdventureGraphEditor({
         {activeTool === "world" && <WorldQuickPanel document={document} onChange={commitChange} />}
       </section>
 
-      {/* Full-width Turn-Column SVG + Interactive Graph */}
+      {/* Turn graph with a compact card preview */}
       <div className={preview ? "card min-w-0 overflow-hidden p-4" : "min-w-0 overflow-hidden rounded-2xl border border-line bg-surface p-4"}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-3">
                 <h3 className="font-heading text-lg text-ink">Граф по ходам</h3>
+                <div className="flex items-center gap-0.5 rounded-lg border border-line bg-raised p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setGraphView("cards")}
+                    className={`rounded-md px-2 py-1 transition ${
+                      graphView === "cards" ? "bg-accent/20 text-ink" : "text-ink-2 hover:text-ink"
+                    }`}
+                  >
+                    Карточки
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGraphView("diagram")}
+                    className={`rounded-md px-2 py-1 transition ${
+                      graphView === "diagram" ? "bg-accent/20 text-ink" : "text-ink-2 hover:text-ink"
+                    }`}
+                  >
+                    Схема
+                  </button>
+                </div>
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-0.5 w-4 bg-[#2f855a]" /> успех
@@ -970,6 +1245,17 @@ export default function AdventureGraphEditor({
                   </span>
                 </div>
               </div>
+              {graphView === "cards" && (
+                <button
+                  ref={expandCardsRef}
+                  type="button"
+                  className="btn px-3 py-1.5 text-xs"
+                  aria-haspopup="dialog"
+                  onClick={() => setCardsExpanded(true)}
+                >
+                  На весь экран
+                </button>
+              )}
               {(() => {
                 const previewTrId = hoveredTransitionId || selectedTransitionId;
                 const previewTr = previewTrId
@@ -987,24 +1273,30 @@ export default function AdventureGraphEditor({
               })()}
             </div>
 
-            <div className="overflow-x-auto pb-2">
-              <div className="relative" style={{ width: `${svgWidth}px`, height: `${svgHeight}px` }}>
-                {/* Turn column headers */}
-                {displayTurns.map((turn, colIdx) => (
+            {graphView === "diagram" ? (
+              <AdventureGraphDiagram
+                document={document}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={(nodeId) => selectNode(nodeId)}
+              />
+            ) : (() => {
+            const canvas = (
+              <div className="relative" style={{ width: cardsExpanded ? svgWidth : previewWidth, height: cardsExpanded ? svgHeight : previewHeight }}>
+                {cardTurns.map((turn, rowIndex) => (
                   <div
                     key={turn.number}
-                    className="absolute top-0 rounded-lg bg-raised px-3 py-1 text-xs font-semibold text-muted"
-                    style={{ left: `${colIdx * COL_WIDTH + 18}px`, width: `${CARD_W}px` }}
+                    className="pointer-events-none absolute z-10 rounded-lg bg-raised px-3 py-1 text-xs font-semibold text-muted"
+                    style={{ left: GRAPH_INSET, top: 6 + rowIndex * TURN_STEP }}
                   >
                     Ход {turn.number} ({turn.nodes.length})
                   </div>
                 ))}
 
                 {/* SVG Edges Layer */}
-                <svg
+                {cardsExpanded && <svg
                   width={svgWidth}
                   height={svgHeight}
-                  className="pointer-events-auto absolute inset-0"
+                  className="pointer-events-none absolute inset-0"
                   aria-label="Стрелки переходов сюжета"
                 >
                   <defs>
@@ -1061,13 +1353,14 @@ export default function AdventureGraphEditor({
                         onClick={() => {
                           setSelectedTransitionId(tr.id);
                           setSelectedNodeId(tr.from_node_id);
+                          setCardsExpanded(false);
                         }}
                         aria-label={`Стрелка ${tr.id}: ${triggerLabel(tr.trigger, srcNode)}`}
                       >
                         <title>
                           {`${srcNode?.title ?? tr.from_node_id}: ${triggerLabel(tr.trigger, srcNode)} → ${dstNode?.title ?? tr.to_node_id}`}
                         </title>
-                        <path d={route.pathD} fill="none" stroke="transparent" strokeWidth={14} />
+                        <path d={route.pathD} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" />
                         <path
                           d={route.pathD}
                           fill="none"
@@ -1079,10 +1372,10 @@ export default function AdventureGraphEditor({
                       </g>
                     );
                   })}
-                </svg>
+                </svg>}
 
                 {/* Positioned Node Cards */}
-                {displayTurns.map((turn) =>
+                {cardTurns.map((turn) =>
                   turn.displayNodes.map((node) => {
                     const coord = displayCoords.get(node.id);
                     if (!coord) return null;
@@ -1095,7 +1388,10 @@ export default function AdventureGraphEditor({
                       <button
                         key={node.id}
                         type="button"
-                        onClick={() => selectNode(node.id)}
+                        onClick={() => {
+                          selectNode(node.id);
+                          if (cardsExpanded) setCardsExpanded(false);
+                        }}
                         style={{
                           left: `${coord.x}px`,
                           top: `${coord.y}px`,
@@ -1146,7 +1442,40 @@ export default function AdventureGraphEditor({
                   }),
                 )}
               </div>
-            </div>
+            );
+            return (
+              <>
+                <div style={{ minHeight: previewHeight }} className="overflow-x-auto">
+                  {!cardsExpanded && canvas}
+                </div>
+                {displayTurns.length > 1 && (
+                  <p className="mt-1 text-xs text-muted">Показан первый ход из {displayTurns.length}. Весь граф доступен в полноэкранном режиме.</p>
+                )}
+                {cardsExpanded && (
+                  <dialog
+                    ref={cardsDialogRef}
+                    aria-label="Карточки графа по ходам"
+                    className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-surface p-3 text-ink open:flex open:flex-col"
+                    onCancel={(event) => {
+                      event.preventDefault();
+                      setCardsExpanded(false);
+                    }}
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-heading text-lg">Граф по ходам · Карточки</h3>
+                      <button type="button" className="btn px-3 py-1.5 text-xs" title="Свернуть карточки (Esc)" onClick={() => setCardsExpanded(false)}>
+                        Свернуть
+                      </button>
+                    </div>
+                    <div className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-xl border border-line bg-raised/30" tabIndex={0} aria-label="Полный граф ходов">
+                      {canvas}
+                    </div>
+                    <p className="mt-2 text-xs text-muted">Нажмите на карточку или стрелку, чтобы открыть её настройки. Esc — свернуть.</p>
+                  </dialog>
+                )}
+              </>
+            );
+            })()}
 
             {/* Graph Arrow Callout / Notes */}
             {focusNodeId && (() => {
@@ -1257,7 +1586,7 @@ export default function AdventureGraphEditor({
             })()}
           </div>
 
-      {/* Two-Column Detail Workspace: Nodes & Arrows (Left) + Inspector (Right) */}
+      {/* Two-Column Detail Workspace: Nodes & Arrows or AI Assistant (Left) + Inspector (Right) */}
       <div
         className={
           preview
@@ -1265,12 +1594,35 @@ export default function AdventureGraphEditor({
             : "grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(340px,0.9fr)_minmax(0,1.25fr)]"
         }
       >
-        {/* Left Column: Accessible Graph Outline (with error filter & active selection highlight) */}
-        <div
-          className={`${
-            preview ? "card p-4 @2xl:max-h-[75vh] @2xl:overflow-y-auto" : "rounded-2xl border border-line bg-surface p-4 lg:max-h-[75vh] lg:overflow-y-auto"
-          } min-w-0`}
-        >
+        {/* Left Column: AI Assistant (when open) or Accessible Graph Outline (with error filter & active selection highlight) */}
+        {assistantOpen ? (
+          <AdventureAssistantPanel
+            document={document}
+            selectedNode={activeNode ?? null}
+            source={observedSource}
+            historyDocId={observedHistoryDocId}
+            workspace={activeWorkspace}
+            request={assistantRequest}
+            openSignal={assistantOpenSignal}
+            parentObservesContext
+            className={
+              preview
+                ? "@2xl:max-h-[75vh] @2xl:overflow-y-auto"
+                : "lg:max-h-[75vh] lg:overflow-y-auto"
+            }
+            onConsumeRequest={(id) =>
+              setAssistantRequest((cur) => (cur && cur.id === id ? null : cur))
+            }
+            onApplyDocument={handleApplyAssistantDocument}
+            onSelectNode={(nodeId) => selectNode(nodeId)}
+            onClose={closeAssistantPanel}
+          />
+        ) : (
+          <div
+            className={`${
+              preview ? "card p-4 @2xl:max-h-[75vh] @2xl:overflow-y-auto" : "rounded-2xl border border-line bg-surface p-4 lg:max-h-[75vh] lg:overflow-y-auto"
+            } min-w-0`}
+          >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-heading text-base text-ink">Узлы и стрелки</h3>
             <div className="flex gap-1.5 text-xs">
@@ -1382,7 +1734,8 @@ export default function AdventureGraphEditor({
               );
             })}
           </div>
-        </div>
+          </div>
+        )}
 
         {/* Right Column: Sticky Inspector Panel */}
         <section
@@ -1391,6 +1744,7 @@ export default function AdventureGraphEditor({
           } min-w-0 self-start`}
           aria-label="Параметры выбранного элемента"
         >
+          {playtest?.panel}
           {activeTransition ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
@@ -1588,13 +1942,26 @@ export default function AdventureGraphEditor({
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
+                    ref={assistantButtonRef}
                     type="button"
-                    title="Откроется в новой вкладке"
-                    onClick={assistantWindow.open}
-                    className="btn px-2.5 py-1 text-xs"
+                    title={assistantOpen ? "Скрыть помощника и вернуть «Узлы и стрелки»" : "Обсудить выбранный узел с Помощником ИИ"}
+                    aria-expanded={assistantOpen}
+                    onClick={assistantOpen ? closeAssistantPanel : openAssistantPanel}
+                    className={`btn px-2.5 py-1 text-xs ${assistantOpen ? "border-accent bg-accent/15" : ""}`}
                   >
-                    Обсудить узел
+                    Помощник ИИ
                   </button>
+                  {playtest && (
+                    <button
+                      type="button"
+                      onClick={() => playtest.start(activeNode)}
+                      disabled={playtest.busy || Boolean(playtestBlocked)}
+                      title={playtestBlocked ?? undefined}
+                      className="btn btn-primary px-2.5 py-1 text-xs disabled:opacity-50"
+                    >
+                      Тестировать узел
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleDeleteNode(activeNode.id)}
@@ -1604,47 +1971,82 @@ export default function AdventureGraphEditor({
                   </button>
                 </div>
               </div>
-              {assistantWindow.blocked && (
-                <p role="alert" className="text-xs text-bad">
-                  Разрешите браузеру открывать новые вкладки для этого сайта и повторите попытку.
-                </p>
-              )}
+              {playtest && playtestBlocked && <p className="text-xs text-muted">{playtestBlocked}</p>}
 
-              {/* Scene Tabs */}
-              {activeNode.kind === "scene" && (
-                <div className="flex flex-wrap gap-1.5 border-b border-line pb-2.5" role="tablist" aria-label="Разделы узла">
-                  {(
-                    [
-                      ["basic", "Сцена и задача"],
-                      [
-                        "approaches",
-                        `Подходы и выходы (${activeNode.approaches.length})${
-                          countMissingOutputs(activeNode, adventure.transitions) > 0 ? " ⚠" : ""
-                        }`,
-                      ],
-                      ["npcs", `NPC (${activeNode.npc_ids.length})`],
-                    ] as const
-                  ).map(([id, label]) => (
+              {/* Node Tabs */}
+              <div className="flex flex-wrap gap-1.5 border-b border-line pb-2.5" role="tablist" aria-label="Разделы узла">
+                {(
+                  [
+                    ["basic", activeNode.kind === "scene" ? "Сцена и задача" : "Поля узла"],
+                    ...(activeNode.kind === "scene"
+                      ? [
+                          [
+                            "approaches",
+                            `Подходы и выходы (${activeNode.approaches.length})${
+                              countMissingOutputs(activeNode, adventure.transitions) > 0 ? " ⚠" : ""
+                            }`,
+                          ],
+                          ["npcs", `NPC (${activeNode.npc_ids.length})`],
+                        ]
+                      : []),
+                    ["json", "JSON"],
+                  ] as Array<[SceneTab, string]>
+                ).map(([id, label]) => (
                     <button
                       key={id}
                       type="button"
                       role="tab"
-                      aria-selected={sceneTab === id}
+                      aria-selected={activeTab === id}
                       onClick={() => setSceneTab(id)}
                       className={`btn px-3 py-1.5 text-xs ${
-                        sceneTab === id
+                        activeTab === id
                           ? "border-accent bg-accent/15 text-ink"
                           : "bg-raised text-ink-2"
                       }`}
                     >
                       {label}
                     </button>
-                  ))}
-                </div>
-              )}
+                ))}
+              </div>
 
               {/* Common / Basic Fields */}
-              {(activeNode.kind !== "scene" || sceneTab === "basic") && (
+              {activeTab === "json" && (
+                <AdventureJsonEditor
+                  key={jsonScope === "node" ? `node:${activeNode.id}` : "document"}
+                  document={document}
+                  node={activeNode}
+                  source={observedSource}
+                  scope={jsonScope}
+                  drafts={jsonDrafts}
+                  onScopeChange={setJsonScope}
+                  onDraftsChange={updateJsonDrafts}
+                  nodeGraphAnswers={graphEditAnswersByNode[activeNode.id]}
+                  onNodeGraphAnswersChange={(next) => {
+                    const updated = { ...graphEditAnswersByNode };
+                    if (next && Object.keys(next.answers).length > 0) {
+                      updated[activeNode.id] = next;
+                    } else {
+                      delete updated[activeNode.id];
+                    }
+                    changeGraphEditAnswersByNode(updated);
+                  }}
+                  onClearNodesGraphAnswers={(nodeIds) => {
+                    if (nodeIds.length === 0) return;
+                    const updated = { ...graphEditAnswersByNode };
+                    let changed = false;
+                    for (const id of nodeIds) {
+                      if (Object.prototype.hasOwnProperty.call(updated, id)) {
+                        delete updated[id];
+                        changed = true;
+                      }
+                    }
+                    if (changed) changeGraphEditAnswersByNode(updated);
+                  }}
+                  onAskAssistant={handleAskAssistantFromJson}
+                  onChange={commitChange}
+                />
+              )}
+              {activeTab === "basic" && (
                 <div className="space-y-3 text-sm tf-tab-content">
                   <div className={activeNode.kind !== "opening" ? formGrid : "grid gap-2"}>
                     <label className="grid gap-1 text-xs text-muted">
@@ -1895,7 +2297,7 @@ export default function AdventureGraphEditor({
               )}
 
               {/* NPC & Lines Section (for Opening directly or Scene via tab) */}
-              {(activeNode.kind === "opening" || (activeNode.kind === "scene" && sceneTab === "npcs")) && (
+              {((activeNode.kind === "opening" && activeTab === "basic") || (activeNode.kind === "scene" && activeTab === "npcs")) && (
                 <div className="space-y-3 rounded-xl border border-line bg-raised p-3 tf-tab-content">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-ink">NPC и реплики сцены</span>
@@ -2005,7 +2407,7 @@ export default function AdventureGraphEditor({
               )}
 
               {/* Scene Approaches, Outcome Slots, Fallback & Unmatched */}
-              {activeNode.kind === "scene" && sceneTab === "approaches" && (
+              {activeNode.kind === "scene" && activeTab === "approaches" && (
                 <div className="space-y-4 tf-tab-content">
                   <div className="space-y-3 rounded-xl border border-line bg-raised p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -2667,19 +3069,6 @@ export default function AdventureGraphEditor({
           ) : null}
         </section>
       </div>
-      </section>
-      {assistantWindow.host && createPortal(
-        <AdventureAssistant
-          document={document}
-          selectedNode={activeNode ?? null}
-          onApplyDocument={(next) => commitChange(next)}
-          source={assistantSource ?? { kind: "preview" }}
-          historyDocId={historyDocId ?? "local-preview"}
-          onClose={assistantWindow.close}
-          onSelectNode={(nodeId) => selectNode(nodeId)}
-        />,
-        assistantWindow.host,
-      )}
-    </div>
+    </section>
   );
 }

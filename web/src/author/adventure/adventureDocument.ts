@@ -152,7 +152,7 @@ const RESERVED_APPROACH_IDS = new Set(["$improvised", "$unmatched"]);
 
 type Result = { document: AdventureDocument; issues: [] } | { document: null; issues: SchemaIssue[] };
 
-export function validateAdventureDocument(value: unknown): SchemaIssue[] {
+export function validateAdventureStructure(value: unknown): SchemaIssue[] {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return [{ path: "(корень)", message: "Документ должен быть JSON-объектом." }];
   }
@@ -160,7 +160,11 @@ export function validateAdventureDocument(value: unknown): SchemaIssue[] {
   if (version !== 2) {
     return [{ path: "schema_version", message: "Поддерживается только формат JSON v2 (schema_version: 2)." }];
   }
-  const structural = checkAgainstSchema(value, schemaV2 as Parameters<typeof checkAgainstSchema>[1]);
+  return checkAgainstSchema(value, schemaV2 as Parameters<typeof checkAgainstSchema>[1]);
+}
+
+export function validateAdventureDocument(value: unknown): SchemaIssue[] {
+  const structural = validateAdventureStructure(value);
   if (structural.length) return structural;
   return checkReferencesV2(value as AdventureDocumentV2);
 }

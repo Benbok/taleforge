@@ -271,8 +271,6 @@ export function createNodeAndWireTransition(
 export type ComputedEdgeRoute = {
   transition: TransitionV2;
   pathD: string;
-  labelX: number;
-  labelY: number;
   isCrossBranch: boolean;
   isFailure: boolean;
   isReady: boolean;
@@ -280,7 +278,7 @@ export type ComputedEdgeRoute = {
 
 export function computeEdgeRoutes(
   transitions: TransitionV2[],
-  coords: Map<string, { x: number; y: number; branchId: string | null; shared: boolean }>,
+  coords: Map<string, { x: number; y: number }>,
   allNodes: Map<string, { node: StoryNodeV2 }>,
   cardWidth: number,
   cardHeight: number,
@@ -304,23 +302,16 @@ export function computeEdgeRoutes(
     const siblingIdx = siblings.indexOf(tr);
     const spreadOffset = (siblingIdx - (siblings.length - 1) / 2) * 14;
     const portOffset = Math.max(
-      -cardHeight * 0.34,
-      Math.min(cardHeight * 0.34, spreadOffset * 0.65),
+      -cardWidth * 0.34,
+      Math.min(cardWidth * 0.34, spreadOffset * 0.65),
     );
 
-    const x1 = src.x + cardWidth;
-    const y1 = src.y + cardHeight / 2 + portOffset;
-    const x2 = dst.x;
-    const y2 = dst.y + cardHeight / 2 + portOffset;
-    const dx = Math.min(84, Math.max(20, (x2 - x1) * 0.5));
-
-    const c1y = y1 + spreadOffset * 0.85;
-    const c2y = y2 + spreadOffset * 0.85;
-    const pathD = `M ${x1} ${y1} C ${x1 + dx} ${c1y}, ${x2 - dx} ${c2y}, ${x2} ${y2}`;
-
-    // Cubic Bezier midpoint at t = 0.5
-    const labelX = 0.125 * x1 + 0.375 * (x1 + dx) + 0.375 * (x2 - dx) + 0.125 * x2;
-    const labelY = 0.125 * y1 + 0.375 * c1y + 0.375 * c2y + 0.125 * y2;
+    const x1 = src.x + cardWidth / 2 + portOffset;
+    const y1 = src.y + cardHeight;
+    const x2 = dst.x + cardWidth / 2 + portOffset;
+    const y2 = dst.y;
+    const dy = Math.min(84, Math.max(20, (y2 - y1) / 2));
+    const pathD = `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
 
     const srcNode = allNodes.get(tr.from_node_id)?.node;
     const dstNode = allNodes.get(tr.to_node_id)?.node;
@@ -337,8 +328,6 @@ export function computeEdgeRoutes(
     routes.push({
       transition: tr,
       pathD,
-      labelX,
-      labelY,
       isCrossBranch,
       isFailure,
       isReady,

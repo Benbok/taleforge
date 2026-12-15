@@ -1,6 +1,33 @@
 // Клиент пространства автора. Только REST и собственные ключи запросов: игровой сокет и stores сюда не входят.
 import { api } from "./api";
-import type { AuthorProjectRename, NodeFieldChange, ProjectDetail, ProjectSummary, ProjectView } from "./api.gen";
+import type {
+  AdventureDocumentProposal,
+  AdventureProposalIssue,
+  AdventureProposalReply,
+  AdventureProposalRequest,
+  AssistantHistoryEntry,
+  AuthorProjectRename,
+  GraphEditContext,
+  GraphEditDelta,
+  GraphEditManualContext,
+  GraphEditReply,
+  ProjectDetail,
+  ProjectLaunchSettings,
+  ProjectSummary,
+  ProjectView,
+  ProposalWorkspace,
+} from "./api.gen";
+
+export type {
+  AdventureDocumentProposal,
+  AdventureProposalIssue,
+  AdventureProposalReply,
+  AdventureProposalRequest,
+  AssistantHistoryEntry,
+  GraphEditDelta,
+  ProjectLaunchSettings,
+  ProposalWorkspace,
+};
 
 export type AdventureAssistantSource =
   | { kind: "preview"; document: Record<string, unknown> }
@@ -13,26 +40,11 @@ export type AdventureAssistantHistoryEntry = {
   node_id?: string | null;
 };
 
-export type AdventureNodeFieldChange = {
-  field: NodeFieldChange["field"];
-  npc_id: string | null;
-  npc_title: string | null;
-  line_index: number | null;
-  before: string;
-  after: string;
-};
-
-export type AdventureNodeProposal = {
-  node_id: string;
-  base_revision: number;
-  changes: AdventureNodeFieldChange[];
-};
-
 export type AdventureAssistantReply = {
   message: string;
   node_id: string;
   base_revision: number;
-  proposal: AdventureNodeProposal | null;
+  graph_edit: GraphEditReply;
 };
 
 export type AdventureAssistantRequest = {
@@ -40,6 +52,7 @@ export type AdventureAssistantRequest = {
   node_id: string;
   message: string;
   history: AdventureAssistantHistoryEntry[];
+  graph_edit: GraphEditContext | GraphEditManualContext;
 };
 
 export type View = "summary" | "full";
@@ -63,6 +76,12 @@ export const authoring = {
   listProjects: () => api<ProjectSummary[]>("/api/author/projects"),
   renameProject: (id: string, body: AuthorProjectRename) => api<ProjectDetail>(base(id), { method: "PATCH", body }),
   getProject: (id: string, view: View) => api<ProjectView>(`${base(id)}?view=${view}`),
+  getProjectLaunchSettings: (id: string) =>
+    api<ProjectLaunchSettings>(`${base(id)}/launch-settings`),
+  updateProjectLaunchSettings: (id: string, body: ProjectLaunchSettings) =>
+    api<ProjectLaunchSettings>(`${base(id)}/launch-settings`, { method: "PUT", body }),
   askAdventureAssistant: (body: AdventureAssistantRequest) =>
     api<AdventureAssistantReply>("/api/author/adventure-assistant/messages", { body }),
+  proposeAdventureEdit: (body: AdventureProposalRequest) =>
+    api<AdventureProposalReply>("/api/author/adventure-assistant/proposals", { body }),
 };

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Route, Routes } from "react-router-dom";
 import { mockApi, renderWithClient } from "../author/testkit";
+import { answerConfirm } from "../components/confirmKit";
 import exampleV2 from "../author/adventure/adventure-v2.example.json";
 import type { User } from "../lib/types";
 import { useAdventurePreview } from "../stores/adventurePreview";
@@ -78,6 +79,92 @@ it("offers only file import and an empty scenario, and rejects v1 files", async 
   expect(screen.getByRole("alert").textContent).toContain("schema_version");
   expect(screen.getByRole("heading", { name: "Колокол Стеклянной бухты" })).toBeTruthy();
   expect(mock.calls.every((call) => call.method === "GET")).toBe(true);
+});
+
+it("constrains the blank adventure preview to the same readable column as a project editor", async () => {
+  catalogue();
+  renderStudio("/author?tab=adventure");
+  fireEvent.click(screen.getByRole("button", { name: "Создать пустой сценарий" }));
+  const heading = await screen.findByRole("heading", { name: "Новое приключение" });
+  const main = heading.closest("main");
+  expect(main).toBeTruthy();
+  expect(main?.className).toContain("max-w-7xl");
+  expect(main?.className).toContain("mx-auto");
+  expect(main?.className).toContain("p-4 sm:p-6");
+});
+
+it("deletes a project card from the studio list after confirmation", async () => {
+  const project = {
+    id: "ap_delete_card",
+    title: "Лишний проект",
+    draft_revision: 1,
+    budget_usd: null,
+    status: "draft",
+    latest_version: null,
+    listed: true,
+    imported_adventure: true,
+  };
+  let archived = false;
+  const mock = mockApi(({ url, method }) => {
+    if (url === "/api/author/projects" && method === "GET") {
+      return { body: archived ? [] : [project] };
+    }
+    if (url === "/api/author/projects/ap_delete_card/archive" && method === "POST") {
+      archived = true;
+      return { status: 204, body: null };
+    }
+    return undefined;
+  });
+  renderStudio("/author");
+  expect(await screen.findByText("Лишний проект")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Удалить проект" }));
+  answerConfirm("Отмена");
+  expect(archived).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "Удалить проект" }));
+  answerConfirm("Удалить проект");
+  await waitFor(() => expect(screen.queryByText("Лишний проект")).toBeNull());
+  expect(archived).toBe(true);
+  expect(mock.calls.some((call) => call.url === "/api/author/projects/ap_delete_card/archive" && call.method === "POST")).toBe(true);
+});
+
+it("deletes an open project after confirmation and returns to the studio", async () => {
+  const project = {
+    id: "ap_delete_open",
+    title: exampleV2.adventure.title,
+    draft_revision: 1,
+    budget_usd: null,
+    status: "draft",
+    latest_version: null,
+    listed: true,
+    imported_adventure: true,
+  };
+  let archived = false;
+  const cover = {
+    status: "idle", enabled: true, can_generate: true, stale: false, error: null,
+    image_url: null as string | null, thumbnail_url: null as string | null,
+  };
+  mockApi(({ url, method }) => {
+    if (url === "/api/author/projects/ap_delete_open/adventure-document" && method === "GET") {
+      return { body: { id: "ap_delete_open", revision: 1, title: project.title, document: exampleV2 } };
+    }
+    if (url === "/api/author/projects/ap_delete_open/cover" && method === "GET") return { body: cover };
+    if (url === "/api/author/projects/ap_delete_open/archive" && method === "POST") {
+      archived = true;
+      return { status: 204, body: null };
+    }
+    if (url === "/api/author/projects") return { body: archived ? [] : [project] };
+    return undefined;
+  });
+  renderStudio("/author/ap_delete_open");
+  expect(await screen.findByText(/Исходная ревизия 1/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Удалить проект" }));
+  answerConfirm("Удалить проект");
+  expect(await screen.findByRole("heading", { name: "Творческая студия" })).toBeTruthy();
+  expect(archived).toBe(true);
+  expect(await screen.findByText("У вас пока нет проектов JSON v2")).toBeTruthy();
 });
 
 it("saves a v2 adventure draft and reopens it from a fresh studio view", async () => {
