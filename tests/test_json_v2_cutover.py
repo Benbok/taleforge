@@ -290,7 +290,7 @@ def test_cutover_inventory_and_data_cleanup_migration(migration_url, monkeypatch
 
     def check_head(conn):
         ver = conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert ver == "universal_0026"
+        assert ver == "universal_0027"
         inspector = sa.inspect(conn)
         for dropped in ("adventure_modules", "adventure_versions", "author_jobs"):
             assert dropped not in inspector.get_table_names()
@@ -309,5 +309,5 @@ def test_cutover_migration_succeeds_on_empty_database(tmp_path, monkeypatch):
     engine = sa.create_engine(f"sqlite:///{db_file}")
     with engine.connect() as conn:
         ver = conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert ver == "universal_0026"
+        assert ver == "universal_0027"
     engine.dispose()

@@ -55,7 +55,7 @@ def test_fresh_boot_uses_universal_and_restart_keeps_real_library_hero(tmp_path)
         assert reloaded["ruleset_id"] == "universal"
         assert reloaded["scenario"]["schema_version"] == 2
     with sqlite3.connect(tmp_path / "fresh-install.db") as connection:
-        assert connection.execute("select version_num from alembic_version").fetchone() == ("universal_0026",)
+        assert connection.execute("select version_num from alembic_version").fetchone() == ("universal_0027",)
         assert connection.execute("select count(*) from equipment_artworks").fetchone() == (0,)
 
 

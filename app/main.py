@@ -115,6 +115,7 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
         from app.agents.tts import TTSManager
         from app.core.narrative.contracts import NarrativePolicy
         from app.core.narrative.service import NarrativeService
+        from app.core.scenario_game.playtest import NodePlaytests
         from app.db.narrative_jobs import SqlNarrativeJobs
         from app.gateway.coordination import InMemoryCoordination
         from app.tools.narrative.reader import DbNarrativeReader
@@ -123,6 +124,7 @@ def create_app(settings: Settings | None = None, llm: LLM | None = None, dice_fa
         app.state.tts = TTSManager(settings)
         effective_llm = llm or LiteLLMClient()
         app.state.hero_llm = effective_llm
+        app.state.node_playtests = NodePlaytests()
         from app.agents.portraits import create_portrait_generator
 
         app.state.portraits = create_portrait_generator(settings)

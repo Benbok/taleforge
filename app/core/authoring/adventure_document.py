@@ -35,7 +35,16 @@ def _schema_issues(document: dict[str, Any], version: int) -> list[dict[str, str
         # anyOf for node kinds hides field-level minLength/pattern errors at the node path; surface the fields.
         if error.validator == "anyOf" and error.context:
             field_errors = [item for item in error.context if item.validator in ("minLength", "pattern")]
-            if field_errors:
+            kind_value = error.instance.get("kind") if isinstance(error.instance, dict) else None
+            matching_kind = [
+                item for item in error.context
+                if kind_value is not None
+                and kind_value in (((item.schema or {}).get("properties") or {}).get("kind") or {}).get("enum", [])
+            ]
+            if matching_kind:
+                # Сужаем ошибку до ветки schema с тем же kind: путь и сообщение указывают на нужное поле.
+                targets = matching_kind
+            elif field_errors:
                 targets = field_errors
         for target in targets:
             path = "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in target.absolute_path)

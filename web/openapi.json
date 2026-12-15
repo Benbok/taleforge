@@ -46,6 +46,42 @@
     "title": "AbilityScores",
     "type": "object"
    },
+   "ActionReference": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Node Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "node_id",
+     "approach_id"
+    ],
+    "title": "ActionReference",
+    "type": "object"
+   },
    "ActorDerived": {
     "additionalProperties": false,
     "properties": {
@@ -104,12 +140,135 @@
     "title": "ActorDerived",
     "type": "object"
    },
+   "AddEnding": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "const": "add_ending",
+      "default": "add_ending",
+      "title": "Kind",
+      "type": "string"
+     },
+     "target": {
+      "$ref": "#/components/schemas/NewEndingTarget"
+     },
+     "turn": {
+      "title": "Turn",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "turn",
+     "target"
+    ],
+    "title": "AddEnding",
+    "type": "object"
+   },
+   "AddTransition": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "title": "Approach Id",
+      "type": "string"
+     },
+     "from_node_id": {
+      "title": "From Node Id",
+      "type": "string"
+     },
+     "kind": {
+      "const": "add_transition",
+      "default": "add_transition",
+      "title": "Kind",
+      "type": "string"
+     },
+     "outcome": {
+      "enum": [
+       "success",
+       "failure"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     },
+     "to_node_id": {
+      "title": "To Node Id",
+      "type": "string"
+     },
+     "transition_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Transition Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "transition_id",
+     "from_node_id",
+     "approach_id",
+     "outcome",
+     "to_node_id"
+    ],
+    "title": "AddTransition",
+    "type": "object"
+   },
+   "AddTransitionDecision": {
+    "additionalProperties": false,
+    "properties": {
+     "conflict_key": {
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Conflict Key",
+      "type": "string"
+     },
+     "kind": {
+      "const": "add_transition",
+      "title": "Kind",
+      "type": "string"
+     },
+     "target": {
+      "discriminator": {
+       "mapping": {
+        "existing": "#/components/schemas/ExistingTarget",
+        "new_ending": "#/components/schemas/NewEndingTarget"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/ExistingTarget"
+       },
+       {
+        "$ref": "#/components/schemas/NewEndingTarget"
+       }
+      ],
+      "title": "Target"
+     },
+     "transition_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Transition Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "conflict_key",
+     "kind",
+     "transition_id",
+     "target"
+    ],
+    "title": "AddTransitionDecision",
+    "type": "object"
+   },
    "AdventureAssistantReply": {
     "additionalProperties": false,
     "properties": {
      "base_revision": {
       "title": "Base Revision",
       "type": "integer"
+     },
+     "graph_edit": {
+      "$ref": "#/components/schemas/GraphEditReply"
      },
      "message": {
       "title": "Message",
@@ -118,22 +277,13 @@
      "node_id": {
       "title": "Node Id",
       "type": "string"
-     },
-     "proposal": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/NodeProposal"
-       },
-       {
-        "type": "null"
-       }
-      ]
      }
     },
     "required": [
      "message",
      "node_id",
-     "base_revision"
+     "base_revision",
+     "graph_edit"
     ],
     "title": "AdventureAssistantReply",
     "type": "object"
@@ -141,6 +291,24 @@
    "AdventureAssistantRequest": {
     "additionalProperties": false,
     "properties": {
+     "graph_edit": {
+      "discriminator": {
+       "mapping": {
+        "analyze": "#/components/schemas/GraphEditContext",
+        "manual": "#/components/schemas/GraphEditManualContext"
+       },
+       "propertyName": "mode"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/GraphEditContext"
+       },
+       {
+        "$ref": "#/components/schemas/GraphEditManualContext"
+       }
+      ],
+      "title": "Graph Edit"
+     },
      "history": {
       "items": {
        "$ref": "#/components/schemas/AssistantHistoryEntry"
@@ -187,9 +355,269 @@
     "required": [
      "source",
      "node_id",
-     "message"
+     "message",
+     "graph_edit"
     ],
     "title": "AdventureAssistantRequest",
+    "type": "object"
+   },
+   "AdventureDocumentProposal": {
+    "additionalProperties": false,
+    "description": "Validated document candidate and diff preview ready for author confirmation.",
+    "properties": {
+     "candidate_document": {
+      "additionalProperties": true,
+      "title": "Candidate Document",
+      "type": "object"
+     },
+     "operations": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "add_ending": "#/components/schemas/AddEnding",
+         "add_transition": "#/components/schemas/AddTransition",
+         "append_npc_line": "#/components/schemas/AppendNpcLine",
+         "rebind_clue_source": "#/components/schemas/RebindClueSource",
+         "rebind_route_step": "#/components/schemas/RebindRouteStep",
+         "rebind_transition": "#/components/schemas/RebindTransition",
+         "remove_transition": "#/components/schemas/RemoveTransition",
+         "set_approach_field": "#/components/schemas/SetApproachField",
+         "set_node_field": "#/components/schemas/SetNodeField",
+         "set_npc_line": "#/components/schemas/SetNpcLine"
+        },
+        "propertyName": "kind"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/AddEnding"
+        },
+        {
+         "$ref": "#/components/schemas/AddTransition"
+        },
+        {
+         "$ref": "#/components/schemas/RebindTransition"
+        },
+        {
+         "$ref": "#/components/schemas/RemoveTransition"
+        },
+        {
+         "$ref": "#/components/schemas/RebindRouteStep"
+        },
+        {
+         "$ref": "#/components/schemas/RebindClueSource"
+        },
+        {
+         "$ref": "#/components/schemas/SetNodeField"
+        },
+        {
+         "$ref": "#/components/schemas/SetNpcLine"
+        },
+        {
+         "$ref": "#/components/schemas/AppendNpcLine"
+        },
+        {
+         "$ref": "#/components/schemas/SetApproachField"
+        }
+       ]
+      },
+      "title": "Operations",
+      "type": "array"
+     },
+     "preview": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditDelta"
+      },
+      "title": "Preview",
+      "type": "array"
+     },
+     "remaining_issues": {
+      "items": {
+       "$ref": "#/components/schemas/AdventureProposalIssue"
+      },
+      "title": "Remaining Issues",
+      "type": "array"
+     },
+     "scope": {
+      "enum": [
+       "node",
+       "document"
+      ],
+      "title": "Scope",
+      "type": "string"
+     }
+    },
+    "required": [
+     "scope",
+     "operations",
+     "preview",
+     "candidate_document"
+    ],
+    "title": "AdventureDocumentProposal",
+    "type": "object"
+   },
+   "AdventureProposalIssue": {
+    "additionalProperties": false,
+    "description": "Structured issue surfaced by the unified proposal engine.",
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "title": "AdventureProposalIssue",
+    "type": "object"
+   },
+   "AdventureProposalReply": {
+    "additionalProperties": false,
+    "description": "Unified response contract for POST /api/author/adventure-assistant/proposals.",
+    "properties": {
+     "base_revision": {
+      "title": "Base Revision",
+      "type": "integer"
+     },
+     "issues": {
+      "items": {
+       "$ref": "#/components/schemas/AdventureProposalIssue"
+      },
+      "title": "Issues",
+      "type": "array"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "proposal": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AdventureDocumentProposal"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "snapshot_token": {
+      "title": "Snapshot Token",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "answered",
+       "proposal_ready",
+       "needs_clarification",
+       "validation_failed"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "message",
+     "node_id",
+     "base_revision",
+     "status",
+     "snapshot_token"
+    ],
+    "title": "AdventureProposalReply",
+    "type": "object"
+   },
+   "AdventureProposalRequest": {
+    "additionalProperties": false,
+    "description": "Unified request contract for POST /api/author/adventure-assistant/proposals.",
+    "properties": {
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/AssistantHistoryEntry"
+      },
+      "maxItems": 20,
+      "title": "History",
+      "type": "array"
+     },
+     "message": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Node Id",
+      "type": "string"
+     },
+     "source": {
+      "discriminator": {
+       "mapping": {
+        "draft": "#/components/schemas/DraftAssistantSource",
+        "preview": "#/components/schemas/PreviewAssistantSource",
+        "project": "#/components/schemas/ProjectAssistantSource"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/PreviewAssistantSource"
+       },
+       {
+        "$ref": "#/components/schemas/DraftAssistantSource"
+       },
+       {
+        "$ref": "#/components/schemas/ProjectAssistantSource"
+       }
+      ],
+      "title": "Source"
+     },
+     "workspace": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ProposalWorkspace"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "source",
+     "node_id",
+     "message"
+    ],
+    "title": "AdventureProposalRequest",
     "type": "object"
    },
    "AnswerIn": {
@@ -212,6 +640,88 @@
      "answer"
     ],
     "title": "AnswerIn",
+    "type": "object"
+   },
+   "AppendNpcLine": {
+    "additionalProperties": false,
+    "description": "Append a new NPC dialogue line to an opening or scene node.",
+    "properties": {
+     "kind": {
+      "const": "append_npc_line",
+      "default": "append_npc_line",
+      "title": "Kind",
+      "type": "string"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Node Id",
+      "type": "string"
+     },
+     "npc_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Npc Id",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "node_id",
+     "npc_id",
+     "text"
+    ],
+    "title": "AppendNpcLine",
+    "type": "object"
+   },
+   "ApproachTrigger": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "kind": {
+      "const": "approach",
+      "title": "Kind",
+      "type": "string"
+     },
+     "outcome": {
+      "enum": [
+       "success",
+       "failure"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "approach_id",
+     "outcome"
+    ],
+    "title": "ApproachTrigger",
     "type": "object"
    },
    "AssistantHistoryEntry": {
@@ -4127,6 +4637,73 @@
     "title": "Event_state_snapshot",
     "type": "object"
    },
+   "ExistingTarget": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "const": "existing",
+      "title": "Kind",
+      "type": "string"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Node Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "node_id"
+    ],
+    "title": "ExistingTarget",
+    "type": "object"
+   },
+   "ExpectedTransition": {
+    "additionalProperties": false,
+    "properties": {
+     "from_node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "From Node Id",
+      "type": "string"
+     },
+     "to_node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "To Node Id",
+      "type": "string"
+     },
+     "trigger": {
+      "discriminator": {
+       "mapping": {
+        "approach": "#/components/schemas/ApproachTrigger",
+        "ready": "#/components/schemas/ReadyTrigger"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/ApproachTrigger"
+       },
+       {
+        "$ref": "#/components/schemas/ReadyTrigger"
+       }
+      ],
+      "title": "Trigger"
+     }
+    },
+    "required": [
+     "from_node_id",
+     "to_node_id",
+     "trigger"
+    ],
+    "title": "ExpectedTransition",
+    "type": "object"
+   },
    "GameItemAction": {
     "additionalProperties": false,
     "properties": {
@@ -4285,6 +4862,683 @@
      "phase"
     ],
     "title": "GenerationStatusOut",
+    "type": "object"
+   },
+   "GraphEditChange": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "details": {
+      "additionalProperties": true,
+      "title": "Details",
+      "type": "object"
+     },
+     "fields": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Fields",
+      "type": "array"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     }
+    },
+    "required": [
+     "kind",
+     "key"
+    ],
+    "title": "GraphEditChange",
+    "type": "object"
+   },
+   "GraphEditConflict": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "allowed": {
+      "additionalProperties": true,
+      "title": "Allowed",
+      "type": "object"
+     },
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "details": {
+      "additionalProperties": true,
+      "title": "Details",
+      "type": "object"
+     },
+     "entity": {
+      "additionalProperties": true,
+      "title": "Entity",
+      "type": "object"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "option_group": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Option Group"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     }
+    },
+    "required": [
+     "code",
+     "key",
+     "message",
+     "action"
+    ],
+    "title": "GraphEditConflict",
+    "type": "object"
+   },
+   "GraphEditContext": {
+    "additionalProperties": false,
+    "properties": {
+     "mode": {
+      "const": "analyze",
+      "title": "Mode",
+      "type": "string"
+     },
+     "request_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 400000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "request_id",
+     "mode"
+    ],
+    "title": "GraphEditContext",
+    "type": "object"
+   },
+   "GraphEditDelta": {
+    "additionalProperties": false,
+    "properties": {
+     "after": {
+      "title": "After"
+     },
+     "before": {
+      "title": "Before"
+     },
+     "entity_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entity Id"
+     },
+     "kind": {
+      "enum": [
+       "added",
+       "removed",
+       "changed"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "kind"
+    ],
+    "title": "GraphEditDelta",
+    "type": "object"
+   },
+   "GraphEditDependency": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "details": {
+      "additionalProperties": true,
+      "title": "Details",
+      "type": "object"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "node_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Node Id"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "status"
+    ],
+    "title": "GraphEditDependency",
+    "type": "object"
+   },
+   "GraphEditIssue": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Action"
+     },
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "details": {
+      "additionalProperties": true,
+      "title": "Details",
+      "type": "object"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     },
+     "related": {
+      "default": true,
+      "title": "Related",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "code",
+     "key",
+     "message"
+    ],
+    "title": "GraphEditIssue",
+    "type": "object"
+   },
+   "GraphEditManualContext": {
+    "additionalProperties": false,
+    "properties": {
+     "decisions": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "add_transition": "#/components/schemas/AddTransitionDecision",
+         "rebind_clue_source": "#/components/schemas/RebindClueSourceDecision",
+         "rebind_route_step": "#/components/schemas/RebindRouteStepDecision",
+         "rebind_transition": "#/components/schemas/RebindTransitionDecision",
+         "remove_transition": "#/components/schemas/RemoveTransitionDecision"
+        },
+        "propertyName": "kind"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/AddTransitionDecision"
+        },
+        {
+         "$ref": "#/components/schemas/RebindTransitionDecision"
+        },
+        {
+         "$ref": "#/components/schemas/RemoveTransitionDecision"
+        },
+        {
+         "$ref": "#/components/schemas/RebindRouteStepDecision"
+        },
+        {
+         "$ref": "#/components/schemas/RebindClueSourceDecision"
+        }
+       ]
+      },
+      "maxItems": 512,
+      "title": "Decisions",
+      "type": "array"
+     },
+     "expected_snapshot": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Expected Snapshot",
+      "type": "string"
+     },
+     "mode": {
+      "const": "manual",
+      "title": "Mode",
+      "type": "string"
+     },
+     "request_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 400000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "request_id",
+     "mode",
+     "expected_snapshot",
+     "decisions"
+    ],
+    "title": "GraphEditManualContext",
+    "type": "object"
+   },
+   "GraphEditOptionGroup": {
+    "additionalProperties": false,
+    "properties": {
+     "actions": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Actions",
+      "type": "array"
+     },
+     "targets": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Targets",
+      "type": "array"
+     }
+    },
+    "title": "GraphEditOptionGroup",
+    "type": "object"
+   },
+   "GraphEditPreview": {
+    "additionalProperties": false,
+    "properties": {
+     "author": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditDelta"
+      },
+      "title": "Author",
+      "type": "array"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditDelta"
+      },
+      "title": "Links",
+      "type": "array"
+     },
+     "total": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditDelta"
+      },
+      "title": "Total",
+      "type": "array"
+     }
+    },
+    "required": [
+     "author",
+     "links",
+     "total"
+    ],
+    "title": "GraphEditPreview",
+    "type": "object"
+   },
+   "GraphEditQuestion": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "allowed": {
+      "additionalProperties": true,
+      "title": "Allowed",
+      "type": "object"
+     },
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "conflict_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conflict Key"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "option_group": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Option Group"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     }
+    },
+    "required": [
+     "code",
+     "key",
+     "message",
+     "action"
+    ],
+    "title": "GraphEditQuestion",
+    "type": "object"
+   },
+   "GraphEditReply": {
+    "additionalProperties": false,
+    "properties": {
+     "candidate_document": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Candidate Document"
+     },
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditChange"
+      },
+      "title": "Changes",
+      "type": "array"
+     },
+     "conflicts": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditConflict"
+      },
+      "title": "Conflicts",
+      "type": "array"
+     },
+     "dependencies": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditDependency"
+      },
+      "title": "Dependencies",
+      "type": "array"
+     },
+     "issues": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditIssue"
+      },
+      "title": "Issues",
+      "type": "array"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "operations": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "add_ending": "#/components/schemas/AddEnding",
+         "add_transition": "#/components/schemas/AddTransition",
+         "append_npc_line": "#/components/schemas/AppendNpcLine",
+         "rebind_clue_source": "#/components/schemas/RebindClueSource",
+         "rebind_route_step": "#/components/schemas/RebindRouteStep",
+         "rebind_transition": "#/components/schemas/RebindTransition",
+         "remove_transition": "#/components/schemas/RemoveTransition",
+         "set_approach_field": "#/components/schemas/SetApproachField",
+         "set_node_field": "#/components/schemas/SetNodeField",
+         "set_npc_line": "#/components/schemas/SetNpcLine"
+        },
+        "propertyName": "kind"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/AddEnding"
+        },
+        {
+         "$ref": "#/components/schemas/AddTransition"
+        },
+        {
+         "$ref": "#/components/schemas/RebindTransition"
+        },
+        {
+         "$ref": "#/components/schemas/RemoveTransition"
+        },
+        {
+         "$ref": "#/components/schemas/RebindRouteStep"
+        },
+        {
+         "$ref": "#/components/schemas/RebindClueSource"
+        },
+        {
+         "$ref": "#/components/schemas/SetNodeField"
+        },
+        {
+         "$ref": "#/components/schemas/SetNpcLine"
+        },
+        {
+         "$ref": "#/components/schemas/AppendNpcLine"
+        },
+        {
+         "$ref": "#/components/schemas/SetApproachField"
+        }
+       ]
+      },
+      "title": "Operations",
+      "type": "array"
+     },
+     "option_groups": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/GraphEditOptionGroup"
+      },
+      "title": "Option Groups",
+      "type": "object"
+     },
+     "preview": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GraphEditPreview"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "questions": {
+      "items": {
+       "$ref": "#/components/schemas/GraphEditQuestion"
+      },
+      "title": "Questions",
+      "type": "array"
+     },
+     "request_id": {
+      "title": "Request Id",
+      "type": "string"
+     },
+     "snapshot": {
+      "title": "Snapshot",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "analyzed",
+       "needs_clarification",
+       "scope_conflict",
+       "validation_failed",
+       "no_changes",
+       "ready",
+       "stale"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "turn": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Turn"
+     }
+    },
+    "required": [
+     "request_id",
+     "snapshot",
+     "status",
+     "node_id"
+    ],
+    "title": "GraphEditReply",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -8206,95 +9460,99 @@
     "title": "NarrativeSettingsIn",
     "type": "object"
    },
-   "NodeFieldChange": {
+   "NewEndingTarget": {
     "additionalProperties": false,
     "properties": {
-     "after": {
-      "title": "After",
-      "type": "string"
-     },
-     "before": {
-      "title": "Before",
-      "type": "string"
-     },
-     "field": {
-      "enum": [
-       "title",
-       "description",
-       "objective",
-       "author_notes",
-       "npc_line"
-      ],
-      "title": "Field",
-      "type": "string"
-     },
-     "line_index": {
+     "branch_id": {
       "anyOf": [
        {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Line Index"
-     },
-     "npc_id": {
-      "anyOf": [
-       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
         "type": "string"
        },
        {
         "type": "null"
        }
       ],
-      "title": "Npc Id"
+      "title": "Branch Id"
      },
-     "npc_title": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Npc Title"
+     "description": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+     },
+     "kind": {
+      "const": "new_ending",
+      "title": "Kind",
+      "type": "string"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Node Id",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
      }
     },
     "required": [
-     "field",
-     "before",
-     "after"
+     "kind",
+     "node_id",
+     "title",
+     "description"
     ],
-    "title": "NodeFieldChange",
+    "title": "NewEndingTarget",
     "type": "object"
    },
-   "NodeProposal": {
+   "NodePlaytestStart": {
     "additionalProperties": false,
     "properties": {
-     "base_revision": {
-      "title": "Base Revision",
-      "type": "integer"
-     },
-     "changes": {
-      "items": {
-       "$ref": "#/components/schemas/NodeFieldChange"
-      },
-      "title": "Changes",
-      "type": "array"
+     "document": {
+      "additionalProperties": true,
+      "title": "Document",
+      "type": "object"
      },
      "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
       "title": "Node Id",
       "type": "string"
      }
     },
     "required": [
-     "node_id",
-     "base_revision",
-     "changes"
+     "document",
+     "node_id"
     ],
-    "title": "NodeProposal",
+    "title": "NodePlaytestStart",
+    "type": "object"
+   },
+   "NodePlaytestTurn": {
+    "additionalProperties": false,
+    "properties": {
+     "step": {
+      "minimum": 0.0,
+      "title": "Step",
+      "type": "integer"
+     },
+     "text": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "step"
+    ],
+    "title": "NodePlaytestTurn",
     "type": "object"
    },
    "NoteIn": {
@@ -8991,6 +10249,227 @@
     "title": "Place",
     "type": "object"
    },
+   "PlaytestBlock": {
+    "properties": {
+     "role": {
+      "enum": [
+       "narration",
+       "npc",
+       "hero",
+       "master"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "speaker": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Speaker"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role",
+     "text"
+    ],
+    "title": "PlaytestBlock",
+    "type": "object"
+   },
+   "PlaytestRoll": {
+    "properties": {
+     "critical": {
+      "title": "Critical",
+      "type": "boolean"
+     },
+     "critical_failure": {
+      "title": "Critical Failure",
+      "type": "boolean"
+     },
+     "difficulty": {
+      "title": "Difficulty",
+      "type": "integer"
+     },
+     "natural": {
+      "title": "Natural",
+      "type": "integer"
+     },
+     "success": {
+      "title": "Success",
+      "type": "boolean"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "trait": {
+      "title": "Trait",
+      "type": "string"
+     }
+    },
+    "required": [
+     "trait",
+     "natural",
+     "total",
+     "difficulty",
+     "success",
+     "critical",
+     "critical_failure"
+    ],
+    "title": "PlaytestRoll",
+    "type": "object"
+   },
+   "PlaytestTransition": {
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "from_title": {
+      "title": "From Title",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "enum": [
+         "success",
+         "failure"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "to_title": {
+      "title": "To Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "from_title",
+     "to_title"
+    ],
+    "title": "PlaytestTransition",
+    "type": "object"
+   },
+   "PlaytestView": {
+    "properties": {
+     "blocks": {
+      "items": {
+       "$ref": "#/components/schemas/PlaytestBlock"
+      },
+      "title": "Blocks",
+      "type": "array"
+     },
+     "decision": {
+      "anyOf": [
+       {
+        "enum": [
+         "intro",
+         "clarification",
+         "impossible",
+         "obvious",
+         "check"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decision"
+     },
+     "finished": {
+      "title": "Finished",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "node_id": {
+      "title": "Node Id",
+      "type": "string"
+     },
+     "node_kind": {
+      "enum": [
+       "opening",
+       "scene",
+       "ending"
+      ],
+      "title": "Node Kind",
+      "type": "string"
+     },
+     "node_title": {
+      "title": "Node Title",
+      "type": "string"
+     },
+     "roll": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlaytestRoll"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "step": {
+      "title": "Step",
+      "type": "integer"
+     },
+     "transition": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlaytestTransition"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "turn_number": {
+      "title": "Turn Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "step",
+     "node_id",
+     "node_title",
+     "node_kind",
+     "turn_number",
+     "finished",
+     "blocks"
+    ],
+    "title": "PlaytestView",
+    "type": "object"
+   },
    "PointAllocation": {
     "additionalProperties": false,
     "properties": {
@@ -9345,6 +10824,43 @@
     "title": "ProjectDirectoryEntry",
     "type": "object"
    },
+   "ProjectLaunchSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "collect_duration_sec": {
+      "maximum": 3600.0,
+      "minimum": 1.0,
+      "title": "Collect Duration Sec",
+      "type": "integer"
+     },
+     "players": {
+      "maximum": 6.0,
+      "minimum": 1.0,
+      "title": "Players",
+      "type": "integer"
+     },
+     "roll_duration_sec": {
+      "maximum": 3600.0,
+      "minimum": 1.0,
+      "title": "Roll Duration Sec",
+      "type": "integer"
+     },
+     "voting_duration_sec": {
+      "maximum": 3600.0,
+      "minimum": 1.0,
+      "title": "Voting Duration Sec",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "collect_duration_sec",
+     "voting_duration_sec",
+     "roll_duration_sec",
+     "players"
+    ],
+    "title": "ProjectLaunchSettings",
+    "type": "object"
+   },
    "ProjectSummary": {
     "additionalProperties": false,
     "properties": {
@@ -9449,6 +10965,37 @@
      "project_id"
     ],
     "title": "PromotedAdventureProject",
+    "type": "object"
+   },
+   "ProposalWorkspace": {
+    "additionalProperties": false,
+    "description": "Unsaved JSON editor state passed alongside the structured document.",
+    "properties": {
+     "editor_text": {
+      "anyOf": [
+       {
+        "maxLength": 400000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Editor Text"
+     },
+     "scope": {
+      "enum": [
+       "node",
+       "document"
+      ],
+      "title": "Scope",
+      "type": "string"
+     }
+    },
+    "required": [
+     "scope"
+    ],
+    "title": "ProposalWorkspace",
     "type": "object"
    },
    "ProviderActivePatch": {
@@ -9707,6 +11254,384 @@
     "title": "ReactionPrompt",
     "type": "object"
    },
+   "ReadyTrigger": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "const": "ready",
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "title": "ReadyTrigger",
+    "type": "object"
+   },
+   "RebindClueSource": {
+    "additionalProperties": false,
+    "properties": {
+     "add_effect": {
+      "title": "Add Effect",
+      "type": "boolean"
+     },
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "clue_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Clue Id",
+      "type": "string"
+     },
+     "effect_field": {
+      "enum": [
+       "on_success",
+       "on_failure"
+      ],
+      "title": "Effect Field",
+      "type": "string"
+     },
+     "expected": {
+      "$ref": "#/components/schemas/ActionReference"
+     },
+     "kind": {
+      "const": "rebind_clue_source",
+      "default": "rebind_clue_source",
+      "title": "Kind",
+      "type": "string"
+     },
+     "outcome": {
+      "enum": [
+       "success",
+       "failure"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     }
+    },
+    "required": [
+     "clue_id",
+     "expected",
+     "approach_id",
+     "outcome",
+     "add_effect",
+     "effect_field"
+    ],
+    "title": "RebindClueSource",
+    "type": "object"
+   },
+   "RebindClueSourceDecision": {
+    "additionalProperties": false,
+    "properties": {
+     "allow_add_effect": {
+      "default": false,
+      "title": "Allow Add Effect",
+      "type": "boolean"
+     },
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "conflict_key": {
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Conflict Key",
+      "type": "string"
+     },
+     "expected": {
+      "$ref": "#/components/schemas/ActionReference"
+     },
+     "kind": {
+      "const": "rebind_clue_source",
+      "title": "Kind",
+      "type": "string"
+     },
+     "outcome": {
+      "enum": [
+       "success",
+       "failure"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     }
+    },
+    "required": [
+     "conflict_key",
+     "kind",
+     "expected",
+     "approach_id",
+     "outcome"
+    ],
+    "title": "RebindClueSourceDecision",
+    "type": "object"
+   },
+   "RebindRouteStep": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "expected": {
+      "$ref": "#/components/schemas/ActionReference"
+     },
+     "kind": {
+      "const": "rebind_route_step",
+      "default": "rebind_route_step",
+      "title": "Kind",
+      "type": "string"
+     },
+     "route_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Route Id",
+      "type": "string"
+     },
+     "task_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Task Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "task_id",
+     "route_id",
+     "expected",
+     "approach_id"
+    ],
+    "title": "RebindRouteStep",
+    "type": "object"
+   },
+   "RebindRouteStepDecision": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "conflict_key": {
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Conflict Key",
+      "type": "string"
+     },
+     "expected": {
+      "$ref": "#/components/schemas/ActionReference"
+     },
+     "kind": {
+      "const": "rebind_route_step",
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "conflict_key",
+     "kind",
+     "expected",
+     "approach_id"
+    ],
+    "title": "RebindRouteStepDecision",
+    "type": "object"
+   },
+   "RebindTransition": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "expected": {
+      "$ref": "#/components/schemas/ExpectedTransition"
+     },
+     "kind": {
+      "const": "rebind_transition",
+      "default": "rebind_transition",
+      "title": "Kind",
+      "type": "string"
+     },
+     "outcome": {
+      "enum": [
+       "success",
+       "failure"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     },
+     "to_node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "To Node Id",
+      "type": "string"
+     },
+     "transition_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Transition Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "transition_id",
+     "expected",
+     "approach_id",
+     "outcome",
+     "to_node_id"
+    ],
+    "title": "RebindTransition",
+    "type": "object"
+   },
+   "RebindTransitionDecision": {
+    "additionalProperties": false,
+    "properties": {
+     "approach_id": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+       },
+       {
+        "enum": [
+         "$improvised",
+         "$unmatched"
+        ],
+        "type": "string"
+       }
+      ],
+      "title": "Approach Id"
+     },
+     "conflict_key": {
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Conflict Key",
+      "type": "string"
+     },
+     "expected": {
+      "$ref": "#/components/schemas/ExpectedTransition"
+     },
+     "kind": {
+      "const": "rebind_transition",
+      "title": "Kind",
+      "type": "string"
+     },
+     "outcome": {
+      "enum": [
+       "success",
+       "failure"
+      ],
+      "title": "Outcome",
+      "type": "string"
+     },
+     "target": {
+      "discriminator": {
+       "mapping": {
+        "existing": "#/components/schemas/ExistingTarget",
+        "new_ending": "#/components/schemas/NewEndingTarget"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/ExistingTarget"
+       },
+       {
+        "$ref": "#/components/schemas/NewEndingTarget"
+       }
+      ],
+      "title": "Target"
+     }
+    },
+    "required": [
+     "conflict_key",
+     "kind",
+     "expected",
+     "approach_id",
+     "outcome",
+     "target"
+    ],
+    "title": "RebindTransitionDecision",
+    "type": "object"
+   },
    "RegisterByInviteIn": {
     "properties": {
      "name": {
@@ -9728,6 +11653,59 @@
      "password"
     ],
     "title": "RegisterByInviteIn",
+    "type": "object"
+   },
+   "RemoveTransition": {
+    "additionalProperties": false,
+    "properties": {
+     "expected": {
+      "$ref": "#/components/schemas/ExpectedTransition"
+     },
+     "kind": {
+      "const": "remove_transition",
+      "default": "remove_transition",
+      "title": "Kind",
+      "type": "string"
+     },
+     "transition_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Transition Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "transition_id",
+     "expected"
+    ],
+    "title": "RemoveTransition",
+    "type": "object"
+   },
+   "RemoveTransitionDecision": {
+    "additionalProperties": false,
+    "properties": {
+     "conflict_key": {
+      "maxLength": 512,
+      "minLength": 1,
+      "title": "Conflict Key",
+      "type": "string"
+     },
+     "expected": {
+      "$ref": "#/components/schemas/ExpectedTransition"
+     },
+     "kind": {
+      "const": "remove_transition",
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "conflict_key",
+     "kind",
+     "expected"
+    ],
+    "title": "RemoveTransitionDecision",
     "type": "object"
    },
    "RequestKey": {
@@ -11744,6 +13722,147 @@
      "quests"
     ],
     "title": "SessionSummary",
+    "type": "object"
+   },
+   "SetApproachField": {
+    "additionalProperties": false,
+    "description": "Update title or description on an existing scene approach.",
+    "properties": {
+     "approach_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Approach Id",
+      "type": "string"
+     },
+     "field": {
+      "enum": [
+       "title",
+       "description"
+      ],
+      "title": "Field",
+      "type": "string"
+     },
+     "kind": {
+      "const": "set_approach_field",
+      "default": "set_approach_field",
+      "title": "Kind",
+      "type": "string"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Node Id",
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "node_id",
+     "approach_id",
+     "field",
+     "value"
+    ],
+    "title": "SetApproachField",
+    "type": "object"
+   },
+   "SetNodeField": {
+    "additionalProperties": false,
+    "description": "Update a text field on an existing node (empty author_notes removes the key).",
+    "properties": {
+     "field": {
+      "enum": [
+       "title",
+       "description",
+       "objective",
+       "author_notes"
+      ],
+      "title": "Field",
+      "type": "string"
+     },
+     "kind": {
+      "const": "set_node_field",
+      "default": "set_node_field",
+      "title": "Kind",
+      "type": "string"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Node Id",
+      "type": "string"
+     },
+     "value": {
+      "maxLength": 20000,
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "required": [
+     "node_id",
+     "field",
+     "value"
+    ],
+    "title": "SetNodeField",
+    "type": "object"
+   },
+   "SetNpcLine": {
+    "additionalProperties": false,
+    "description": "Add or update an NPC dialogue line on an opening or scene node.",
+    "properties": {
+     "kind": {
+      "const": "set_npc_line",
+      "default": "set_npc_line",
+      "title": "Kind",
+      "type": "string"
+     },
+     "line_index": {
+      "anyOf": [
+       {
+        "maximum": 50.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line Index"
+     },
+     "node_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Node Id",
+      "type": "string"
+     },
+     "npc_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "title": "Npc Id",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "node_id",
+     "npc_id",
+     "text"
+    ],
+    "title": "SetNpcLine",
     "type": "object"
    },
    "SfxInput": {
@@ -14255,6 +16374,52 @@
     ]
    }
   },
+  "/api/author/adventure-assistant/proposals": {
+   "post": {
+    "operationId": "adventure_assistant_proposal_api_author_adventure_assistant_proposals_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AdventureProposalRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdventureProposalReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Adventure Assistant Proposal",
+    "tags": [
+     "author"
+    ]
+   }
+  },
   "/api/author/adventure-drafts": {
    "get": {
     "operationId": "list_drafts_api_author_adventure_drafts_get",
@@ -15018,6 +17183,233 @@
     "summary": "Thumbnail",
     "tags": [
      "world-covers"
+    ]
+   }
+  },
+  "/api/author/projects/{project_id}/launch-settings": {
+   "get": {
+    "description": "Return the saved defaults for a new test scenario game of this project.",
+    "operationId": "project_launch_settings_api_author_projects__project_id__launch_settings_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectLaunchSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Project Launch Settings",
+    "tags": [
+     "author"
+    ]
+   },
+   "put": {
+    "description": "Persist the author's timing and player-slot defaults for future test games.",
+    "operationId": "update_project_launch_settings_api_author_projects__project_id__launch_settings_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProjectLaunchSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProjectLaunchSettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Update Project Launch Settings",
+    "tags": [
+     "author"
+    ]
+   }
+  },
+  "/api/author/projects/{project_id}/node-playtests": {
+   "post": {
+    "operationId": "start_node_playtest_api_author_projects__project_id__node_playtests_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NodePlaytestStart"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaytestView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Start Node Playtest",
+    "tags": [
+     "author"
+    ]
+   }
+  },
+  "/api/author/projects/{project_id}/node-playtests/{playtest_id}/turns": {
+   "post": {
+    "operationId": "playtest_turn_api_author_projects__project_id__node_playtests__playtest_id__turns_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "title": "Project Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "playtest_id",
+      "required": true,
+      "schema": {
+       "title": "Playtest Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NodePlaytestTurn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaytestView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Playtest Turn",
+    "tags": [
+     "author"
     ]
    }
   },

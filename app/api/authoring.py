@@ -2,22 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.agents import adventure_editor
-from app.api import adventure_drafts
+from app.agents import adventure_editor, adventure_proposal
+from app.api import adventure_drafts, node_playtests
 from app.api.deps import SessionDep, UserDep
-from app.core.authoring.adventure_document import find_v2_node, validate_adventure, validate_v2_schema
+from app.core.authoring.adventure_document import find_v2_node, validate_adventure
+from app.core.authoring.assistant_proposal import safe_validate_v2_schema
 from app.core.authoring.contracts import (
     AuthorProjectRename,
     CatalogVisibility,
     ProjectDetail,
     ProjectDirectoryEntry,
+    ProjectLaunchSettings,
     ProjectSummary,
     ProjectView,
 )
+from app.core.authoring.graph_edit.analyze import analyze_graph_edit
+from app.core.authoring.graph_edit.telemetry import log_graph_edit_event
+from app.core.authoring.graph_edit.transaction import plan_manual_graph_edit
 from app.core.authoring.projects import is_listed, require_project
 from app.core.campaigns import AccessDenied, Conflict, NotFound, is_admin
 from app.core.scenario_game.session import (
@@ -29,6 +37,7 @@ from app.db.models import AuthorProject, Campaign, ImportedAdventureDraftRevisio
 
 router = APIRouter(prefix="/api/author", tags=["author"])
 router.include_router(adventure_drafts.router)
+router.include_router(node_playtests.router)
 
 
 def _detail(project: AuthorProject, world: Campaign) -> ProjectDetail:
@@ -150,6 +159,41 @@ async def project_view(project_id: str, session: SessionDep, user: UserDep) -> P
     return ProjectView(project=_detail(project, world))
 
 
+def _launch_settings(project: AuthorProject) -> ProjectLaunchSettings:
+    return ProjectLaunchSettings(
+        collect_duration_sec=project.collect_duration_sec,
+        voting_duration_sec=project.voting_duration_sec,
+        roll_duration_sec=project.roll_duration_sec,
+        players=project.players,
+    )
+
+
+@router.get("/projects/{project_id}/launch-settings", response_model=ProjectLaunchSettings)
+async def project_launch_settings(
+    project_id: str, session: SessionDep, user: UserDep
+) -> ProjectLaunchSettings:
+    """Return the saved defaults for a new test scenario game of this project."""
+    project = await require_project(session, user, project_id)
+    return _launch_settings(project)
+
+
+@router.put("/projects/{project_id}/launch-settings", response_model=ProjectLaunchSettings)
+async def update_project_launch_settings(
+    project_id: str,
+    body: ProjectLaunchSettings,
+    session: SessionDep,
+    user: UserDep,
+) -> ProjectLaunchSettings:
+    """Persist the author's timing and player-slot defaults for future test games."""
+    project = await require_project(session, user, project_id)
+    project.collect_duration_sec = body.collect_duration_sec
+    project.voting_duration_sec = body.voting_duration_sec
+    project.roll_duration_sec = body.roll_duration_sec
+    project.players = body.players
+    await session.commit()
+    return _launch_settings(project)
+
+
 @router.get("/projects/{project_id}/adventure-document", response_model=adventure_drafts.DraftDetail)
 async def project_adventure_document(
     project_id: str, session: SessionDep, user: UserDep
@@ -232,21 +276,19 @@ async def update_project_adventure_document(
     return adventure_drafts.detail(row)
 
 
-@router.post("/adventure-assistant/messages", response_model=adventure_editor.AdventureAssistantReply)
-async def adventure_assistant_message(
-    body: adventure_editor.AdventureAssistantRequest,
-    request: Request,
+async def _resolve_assistant_source(
     session: SessionDep,
     user: UserDep,
-) -> adventure_editor.AdventureAssistantReply:
+    source: adventure_editor.AssistantSource,
+) -> tuple[dict, dict | None, int, str | None, str]:
     owner_id = adventure_drafts.owner(user)
-    source = body.source
     campaign_id: str | None = None
+    saved_document: dict | None = None
 
     if source.kind == "preview":
-        document = source.document
-        base_revision = 0
-    elif source.kind == "draft":
+        return source.document, None, 0, None, "preview"
+
+    if source.kind == "draft":
         key = str(source.draft_id)
         current = await adventure_drafts.latest(session, owner_id, key)
         if current is None:
@@ -264,50 +306,155 @@ async def adventure_assistant_message(
                     "current_revision": current.revision,
                 },
             )
+        saved_document = current.document
         document = source.document if source.document is not None else current.document
-        base_revision = current.revision
+        return document, saved_document, current.revision, None, key
+
+    project = await require_project(session, user, source.project_id)
+    if project.imported_draft_id is None or project.imported_draft_revision is None:
+        raise NotFound("у проекта нет импортированного приключения")
+    if project.imported_draft_revision != source.base_revision:
+        raise HTTPException(
+            409,
+            detail={
+                "message": (
+                    f"Проект уже обновлён (сохранена ревизия {project.imported_draft_revision}). "
+                    "Откройте актуальную ревизию перед запросом к ассистенту"
+                ),
+                "current_revision": project.imported_draft_revision,
+            },
+        )
+    revision = await session.get(
+        ImportedAdventureDraftRevision, (project.imported_draft_id, project.imported_draft_revision)
+    )
+    if revision is None or revision.owner_id != owner_id:
+        raise NotFound("приключение не найдено")
+    saved_document = revision.document
+    document = source.document if source.document is not None else revision.document
+    campaign_id = project.workspace_campaign_id
+    return document, saved_document, project.imported_draft_revision, campaign_id, source.project_id
+
+
+def _ensure_saved_revision_valid(saved_document: dict | None) -> None:
+    if saved_document is None:
+        saved_issues = [{"path": "(корень)", "message": "Сохранённая ревизия не содержит JSON-объект."}]
     else:
-        project = await require_project(session, user, source.project_id)
-        if project.imported_draft_id is None or project.imported_draft_revision is None:
-            raise NotFound("у проекта нет импортированного приключения")
-        if project.imported_draft_revision != source.base_revision:
-            raise HTTPException(
-                409,
-                detail={
-                    "message": (
-                        f"Проект уже обновлён (сохранена ревизия {project.imported_draft_revision}). "
-                        "Откройте актуальную ревизию перед запросом к ассистенту"
-                    ),
-                    "current_revision": project.imported_draft_revision,
-                },
-            )
-        if source.document is not None:
-            document = source.document
-        else:
-            revision = await session.get(
-                ImportedAdventureDraftRevision, (project.imported_draft_id, project.imported_draft_revision)
-            )
-            if revision is None or revision.owner_id != owner_id:
-                raise NotFound("приключение не найдено")
-            document = revision.document
-        campaign_id = project.workspace_campaign_id
-        base_revision = project.imported_draft_revision
+        saved_issues = safe_validate_v2_schema(saved_document)
+    if saved_issues:
+        raise HTTPException(
+            409,
+            detail={
+                "message": (
+                    "Сохранённая ревизия повреждена и не проходит проверку схемы v2; "
+                    "запрос к ассистенту не отправлен."
+                ),
+                "issues": saved_issues,
+            },
+        )
 
-    if issues := validate_v2_schema(document):
-        raise HTTPException(422, detail={"message": "Ошибка проверки приключения v2", "issues": issues})
-    if find_v2_node(document, body.node_id) is None:
-        raise NotFound("узел приключения не найден")
 
-    llm = getattr(request.app.state, "studio_llm", request.app.state.hero_llm)
-    return await adventure_editor.suggest_node_edits(
+@router.post("/adventure-assistant/proposals", response_model=adventure_proposal.AdventureProposalReply)
+async def adventure_assistant_proposal(
+    body: adventure_proposal.AdventureProposalRequest,
+    request: Request,
+    session: SessionDep,
+    user: UserDep,
+) -> adventure_proposal.AdventureProposalReply:
+    document, saved_document, base_revision, campaign_id, source_ref = await _resolve_assistant_source(
+        session, user, body.source
+    )
+    if body.source.kind != "preview":
+        _ensure_saved_revision_valid(saved_document)
+
+    if any(0xD800 <= ord(char) <= 0xDFFF for char in body.node_id):
+        raise HTTPException(
+            422,
+            detail={"message": "Идентификатор узла содержит некорректные символы Unicode"},
+        )
+
+    replacing_full_document = (
+        body.workspace is not None
+        and body.workspace.scope == "document"
+        and body.workspace.editor_text is not None
+    )
+    if not replacing_full_document:
+        if issues := safe_validate_v2_schema(document):
+            raise HTTPException(422, detail={"message": "Ошибка проверки приключения v2", "issues": issues})
+        if find_v2_node(document, body.node_id) is None:
+            raise NotFound("узел приключения не найден")
+
+    llm = getattr(request.app.state, "studio_llm", getattr(request.app.state, "hero_llm", None))
+    return await adventure_proposal.propose_adventure_edits(
         session,
         llm,
         campaign_id=campaign_id,
         document=document,
+        saved_document=saved_document,
         node_id=body.node_id,
         base_revision=base_revision,
         message=body.message,
         history=body.history,
+        workspace=body.workspace,
+        source_kind=body.source.kind,
+        source_ref=source_ref,
+    )
+
+
+@router.post("/adventure-assistant/messages", response_model=adventure_editor.AdventureAssistantReply)
+async def adventure_assistant_message(
+    body: adventure_editor.AdventureAssistantRequest,
+    session: SessionDep,
+    user: UserDep,
+) -> adventure_editor.AdventureAssistantReply:
+    source = body.source
+    document, _saved_document, base_revision, _campaign_id, source_ref = await _resolve_assistant_source(
+        session, user, source
+    )
+
+    if any(0xD800 <= ord(char) <= 0xDFFF for char in body.node_id):
+        raise HTTPException(
+            422,
+            detail={"message": "Идентификатор узла содержит некорректные символы Unicode"},
+        )
+    context = {
+        "node_id": body.node_id,
+        "text": body.graph_edit.text,
+        "request_id": body.graph_edit.request_id,
+        "base_revision": base_revision,
+        "source_scope": source.kind,
+        "source_ref": source_ref,
+    }
+    if isinstance(body.graph_edit, adventure_editor.GraphEditManualContext):
+        started = time.perf_counter()
+        analysis = await asyncio.to_thread(
+            plan_manual_graph_edit,
+            document,
+            expected_snapshot=body.graph_edit.expected_snapshot,
+            decisions=body.graph_edit.decisions,
+            **context,
+        )
+        log_graph_edit_event(
+            mode="manual",
+            source_scope=source.kind,
+            graph_data=analysis,
+            duration_ms=round((time.perf_counter() - started) * 1000),
+            input_chars=len(body.graph_edit.text),
+        )
+    else:
+        started = time.perf_counter()
+        analysis = await asyncio.to_thread(analyze_graph_edit, document, **context)
+        log_graph_edit_event(
+            mode="analyze",
+            source_scope=source.kind,
+            graph_data=analysis,
+            duration_ms=round((time.perf_counter() - started) * 1000),
+            input_chars=len(body.graph_edit.text),
+        )
+    return adventure_editor.AdventureAssistantReply(
+        message="Решения проверены." if body.graph_edit.mode == "manual" else "Анализ связей выполнен.",
+        node_id=body.node_id,
+        base_revision=base_revision,
+        graph_edit=adventure_editor.GraphEditReply(**analysis),
     )
 
 

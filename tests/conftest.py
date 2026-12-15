@@ -120,7 +120,7 @@ def client(settings):
 
     with TestClient(create_app(settings)) as c:
         # здесь настоящий LiteLLM-клиент: фоновый режиссёр не должен ходить в сеть и забирать задания,
-        # которые тест ведёт сам. Подключение режиссёра проверяет tests/test_narrative_startup.py
+        # которые тест ведёт сам.
         c.app.state.master.narrative_preparer = None
         c.app.state.master.signal_recovery = lambda: None
         if getattr(c.app.state.master, "_recovery", None):

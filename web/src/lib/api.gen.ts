@@ -473,6 +473,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/author/adventure-assistant/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adventure Assistant Proposal */
+        post: operations["adventure_assistant_proposal_api_author_adventure_assistant_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/author/adventure-drafts": {
         parameters: {
             query?: never;
@@ -684,6 +701,64 @@ export interface paths {
         get: operations["thumbnail_api_author_projects__project_id__cover__image_id__thumbnail_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/author/projects/{project_id}/launch-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Launch Settings
+         * @description Return the saved defaults for a new test scenario game of this project.
+         */
+        get: operations["project_launch_settings_api_author_projects__project_id__launch_settings_get"];
+        /**
+         * Update Project Launch Settings
+         * @description Persist the author's timing and player-slot defaults for future test games.
+         */
+        put: operations["update_project_launch_settings_api_author_projects__project_id__launch_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/author/projects/{project_id}/node-playtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Node Playtest */
+        post: operations["start_node_playtest_api_author_projects__project_id__node_playtests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/author/projects/{project_id}/node-playtests/{playtest_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Playtest Turn */
+        post: operations["playtest_turn_api_author_projects__project_id__node_playtests__playtest_id__turns_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2685,6 +2760,13 @@ export interface components {
             /** Wis */
             wis: string;
         };
+        /** ActionReference */
+        ActionReference: {
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            /** Node Id */
+            node_id: string;
+        };
         /** ActorDerived */
         ActorDerived: {
             /** Ac */
@@ -2700,18 +2782,66 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** AddEnding */
+        AddEnding: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "add_ending";
+            target: components["schemas"]["NewEndingTarget"];
+            /** Turn */
+            turn: number;
+        };
+        /** AddTransition */
+        AddTransition: {
+            /** Approach Id */
+            approach_id: string;
+            /** From Node Id */
+            from_node_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "add_transition";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "failure";
+            /** To Node Id */
+            to_node_id: string;
+            /** Transition Id */
+            transition_id: string;
+        };
+        /** AddTransitionDecision */
+        AddTransitionDecision: {
+            /** Conflict Key */
+            conflict_key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "add_transition";
+            /** Target */
+            target: components["schemas"]["ExistingTarget"] | components["schemas"]["NewEndingTarget"];
+            /** Transition Id */
+            transition_id: string;
+        };
         /** AdventureAssistantReply */
         AdventureAssistantReply: {
             /** Base Revision */
             base_revision: number;
+            graph_edit: components["schemas"]["GraphEditReply"];
             /** Message */
             message: string;
             /** Node Id */
             node_id: string;
-            proposal?: components["schemas"]["NodeProposal"] | null;
         };
         /** AdventureAssistantRequest */
         AdventureAssistantRequest: {
+            /** Graph Edit */
+            graph_edit: components["schemas"]["GraphEditContext"] | components["schemas"]["GraphEditManualContext"];
             /** History */
             history?: components["schemas"]["AssistantHistoryEntry"][];
             /** Message */
@@ -2721,12 +2851,116 @@ export interface components {
             /** Source */
             source: components["schemas"]["PreviewAssistantSource"] | components["schemas"]["DraftAssistantSource"] | components["schemas"]["ProjectAssistantSource"];
         };
+        /**
+         * AdventureDocumentProposal
+         * @description Validated document candidate and diff preview ready for author confirmation.
+         */
+        AdventureDocumentProposal: {
+            /** Candidate Document */
+            candidate_document: {
+                [key: string]: unknown;
+            };
+            /** Operations */
+            operations: (components["schemas"]["AddEnding"] | components["schemas"]["AddTransition"] | components["schemas"]["RebindTransition"] | components["schemas"]["RemoveTransition"] | components["schemas"]["RebindRouteStep"] | components["schemas"]["RebindClueSource"] | components["schemas"]["SetNodeField"] | components["schemas"]["SetNpcLine"] | components["schemas"]["AppendNpcLine"] | components["schemas"]["SetApproachField"])[];
+            /** Preview */
+            preview: components["schemas"]["GraphEditDelta"][];
+            /** Remaining Issues */
+            remaining_issues?: components["schemas"]["AdventureProposalIssue"][];
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "node" | "document";
+        };
+        /**
+         * AdventureProposalIssue
+         * @description Structured issue surfaced by the unified proposal engine.
+         */
+        AdventureProposalIssue: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id?: string | null;
+            /** Path */
+            path?: string | null;
+        };
+        /**
+         * AdventureProposalReply
+         * @description Unified response contract for POST /api/author/adventure-assistant/proposals.
+         */
+        AdventureProposalReply: {
+            /** Base Revision */
+            base_revision: number;
+            /** Issues */
+            issues?: components["schemas"]["AdventureProposalIssue"][];
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id: string;
+            proposal?: components["schemas"]["AdventureDocumentProposal"] | null;
+            /** Snapshot Token */
+            snapshot_token: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "proposal_ready" | "needs_clarification" | "validation_failed";
+        };
+        /**
+         * AdventureProposalRequest
+         * @description Unified request contract for POST /api/author/adventure-assistant/proposals.
+         */
+        AdventureProposalRequest: {
+            /** History */
+            history?: components["schemas"]["AssistantHistoryEntry"][];
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id: string;
+            /** Source */
+            source: components["schemas"]["PreviewAssistantSource"] | components["schemas"]["DraftAssistantSource"] | components["schemas"]["ProjectAssistantSource"];
+            workspace?: components["schemas"]["ProposalWorkspace"] | null;
+        };
         /** AnswerIn */
         AnswerIn: {
             /** Answer */
             answer: string;
             /** Expected Revision */
             expected_revision: number;
+        };
+        /**
+         * AppendNpcLine
+         * @description Append a new NPC dialogue line to an opening or scene node.
+         */
+        AppendNpcLine: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "append_npc_line";
+            /** Node Id */
+            node_id: string;
+            /** Npc Id */
+            npc_id: string;
+            /** Text */
+            text: string;
+        };
+        /** ApproachTrigger */
+        ApproachTrigger: {
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "approach";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "failure";
         };
         /** AssistantHistoryEntry */
         AssistantHistoryEntry: {
@@ -3950,6 +4184,25 @@ export interface components {
              */
             type: "state.snapshot";
         };
+        /** ExistingTarget */
+        ExistingTarget: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "existing";
+            /** Node Id */
+            node_id: string;
+        };
+        /** ExpectedTransition */
+        ExpectedTransition: {
+            /** From Node Id */
+            from_node_id: string;
+            /** To Node Id */
+            to_node_id: string;
+            /** Trigger */
+            trigger: components["schemas"]["ApproachTrigger"] | components["schemas"]["ReadyTrigger"];
+        };
         /** GameItemAction */
         GameItemAction: {
             /** Item Id */
@@ -3997,6 +4250,215 @@ export interface components {
             status: "unexamined" | "pending" | "ready" | "blocked";
             /** Target Id */
             target_id: string;
+        };
+        /** GraphEditChange */
+        GraphEditChange: {
+            /** Approach Id */
+            approach_id?: string | null;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+            /** Fields */
+            fields?: string[];
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Node Id */
+            node_id?: string | null;
+            /** Path */
+            path?: string | null;
+        };
+        /** GraphEditConflict */
+        GraphEditConflict: {
+            /** Action */
+            action: string;
+            /** Allowed */
+            allowed?: {
+                [key: string]: unknown;
+            };
+            /** Code */
+            code: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+            /** Entity */
+            entity?: {
+                [key: string]: unknown;
+            };
+            /** Key */
+            key: string;
+            /** Message */
+            message: string;
+            /** Option Group */
+            option_group?: string | null;
+            /** Path */
+            path?: string | null;
+        };
+        /** GraphEditContext */
+        GraphEditContext: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "analyze";
+            /** Request Id */
+            request_id: string;
+            /** Text */
+            text: string;
+        };
+        /** GraphEditDelta */
+        GraphEditDelta: {
+            /** After */
+            after?: unknown;
+            /** Before */
+            before?: unknown;
+            /** Entity Id */
+            entity_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "added" | "removed" | "changed";
+            /** Path */
+            path: string;
+        };
+        /** GraphEditDependency */
+        GraphEditDependency: {
+            /** Approach Id */
+            approach_id?: string | null;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Node Id */
+            node_id?: string | null;
+            /** Path */
+            path?: string | null;
+            /** Status */
+            status: string;
+        };
+        /** GraphEditIssue */
+        GraphEditIssue: {
+            /** Action */
+            action?: string | null;
+            /** Code */
+            code: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+            /** Key */
+            key: string;
+            /** Message */
+            message: string;
+            /** Path */
+            path?: string | null;
+            /**
+             * Related
+             * @default true
+             */
+            related?: boolean;
+        };
+        /** GraphEditManualContext */
+        GraphEditManualContext: {
+            /** Decisions */
+            decisions: (components["schemas"]["AddTransitionDecision"] | components["schemas"]["RebindTransitionDecision"] | components["schemas"]["RemoveTransitionDecision"] | components["schemas"]["RebindRouteStepDecision"] | components["schemas"]["RebindClueSourceDecision"])[];
+            /** Expected Snapshot */
+            expected_snapshot: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "manual";
+            /** Request Id */
+            request_id: string;
+            /** Text */
+            text: string;
+        };
+        /** GraphEditOptionGroup */
+        GraphEditOptionGroup: {
+            /** Actions */
+            actions?: {
+                [key: string]: unknown;
+            }[];
+            /** Targets */
+            targets?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** GraphEditPreview */
+        GraphEditPreview: {
+            /** Author */
+            author: components["schemas"]["GraphEditDelta"][];
+            /** Links */
+            links: components["schemas"]["GraphEditDelta"][];
+            /** Total */
+            total: components["schemas"]["GraphEditDelta"][];
+        };
+        /** GraphEditQuestion */
+        GraphEditQuestion: {
+            /** Action */
+            action: string;
+            /** Allowed */
+            allowed?: {
+                [key: string]: unknown;
+            };
+            /** Code */
+            code: string;
+            /** Conflict Key */
+            conflict_key?: string | null;
+            /** Key */
+            key: string;
+            /** Message */
+            message: string;
+            /** Option Group */
+            option_group?: string | null;
+            /** Path */
+            path?: string | null;
+        };
+        /** GraphEditReply */
+        GraphEditReply: {
+            /** Candidate Document */
+            candidate_document?: {
+                [key: string]: unknown;
+            } | null;
+            /** Changes */
+            changes?: components["schemas"]["GraphEditChange"][];
+            /** Conflicts */
+            conflicts?: components["schemas"]["GraphEditConflict"][];
+            /** Dependencies */
+            dependencies?: components["schemas"]["GraphEditDependency"][];
+            /** Issues */
+            issues?: components["schemas"]["GraphEditIssue"][];
+            /** Node Id */
+            node_id: string;
+            /** Operations */
+            operations?: (components["schemas"]["AddEnding"] | components["schemas"]["AddTransition"] | components["schemas"]["RebindTransition"] | components["schemas"]["RemoveTransition"] | components["schemas"]["RebindRouteStep"] | components["schemas"]["RebindClueSource"] | components["schemas"]["SetNodeField"] | components["schemas"]["SetNpcLine"] | components["schemas"]["AppendNpcLine"] | components["schemas"]["SetApproachField"])[];
+            /** Option Groups */
+            option_groups?: {
+                [key: string]: components["schemas"]["GraphEditOptionGroup"];
+            };
+            preview?: components["schemas"]["GraphEditPreview"] | null;
+            /** Questions */
+            questions?: components["schemas"]["GraphEditQuestion"][];
+            /** Request Id */
+            request_id: string;
+            /** Snapshot */
+            snapshot: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "analyzed" | "needs_clarification" | "scope_conflict" | "validation_failed" | "no_changes" | "ready" | "stale";
+            /** Turn */
+            turn?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -5321,32 +5783,37 @@ export interface components {
             /** Policy Version */
             policy_version?: string | null;
         };
-        /** NodeFieldChange */
-        NodeFieldChange: {
-            /** After */
-            after: string;
-            /** Before */
-            before: string;
+        /** NewEndingTarget */
+        NewEndingTarget: {
+            /** Branch Id */
+            branch_id?: string | null;
+            /** Description */
+            description: string;
             /**
-             * Field
+             * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            field: "title" | "description" | "objective" | "author_notes" | "npc_line";
-            /** Line Index */
-            line_index?: number | null;
-            /** Npc Id */
-            npc_id?: string | null;
-            /** Npc Title */
-            npc_title?: string | null;
-        };
-        /** NodeProposal */
-        NodeProposal: {
-            /** Base Revision */
-            base_revision: number;
-            /** Changes */
-            changes: components["schemas"]["NodeFieldChange"][];
+            kind: "new_ending";
             /** Node Id */
             node_id: string;
+            /** Title */
+            title: string;
+        };
+        /** NodePlaytestStart */
+        NodePlaytestStart: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Node Id */
+            node_id: string;
+        };
+        /** NodePlaytestTurn */
+        NodePlaytestTurn: {
+            /** Step */
+            step: number;
+            /** Text */
+            text: string;
         };
         /** NoteIn */
         NoteIn: {
@@ -5607,6 +6074,74 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** PlaytestBlock */
+        PlaytestBlock: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "narration" | "npc" | "hero" | "master";
+            /** Speaker */
+            speaker?: string | null;
+            /** Text */
+            text: string;
+        };
+        /** PlaytestRoll */
+        PlaytestRoll: {
+            /** Critical */
+            critical: boolean;
+            /** Critical Failure */
+            critical_failure: boolean;
+            /** Difficulty */
+            difficulty: number;
+            /** Natural */
+            natural: number;
+            /** Success */
+            success: boolean;
+            /** Total */
+            total: number;
+            /** Trait */
+            trait: string;
+        };
+        /** PlaytestTransition */
+        PlaytestTransition: {
+            /** Approach Id */
+            approach_id?: string | null;
+            /** From Title */
+            from_title: string;
+            /** Id */
+            id: string;
+            /** Outcome */
+            outcome?: ("success" | "failure") | null;
+            /** To Title */
+            to_title: string;
+        };
+        /** PlaytestView */
+        PlaytestView: {
+            /** Blocks */
+            blocks: components["schemas"]["PlaytestBlock"][];
+            /** Decision */
+            decision?: ("intro" | "clarification" | "impossible" | "obvious" | "check") | null;
+            /** Finished */
+            finished: boolean;
+            /** Id */
+            id: string;
+            /** Node Id */
+            node_id: string;
+            /**
+             * Node Kind
+             * @enum {string}
+             */
+            node_kind: "opening" | "scene" | "ending";
+            /** Node Title */
+            node_title: string;
+            roll?: components["schemas"]["PlaytestRoll"] | null;
+            /** Step */
+            step: number;
+            transition?: components["schemas"]["PlaytestTransition"] | null;
+            /** Turn Number */
+            turn_number: number;
+        };
         /** PointAllocation */
         PointAllocation: {
             /** Allocations */
@@ -5746,6 +6281,17 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ProjectLaunchSettings */
+        ProjectLaunchSettings: {
+            /** Collect Duration Sec */
+            collect_duration_sec: number;
+            /** Players */
+            players: number;
+            /** Roll Duration Sec */
+            roll_duration_sec: number;
+            /** Voting Duration Sec */
+            voting_duration_sec: number;
+        };
         /** ProjectSummary */
         ProjectSummary: {
             /** Budget Usd */
@@ -5788,6 +6334,19 @@ export interface components {
         PromotedAdventureProject: {
             /** Project Id */
             project_id: string;
+        };
+        /**
+         * ProposalWorkspace
+         * @description Unsaved JSON editor state passed alongside the structured document.
+         */
+        ProposalWorkspace: {
+            /** Editor Text */
+            editor_text?: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "node" | "document";
         };
         /** ProviderActivePatch */
         ProviderActivePatch: {
@@ -5866,12 +6425,158 @@ export interface components {
             /** Trigger */
             trigger: string;
         };
+        /** ReadyTrigger */
+        ReadyTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "ready";
+        };
+        /** RebindClueSource */
+        RebindClueSource: {
+            /** Add Effect */
+            add_effect: boolean;
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            /** Clue Id */
+            clue_id: string;
+            /**
+             * Effect Field
+             * @enum {string}
+             */
+            effect_field: "on_success" | "on_failure";
+            expected: components["schemas"]["ActionReference"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rebind_clue_source";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "failure";
+        };
+        /** RebindClueSourceDecision */
+        RebindClueSourceDecision: {
+            /**
+             * Allow Add Effect
+             * @default false
+             */
+            allow_add_effect?: boolean;
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            /** Conflict Key */
+            conflict_key: string;
+            expected: components["schemas"]["ActionReference"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rebind_clue_source";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "failure";
+        };
+        /** RebindRouteStep */
+        RebindRouteStep: {
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            expected: components["schemas"]["ActionReference"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rebind_route_step";
+            /** Route Id */
+            route_id: string;
+            /** Task Id */
+            task_id: string;
+        };
+        /** RebindRouteStepDecision */
+        RebindRouteStepDecision: {
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            /** Conflict Key */
+            conflict_key: string;
+            expected: components["schemas"]["ActionReference"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rebind_route_step";
+        };
+        /** RebindTransition */
+        RebindTransition: {
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            expected: components["schemas"]["ExpectedTransition"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rebind_transition";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "failure";
+            /** To Node Id */
+            to_node_id: string;
+            /** Transition Id */
+            transition_id: string;
+        };
+        /** RebindTransitionDecision */
+        RebindTransitionDecision: {
+            /** Approach Id */
+            approach_id: string | ("$improvised" | "$unmatched");
+            /** Conflict Key */
+            conflict_key: string;
+            expected: components["schemas"]["ExpectedTransition"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "rebind_transition";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "failure";
+            /** Target */
+            target: components["schemas"]["ExistingTarget"] | components["schemas"]["NewEndingTarget"];
+        };
         /** RegisterByInviteIn */
         RegisterByInviteIn: {
             /** Name */
             name: string;
             /** Password */
             password: string;
+        };
+        /** RemoveTransition */
+        RemoveTransition: {
+            expected: components["schemas"]["ExpectedTransition"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "remove_transition";
+            /** Transition Id */
+            transition_id: string;
+        };
+        /** RemoveTransitionDecision */
+        RemoveTransitionDecision: {
+            /** Conflict Key */
+            conflict_key: string;
+            expected: components["schemas"]["ExpectedTransition"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "remove_transition";
         };
         /** RequestKey */
         RequestKey: {
@@ -6549,6 +7254,67 @@ export interface components {
             /** Recap */
             recap: string;
         };
+        /**
+         * SetApproachField
+         * @description Update title or description on an existing scene approach.
+         */
+        SetApproachField: {
+            /** Approach Id */
+            approach_id: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "title" | "description";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "set_approach_field";
+            /** Node Id */
+            node_id: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * SetNodeField
+         * @description Update a text field on an existing node (empty author_notes removes the key).
+         */
+        SetNodeField: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "title" | "description" | "objective" | "author_notes";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "set_node_field";
+            /** Node Id */
+            node_id: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * SetNpcLine
+         * @description Add or update an NPC dialogue line on an opening or scene node.
+         */
+        SetNpcLine: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "set_npc_line";
+            /** Line Index */
+            line_index?: number | null;
+            /** Node Id */
+            node_id: string;
+            /** Npc Id */
+            npc_id: string;
+            /** Text */
+            text: string;
+        };
         /** SfxInput */
         SfxInput: {
             /**
@@ -7039,10 +7805,20 @@ export interface components {
     pathItems: never;
 }
 export type AbilityScores = components['schemas']['AbilityScores'];
+export type ActionReference = components['schemas']['ActionReference'];
 export type ActorDerived = components['schemas']['ActorDerived'];
+export type AddEnding = components['schemas']['AddEnding'];
+export type AddTransition = components['schemas']['AddTransition'];
+export type AddTransitionDecision = components['schemas']['AddTransitionDecision'];
 export type AdventureAssistantReply = components['schemas']['AdventureAssistantReply'];
 export type AdventureAssistantRequest = components['schemas']['AdventureAssistantRequest'];
+export type AdventureDocumentProposal = components['schemas']['AdventureDocumentProposal'];
+export type AdventureProposalIssue = components['schemas']['AdventureProposalIssue'];
+export type AdventureProposalReply = components['schemas']['AdventureProposalReply'];
+export type AdventureProposalRequest = components['schemas']['AdventureProposalRequest'];
 export type AnswerIn = components['schemas']['AnswerIn'];
+export type AppendNpcLine = components['schemas']['AppendNpcLine'];
+export type ApproachTrigger = components['schemas']['ApproachTrigger'];
 export type AssistantHistoryEntry = components['schemas']['AssistantHistoryEntry'];
 export type AudioAttribution = components['schemas']['AudioAttribution'];
 export type AudioSfxReady = components['schemas']['AudioSfxReady'];
@@ -7128,10 +7904,23 @@ export type Event_session_summary = components['schemas']['Event_session_summary
 export type Event_stat_explained = components['schemas']['Event_stat_explained'];
 export type Event_state_actions = components['schemas']['Event_state_actions'];
 export type Event_state_snapshot = components['schemas']['Event_state_snapshot'];
+export type ExistingTarget = components['schemas']['ExistingTarget'];
+export type ExpectedTransition = components['schemas']['ExpectedTransition'];
 export type GameItemAction = components['schemas']['GameItemAction'];
 export type GenerateIn = components['schemas']['GenerateIn'];
 export type GeneratedObject = components['schemas']['GeneratedObject'];
 export type GenerationStatusOut = components['schemas']['GenerationStatusOut'];
+export type GraphEditChange = components['schemas']['GraphEditChange'];
+export type GraphEditConflict = components['schemas']['GraphEditConflict'];
+export type GraphEditContext = components['schemas']['GraphEditContext'];
+export type GraphEditDelta = components['schemas']['GraphEditDelta'];
+export type GraphEditDependency = components['schemas']['GraphEditDependency'];
+export type GraphEditIssue = components['schemas']['GraphEditIssue'];
+export type GraphEditManualContext = components['schemas']['GraphEditManualContext'];
+export type GraphEditOptionGroup = components['schemas']['GraphEditOptionGroup'];
+export type GraphEditPreview = components['schemas']['GraphEditPreview'];
+export type GraphEditQuestion = components['schemas']['GraphEditQuestion'];
+export type GraphEditReply = components['schemas']['GraphEditReply'];
 export type HTTPValidationError = components['schemas']['HTTPValidationError'];
 export type HeroBudget = components['schemas']['HeroBudget'];
 export type HeroCard = components['schemas']['HeroCard'];
@@ -7205,8 +7994,9 @@ export type MessageWithdrawn = components['schemas']['MessageWithdrawn'];
 export type ModelCheckIn = components['schemas']['ModelCheckIn'];
 export type NarrationRetryOut = components['schemas']['NarrationRetryOut'];
 export type NarrativeSettingsIn = components['schemas']['NarrativeSettingsIn'];
-export type NodeFieldChange = components['schemas']['NodeFieldChange'];
-export type NodeProposal = components['schemas']['NodeProposal'];
+export type NewEndingTarget = components['schemas']['NewEndingTarget'];
+export type NodePlaytestStart = components['schemas']['NodePlaytestStart'];
+export type NodePlaytestTurn = components['schemas']['NodePlaytestTurn'];
 export type NoteIn = components['schemas']['NoteIn'];
 export type ObjectIconIn = components['schemas']['ObjectIconIn'];
 export type ObjectIconItem = components['schemas']['ObjectIconItem'];
@@ -7225,6 +8015,10 @@ export type PersonaDraftIn = components['schemas']['PersonaDraftIn'];
 export type PersonaIn = components['schemas']['PersonaIn'];
 export type PersonaSettingsIn = components['schemas']['PersonaSettingsIn'];
 export type Place = components['schemas']['Place'];
+export type PlaytestBlock = components['schemas']['PlaytestBlock'];
+export type PlaytestRoll = components['schemas']['PlaytestRoll'];
+export type PlaytestTransition = components['schemas']['PlaytestTransition'];
+export type PlaytestView = components['schemas']['PlaytestView'];
 export type PointAllocation = components['schemas']['PointAllocation'];
 export type PortraitIn = components['schemas']['PortraitIn'];
 export type PortraitsOut = components['schemas']['PortraitsOut'];
@@ -7234,17 +8028,28 @@ export type ProfileOut = components['schemas']['ProfileOut'];
 export type ProjectAssistantSource = components['schemas']['ProjectAssistantSource'];
 export type ProjectDetail = components['schemas']['ProjectDetail'];
 export type ProjectDirectoryEntry = components['schemas']['ProjectDirectoryEntry'];
+export type ProjectLaunchSettings = components['schemas']['ProjectLaunchSettings'];
 export type ProjectSummary = components['schemas']['ProjectSummary'];
 export type ProjectView = components['schemas']['ProjectView'];
 export type PromoteAdventureDraft = components['schemas']['PromoteAdventureDraft'];
 export type PromotedAdventureProject = components['schemas']['PromotedAdventureProject'];
+export type ProposalWorkspace = components['schemas']['ProposalWorkspace'];
 export type ProviderActivePatch = components['schemas']['ProviderActivePatch'];
 export type ProviderOut = components['schemas']['ProviderOut'];
 export type QuestEvidence = components['schemas']['QuestEvidence'];
 export type QuestProgress = components['schemas']['QuestProgress'];
 export type QuestTaskProgress = components['schemas']['QuestTaskProgress'];
 export type ReactionPrompt = components['schemas']['ReactionPrompt'];
+export type ReadyTrigger = components['schemas']['ReadyTrigger'];
+export type RebindClueSource = components['schemas']['RebindClueSource'];
+export type RebindClueSourceDecision = components['schemas']['RebindClueSourceDecision'];
+export type RebindRouteStep = components['schemas']['RebindRouteStep'];
+export type RebindRouteStepDecision = components['schemas']['RebindRouteStepDecision'];
+export type RebindTransition = components['schemas']['RebindTransition'];
+export type RebindTransitionDecision = components['schemas']['RebindTransitionDecision'];
 export type RegisterByInviteIn = components['schemas']['RegisterByInviteIn'];
+export type RemoveTransition = components['schemas']['RemoveTransition'];
+export type RemoveTransitionDecision = components['schemas']['RemoveTransitionDecision'];
 export type RequestKey = components['schemas']['RequestKey'];
 export type RevisionIn = components['schemas']['RevisionIn'];
 export type ScenarioCard = components['schemas']['ScenarioCard'];
@@ -7275,6 +8080,9 @@ export type SecretsIn = components['schemas']['SecretsIn'];
 export type SelectIn = components['schemas']['SelectIn'];
 export type ServerEvent = components['schemas']['ServerEvent'];
 export type SessionSummary = components['schemas']['SessionSummary'];
+export type SetApproachField = components['schemas']['SetApproachField'];
+export type SetNodeField = components['schemas']['SetNodeField'];
+export type SetNpcLine = components['schemas']['SetNpcLine'];
 export type SfxInput = components['schemas']['SfxInput'];
 export type SignupIn = components['schemas']['SignupIn'];
 export type SnapshotCampaign = components['schemas']['SnapshotCampaign'];
@@ -8179,6 +8987,39 @@ export interface operations {
             };
         };
     };
+    adventure_assistant_proposal_api_author_adventure_assistant_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdventureProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdventureProposalReply"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_drafts_api_author_adventure_drafts_get: {
         parameters: {
             query?: never;
@@ -8653,6 +9494,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_launch_settings_api_author_projects__project_id__launch_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLaunchSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_project_launch_settings_api_author_projects__project_id__launch_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectLaunchSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLaunchSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_node_playtest_api_author_projects__project_id__node_playtests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodePlaytestStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaytestView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    playtest_turn_api_author_projects__project_id__node_playtests__playtest_id__turns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                playtest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodePlaytestTurn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaytestView"];
                 };
             };
             /** @description Validation Error */

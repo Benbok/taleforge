@@ -423,3 +423,36 @@ def test_v2_project_revision_save_conflict_and_pinned_session(client, admin):
     cid = launched.json()["campaign_id"]
     camp = client.get(f"/api/campaigns/{cid}", headers=admin).json()
     assert camp["scenario"]["draft_revision"] == 1
+
+
+def test_project_revision_saves_new_branch_and_destination_together(client, admin):
+    draft_url = f"/api/author/adventure-drafts/{uuid4()}"
+    document = technical_v2_graph()
+    initial = client.put(draft_url, json={"expected_revision": 0, "document": document}, headers=admin)
+    assert initial.status_code == 200, initial.text
+    project = client.post(f"{draft_url}/project", json={"expected_revision": 1}, headers=admin)
+    assert project.status_code == 200, project.text
+    url = f"/api/author/projects/{project.json()['project_id']}/adventure-document"
+
+    graph = document["adventure"]
+    graph["branches"].append({"id": "br_new", "title": "Обходная ветка"})
+    graph["turns"][1]["nodes"][0]["approaches"].append({
+        "id": "ap_new", "title": "Обход", "description": "Идти в обход", "location_ids": ["loc_a"],
+        "requires": {"mode": "all", "predicates": []}, "check": None, "on_success": [], "on_failure": [],
+    })
+    graph["transitions"].append({
+        "id": "tr_new", "from_node_id": "n1", "to_node_id": "n2_new",
+        "trigger": {"kind": "approach", "approach_id": "ap_new", "outcome": "success"},
+    })
+    payload = {"expected_revision": 1, "document": document}
+    assert client.put(url, json=payload, headers=admin).status_code == 422
+    assert client.get(url, headers=admin).json()["revision"] == 1
+
+    graph["turns"][2]["nodes"].append({
+        "id": "n2_new", "kind": "ending", "title": "Финал обхода", "description": "Другой финал", "branch_id": "br_new",
+    })
+    saved = client.put(url, json=payload, headers=admin)
+    assert saved.status_code == 200, saved.text
+    reopened = client.get(url, headers=admin).json()
+    assert reopened["revision"] == 2
+    assert reopened["document"] == document

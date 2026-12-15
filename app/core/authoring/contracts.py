@@ -54,6 +54,13 @@ class ProjectView(Contract):
     project: ProjectDetail
 
 
+class ProjectLaunchSettings(Contract):
+    collect_duration_sec: int = Field(ge=1, le=3600, strict=True)
+    voting_duration_sec: int = Field(ge=1, le=3600, strict=True)
+    roll_duration_sec: int = Field(ge=1, le=3600, strict=True)
+    players: int = Field(ge=1, le=6, strict=True)
+
+
 class CatalogEntryOut(Contract):
     """A listed JSON v2 world in the shared catalog: public summary only, never the author document."""
 
